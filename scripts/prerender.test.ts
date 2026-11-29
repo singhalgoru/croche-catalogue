@@ -839,6 +839,13 @@ describe('interactive product page generation', () => {
     expect(() => attachProductApp('page', '<head></head>')).toThrow('missing the product app assets');
   });
 
+  it('starts only the settings prefetch on generated interactive pages', () => {
+    const withPrefetch = template.replace('</head>', '<script src="/catalogue-prefetch.js" async data-supabase-url="https://supabase.test"></script></head>');
+    const page = attachProductApp(renderProductPage(product, '91', null, false), withPrefetch);
+    expect(page).toContain('<script data-settings-only="true" src="/catalogue-prefetch.js" async data-supabase-url="https://supabase.test"></script>');
+    expect(page.indexOf('catalogue-prefetch.js')).toBeLessThan(page.indexOf('/assets/app.js'));
+  });
+
   it('keeps merchant landing pages static', () => {
     const page = renderProductPage(product, '91', null, false);
     expect(page).not.toContain('type="module"');

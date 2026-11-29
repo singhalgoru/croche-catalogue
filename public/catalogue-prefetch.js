@@ -19,17 +19,19 @@ if (script && window.location.hash !== '#admin') {
     'public site integration settings',
   );
   window.siteIntegrationsPrefetch.catch(error => console.error('Unable to prefetch public site integration settings:', error));
-  window.cataloguePrefetch = fetchRows(
-    'products',
-    { select, published: 'eq.true', order: 'sort_order.asc,created_at.desc' },
-    'uploaded products',
-  );
-  window.categoriesPrefetch = fetchRows(
-    'categories',
-    { select: 'name,sort_order,is_seasonal,visible,overview,featured_ticker,cover_image_url,image_hotspots,seasonal_category_products(product_id)', order: 'sort_order.asc,name.asc' },
-    'categories',
-  );
-  window.cataloguePrefetch.then(preloadFirstCardImage).catch(() => {});
+  if (!script.hasAttribute('data-settings-only')) {
+    window.cataloguePrefetch = fetchRows(
+      'products',
+      { select, published: 'eq.true', order: 'sort_order.asc,created_at.desc' },
+      'uploaded products',
+    );
+    window.categoriesPrefetch = fetchRows(
+      'categories',
+      { select: 'name,sort_order,is_seasonal,visible,overview,featured_ticker,cover_image_url,image_hotspots,seasonal_category_products(product_id)', order: 'sort_order.asc,name.asc' },
+      'categories',
+    );
+    window.cataloguePrefetch.then(preloadFirstCardImage).catch(() => {});
+  }
 }
 
 // Starts the first card's photo (the LCP element) while the app bundle is

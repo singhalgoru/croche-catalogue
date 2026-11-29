@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { goToAdminSection } from './adminNavigation';
 import { installMockSupabase } from './mockSupabase';
 import { readFileSync } from 'node:fs';
-import { injectShell } from '../scripts/prerender.mjs';
+import { attachProductApp, injectShell } from '../scripts/prerender.mjs';
 
 const makingVideoUrl = 'https://videos.luviacreations.com/making-videos/release/video.mp4';
 const makingPosterUrl = 'https://videos.luviacreations.com/making-videos/release/poster.webp';
@@ -38,8 +38,11 @@ test('public settings start loading while the app bundle is still downloading', 
       settingsStartedBeforeBundle = settingsStarted;
       await route.continue();
     });
-    await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Shop the Collection' })).toBeVisible();
+    const template = readFileSync(new URL('../dist/index.html', import.meta.url), 'utf8');
+    const prerendered = attachProductApp('<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="" /><style></style></head><body></body></html>', template);
+    await page.route('**/collections/', route => route.fulfill({ contentType: 'text/html', body: prerendered }));
+    await page.goto('/collections/');
+    await expect(page.getByRole('heading', { name: 'Explore our handmade collections' })).toBeVisible();
     expect(settingsStartedBeforeBundle).toBe(true);
     await expect(page.locator('footer a[aria-label="Contact on WhatsApp"]'))
       .toHaveAttribute('href', /^https:\/\/wa\.me\/919999888877\?/);

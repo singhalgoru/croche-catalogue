@@ -990,6 +990,8 @@ const attachProductApp = (page, template) => {
   const cspPattern = /<meta\s+http-equiv="Content-Security-Policy"[\s\S]*?\/>/;
   const csp = template.match(cspPattern)?.[0];
   const scripts = template.match(/<script\b[^>]*type="module"[^>]*>[\s\S]*?<\/script>/g) ?? [];
+  const prefetch = template.match(/<script\b[^>]*src="[^"]*catalogue-prefetch\.js"[^>]*><\/script>/)?.[0]
+    ?.replace('<script ', '<script data-settings-only="true" ') ?? '';
   const links = (template.match(/<link\b[^>]*>/g) ?? [])
     .filter((link) => /rel="(?:stylesheet|modulepreload|manifest)"/.test(link)
       || /rel="preload"[^>]*as="font"/.test(link));
@@ -999,7 +1001,7 @@ const attachProductApp = (page, template) => {
   return page
     .replace(cspPattern, csp)
     .replace('<style>', '<style id="product-fallback-style">')
-    .replace('</head>', `${bootstrap}\n${links.join('\n')}\n${scripts.join('\n')}\n</head>`)
+    .replace('</head>', `${bootstrap}\n${prefetch}\n${links.join('\n')}\n${scripts.join('\n')}\n</head>`)
     .replace('<body>', '<body><div id="root">')
     .replace('</body>', '</div></body>');
 };
