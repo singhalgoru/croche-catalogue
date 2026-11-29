@@ -33,6 +33,10 @@ describe('Header', () => {
   });
   it('makes social profiles available in the desktop header and mobile menu', () => {
     render(<Header showInstallPrompt={false} />);
+    const desktopSocialGroup = screen.getByRole('group', { name: 'Follow Luvia on social media' });
+    expect(within(desktopSocialGroup).getAllByRole('link').map(link => link.getAttribute('aria-label')))
+      .toEqual(['Follow Luvia on Instagram', 'Follow Luvia on Facebook', 'Follow Luvia on Pinterest']);
+    expect(desktopSocialGroup.textContent).toBe('');
     expect(screen.getByRole('link', { name: 'Follow Luvia on Instagram' }).getAttribute('href'))
       .toBe('https://www.instagram.com/luvia.craftedwithlove?stkn=c3ZvM2pxMWw0Mnhl');
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));

@@ -169,9 +169,16 @@ export default function Header({
       )}
       <div className="relative z-[80] h-0 w-full">
         {accountName && <p title={`Hello, ${accountName}`}
-          className={`absolute top-3 hidden h-12 max-w-40 items-center text-sm font-semibold text-cocoa lg:flex ${onOpenCart ? 'right-36' : 'right-20'}`}>
+          className={`absolute top-3 hidden h-12 max-w-40 items-center text-sm font-semibold text-cocoa lg:flex ${
+            showSocialLinks
+              ? `lg:max-w-[min(10rem,calc((100vw-52rem)/2))] ${onOpenCart ? 'right-[19.5rem]' : 'right-[15.5rem]'}`
+              : onOpenCart ? 'right-36' : 'right-20'
+          }`}>
           <span className="truncate">Hello, {accountName}</span>
         </p>}
+        {showSocialLinks && <div className={`absolute top-3 hidden h-12 items-center border-r border-cocoa/25 pr-3 lg:flex ${onOpenCart ? 'right-36' : 'right-20'}`}>
+          <SocialFollowLinks variant="header" />
+        </div>}
         <div ref={menuRef}>
           <a href={`${import.meta.env.BASE_URL}search/`} aria-label="Search products" title="Search products"
             className={`absolute top-3 hidden h-12 w-12 items-center justify-center rounded-xl text-cocoa transition-colors hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:inline-flex ${onOpenCart ? 'right-20' : 'right-6'}`}>
@@ -216,7 +223,7 @@ export default function Header({
               </div>
               <a href={import.meta.env.BASE_URL} onClick={event => navigateCatalogue(event)}
                 className="mb-3 flex min-h-11 items-center rounded-xl bg-cocoa px-3 font-semibold text-cream hover:bg-cocoa-dark focus-visible:outline-2 focus-visible:outline-cocoa">Home</a>
-              {showSocialLinks && <div className="mb-3 rounded-xl border border-mustard/30 p-3 sm:hidden">
+              {showSocialLinks && <div className="mb-3 rounded-xl border border-mustard/30 p-3 lg:hidden">
                 <p className="mb-2 text-xs font-bold uppercase tracking-wide text-cocoa/70">Follow Luvia</p>
                 <SocialFollowLinks variant="menu" />
               </div>}
@@ -364,10 +371,6 @@ export default function Header({
         </nav>}
         {showInstallPrompt && <InstallAppButton />}
       </div>
-      {showSocialLinks && <div className="mx-auto hidden max-w-6xl items-center justify-end gap-2 px-6 pb-3 lg:flex">
-        <span className="text-xs font-semibold text-cocoa/70">Follow</span>
-        <SocialFollowLinks variant="header" />
-      </div>}
     </header>
     {window.location.pathname.replace(/\/?$/, '/') !== '/search/' && !new URLSearchParams(window.location.search).has('checkout') &&
       <div className="mobile-search sticky top-0 z-50 flex items-center gap-2 border-b border-mustard/30 bg-cream px-4 py-2 sm:hidden">

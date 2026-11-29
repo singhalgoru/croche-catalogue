@@ -32,13 +32,13 @@ const links = [
 
 const layoutClass: Record<Variant, string> = {
   footer: 'flex flex-wrap gap-3 md:gap-2',
-  header: 'flex items-center gap-1.5',
+  header: 'flex items-center gap-1',
   menu: 'grid grid-cols-3 justify-items-center gap-2',
 };
 
 const linkClass: Record<Variant, string> = {
   footer: 'inline-flex min-h-11 w-11 items-center justify-center rounded-full p-2 text-white transition-opacity hover:opacity-90',
-  header: 'inline-flex min-h-10 w-10 items-center justify-center rounded-full text-white transition-transform hover:scale-105 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa',
+  header: 'inline-flex h-11 w-11 items-center justify-center rounded-full text-cocoa transition-colors hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa',
   menu: 'inline-flex h-11 w-11 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa',
 };
 
@@ -55,10 +55,10 @@ export default function SocialFollowLinks({ variant = 'footer' }: { variant?: Va
           onClick={() => trackContactClick(channel, location)}
           aria-label={variant === 'menu' ? name : variant === 'header' ? `Follow Luvia on ${name}` : label}
           title={name}
-          className={`${linkClass[variant]} ${variant === 'menu' ? '' : color}`}
+          className={`${linkClass[variant]} ${variant === 'footer' ? color : ''}`}
         >
           <span className={variant === 'menu' ? `flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white ${color}` : undefined}>
-            <Icon className="h-5 w-5" />
+            <Icon className={variant === 'header' ? 'h-6 w-6' : 'h-5 w-5'} />
           </span>
         </a>
       ))}

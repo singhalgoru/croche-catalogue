@@ -111,6 +111,26 @@ test('desktop social links do not overlap header content', async ({ page, isMobi
       await expect(social).toBeVisible();
       const socialBox = await social.boundingBox();
       expect(socialBox).toBeTruthy();
+      const links = social.getByRole('link');
+      await expect(links).toHaveCount(3);
+      const socialNames = ['Instagram', 'Facebook', 'Pinterest'];
+      let previousRight = 0;
+      for (let i = 0; i < socialNames.length; i++) {
+        const link = links.nth(i);
+        await expect(link).toHaveAccessibleName(`Follow Luvia on ${socialNames[i]}`);
+        const box = (await link.boundingBox())!;
+        const iconBox = (await link.locator('svg').boundingBox())!;
+        expect(box.x).toBeGreaterThanOrEqual(previousRight);
+        expect(iconBox.width).toBe(24);
+        expect(iconBox.height).toBe(24);
+        previousRight = box.x + box.width;
+      }
+      const searchBox = (await header.getByRole('link', { name: 'Search products' }).boundingBox())!;
+      const cartBox = (await header.getByRole('button', { name: /Open cart with/ }).boundingBox())!;
+      expect(searchBox.x - previousRight).toBeGreaterThanOrEqual(12);
+      expect(searchBox.x + searchBox.width).toBeLessThanOrEqual(cartBox.x);
+      expect(Math.abs(socialBox!.y - searchBox.y)).toBeLessThan(5);
+      await expect(header.getByText('Follow', { exact: true })).toHaveCount(0);
       for (const element of [
         header.getByRole('link', { name: 'Luvia Creations — home' }),
         header.getByRole('link', { name: 'Search products' }),
@@ -124,6 +144,28 @@ test('desktop social links do not overlap header content', async ({ page, isMobi
           || socialBox!.y + socialBox!.height <= box!.y || box!.y + box!.height <= socialBox!.y).toBe(true);
       }
     }
+  }
+});
+
+test('social links stay in the menu and footer on mobile and tablet', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Viewport sizes are exercised in the desktop browser');
+  for (const width of [375, 768, 1023]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.goto('/');
+    const header = page.locator('header').first();
+    await expect(header.locator('[role="group"][aria-label="Follow Luvia on social media"]')).toBeHidden();
+    const menuButton = width < 640
+      ? page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Open navigation' })
+      : header.getByRole('button', { name: 'Open navigation' });
+    await menuButton.click();
+    const menu = page.getByRole('navigation', { name: 'Main navigation' });
+    for (const name of ['Instagram', 'Facebook', 'Pinterest']) {
+      await expect(menu.getByRole('link', { name, exact: true })).toBeVisible();
+    }
+    await page.keyboard.press('Escape');
+    const footer = page.locator('footer');
+    if (width < 768) await footer.getByRole('button', { name: 'Help & information' }).click();
+    await expect(footer.getByRole('group', { name: 'Follow Luvia on social media' })).toBeVisible();
   }
 });
 

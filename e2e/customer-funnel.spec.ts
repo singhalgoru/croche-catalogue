@@ -207,6 +207,41 @@ test('charges shipping when the coupon reduces the items subtotal below ₹500',
   await expect(page.getByLabel('Checkout total', { exact: true })).toContainText('Estimated total: ₹550');
 });
 
+test('signed-in greeting fits beside desktop social links', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop header layout');
+  await installMockSupabase(page);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('button', { name: 'Create account', exact: true }).click();
+  const signup = page.getByRole('form', { name: 'Customer signup' });
+  await signup.getByLabel('Full name').fill('Customer Buyer');
+  await signup.getByLabel('Mobile number').fill('9876543210');
+  await signup.getByLabel('House / building and street').fill('12 Customer Street');
+  await signup.getByLabel('City', { exact: true }).fill('New Delhi');
+  await signup.getByLabel('State', { exact: true }).fill('Delhi');
+  await signup.getByLabel('Pincode', { exact: true }).fill('110001');
+  await signup.getByLabel('Account email').fill('buyer@example.test');
+  await signup.getByLabel('Password', { exact: true }).fill('Crochet2026');
+  await signup.getByLabel('Confirm password').fill('Crochet2026');
+  await signup.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Email verification code').fill('123456');
+  await page.getByRole('button', { name: 'Verify email', exact: true }).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  for (const width of [1024, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/', '/p/rose-charm/']) {
+      await page.goto(path);
+      const greeting = page.getByText('Hello, Customer', { exact: true });
+      await expect(greeting).toBeVisible();
+      const greetingBox = (await greeting.boundingBox())!;
+      const socialBox = (await page.locator('header').first().getByRole('group', { name: 'Follow Luvia on social media' }).boundingBox())!;
+      const logoBox = (await page.getByRole('link', { name: 'Luvia Creations — home' }).boundingBox())!;
+      expect(greetingBox.x + greetingBox.width).toBeLessThanOrEqual(socialBox.x);
+      expect(logoBox.x + logoBox.width).toBeLessThanOrEqual(greetingBox.x);
+    }
+  }
+});
+
 test('checkout signup with password activates the same cart owner, shows the name in the menu and signs back in', async ({ page }) => {
   const state = await installMockSupabase(page);
   const feedbackSubmissions: Record<string, unknown>[] = [];
