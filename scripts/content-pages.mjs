@@ -213,7 +213,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       }, productShareImage(socialProduct)));
   }
   const title = 'Explore our handmade collections';
-  const description = 'Browse Luvia Creations collections of handmade crochet accessories, toys, gifts and decor. Explore product details and request orders across India.';
+  const description = storeContent.collectionsMetaDescription;
   pages.set('/collections/', page('/collections/', title, description,
     `<p class="intro">Discover handmade crochet gifts, accessories, toys and decor by collection. Open a product to see its photos, options and current availability.</p><p class="intro">${escapeHtml(storeContent.collectionsIntro)}</p><a class="button" href="/#products">Shop all products</a>
     <nav aria-label="Explore collections"><ul class="grid collection-grid">${collectionLinks.join('')}</ul></nav>`,

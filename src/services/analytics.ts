@@ -91,7 +91,7 @@ export const initializePageTracking = () => {
       window.requestAnimationFrame(trackPageView);
     };
   }
-  window.addEventListener('popstate', trackPageView);
+  window.addEventListener('popstate', () => window.requestAnimationFrame(trackPageView));
   window.addEventListener('hashchange', trackPageView);
 };
 

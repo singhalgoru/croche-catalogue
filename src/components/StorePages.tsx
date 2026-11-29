@@ -232,6 +232,22 @@ export default function StorePages({
       robots.content = category && collectionProducts.length > 0 ? 'index,follow' : 'noindex,follow';
       if (!robots.isConnected) document.head.append(robots);
     }
+    if (isCollectionsHub) {
+      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) meta.content = storeContent.collectionsMetaDescription;
+      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]')) meta.content = document.title;
+      if (document.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.content !== `${window.location.origin}${requestedPath}`) {
+        const image = getFeaturedProducts(products).find(product => product.image)?.image ?? products.find(product => product.image)?.image;
+        for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]')) {
+          meta.content = image ? new URL(getProductImageUrl(image, 1080), window.location.origin).href : `${window.location.origin}/images/luvia-logo.jpg`;
+        }
+      }
+      const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
+      if (robots) robots.content = 'index, follow, max-image-preview:large';
+    }
+    if (isCollection || isCollectionsHub) {
+      const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+      if (ogUrl) ogUrl.content = `${window.location.origin}${requestedPath}`;
+    }
     const schema = document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
     if (schema && (productCollection || requestedPath.startsWith('/collections/'))) {
       const listed = productCollection ? curatedProducts.map(product => ({
@@ -253,7 +269,7 @@ export default function StorePages({
       });
     }
     if (incomingCollection && category) window.history.replaceState(null, '', collectionPath(category));
-  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article]);
+  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, products]);
 
   const categoryLinks = (
     <nav aria-label="Explore collections">

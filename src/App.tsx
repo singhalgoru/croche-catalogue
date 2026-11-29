@@ -173,6 +173,7 @@ function App() {
     ? products.find(product => product.id === selectedProductSnapshot.id) ?? null
     : selectedProductSnapshot;
   const [pageReference, setPageReference] = useState(readProductPageReference);
+  const [routePath, setRoutePath] = useState(window.location.pathname);
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(() =>
     readProductVariantReference());
   const [catalogueTime, setCatalogueTime] = useState(Date.now);
@@ -189,6 +190,13 @@ function App() {
     socialDescriptions: Array.from(document.querySelectorAll<HTMLMetaElement>(
       'meta[property="og:description"], meta[name="twitter:description"]',
     )).map((element) => ({ element, content: element.content })),
+    socialMetadata: Array.from(document.querySelectorAll<HTMLMetaElement>(
+      'meta[property^="og:"], meta[name^="twitter:"], meta[name="robots"]',
+    )).map(element => ({ property: element.getAttribute('property'), name: element.getAttribute('name'), content: element.content })),
+    hadRobots: Boolean(document.querySelector('meta[name="robots"]')),
+    schemas: Array.from(document.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]'))
+      .map(element => element.textContent),
+    isHomepage: window.location.pathname === '/',
   });
 
   useEffect(() => {
@@ -301,6 +309,19 @@ function App() {
 
   const restoreHomepageMetadata = useCallback(() => {
     if (/^\/artisans\/?$/.test(window.location.pathname)) return;
+    if (initialMetadata.current.isHomepage) {
+      for (const element of document.querySelectorAll<HTMLMetaElement>(
+        'meta[property^="og:"], meta[name^="twitter:"], meta[name="robots"]',
+      )) {
+        const saved = initialMetadata.current.socialMetadata.find(item =>
+          item.property === element.getAttribute('property') && item.name === element.getAttribute('name'));
+        if (saved) element.content = saved.content;
+      }
+      document.querySelectorAll<HTMLScriptElement>('script[type="application/ld+json"]').forEach((element, index) => {
+        if (index < initialMetadata.current.schemas.length) element.textContent = initialMetadata.current.schemas[index];
+      });
+      if (!initialMetadata.current.hadRobots) document.querySelector('meta[name="robots"]')?.remove();
+    }
     document.title = homepageMetadata?.title ?? initialMetadata.current.title;
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = homepageMetadata?.canonical ?? initialMetadata.current.canonical ?? import.meta.env.BASE_URL;
@@ -331,7 +352,13 @@ function App() {
   };
 
   useEffect(() => {
-    const onPopState = () => {
+    const collectionCategory = (path: string) => categorySettings.find(
+      item => item.visible !== false && collectionPath(item.name) === path.replace(/\/?$/, '/'),
+    );
+    const isCollectionPath = (path: string) => path.replace(/\/?$/, '/') === '/collections/'
+      || Boolean(collectionCategory(path));
+    const onPopState = (event: PopStateEvent) => {
+      setRoutePath(window.location.pathname);
       const reference = readProductPageReference();
       setPageReference(reference);
       setActiveCategory(new URLSearchParams(window.location.search).get('category') || 'All');
@@ -343,15 +370,38 @@ function App() {
       setSelectedProduct(requested && !isLoading ? findProductByReference(products, requested) : null);
       pendingProductReference.current = requested && (isLoading || products.length === 0) ? requested : null;
       if (!reference) {
-        restoreHomepageMetadata();
+        if (window.location.pathname === '/') restoreHomepageMetadata();
         if (!sectionHashes.includes(window.location.hash)) {
-          window.requestAnimationFrame(() => window.scrollTo({ top: productReturnScrollY.current ?? 0, behavior: 'auto' }));
+          const previousScroll = typeof event.state?.collectionScrollY === 'number'
+            ? event.state.collectionScrollY : productReturnScrollY.current ?? 0;
+          window.requestAnimationFrame(() => window.scrollTo({ top: previousScroll, behavior: 'auto' }));
         }
       }
     };
+    const navigateCollection = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
+        || !window.matchMedia('(max-width: 639px)').matches) return;
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (!link || link.hasAttribute('download') || (link.target && link.target !== '_self')) return;
+      const url = new URL(link.href, window.location.href);
+      if (url.origin !== window.location.origin || url.search || url.hash || !isCollectionPath(url.pathname)
+        || !(window.location.pathname === '/' || isCollectionPath(window.location.pathname))) return;
+      event.preventDefault();
+      if (url.pathname !== window.location.pathname || window.location.search || window.location.hash) {
+        productReturnScrollY.current = null;
+        window.history.replaceState({ ...window.history.state, collectionScrollY: window.scrollY }, '', window.location.href);
+        window.history.pushState(null, '', url.pathname);
+        onPopState(new PopStateEvent('popstate'));
+      }
+      window.scrollTo({ top: 0, behavior: 'auto' });
+    };
     window.addEventListener('popstate', onPopState);
-    return () => window.removeEventListener('popstate', onPopState);
-  }, [products, isLoading, restoreHomepageMetadata]);
+    document.addEventListener('click', navigateCollection);
+    return () => {
+      window.removeEventListener('popstate', onPopState);
+      document.removeEventListener('click', navigateCollection);
+    };
+  }, [categorySettings, products, isLoading, restoreHomepageMetadata]);
 
   // Opens the product when a link lands in an already-loaded tab, where the
   // browser only changes the hash instead of reloading the page.
@@ -688,7 +738,7 @@ function App() {
   if (isStorePage()) {
     return <>
       {cartNotifications}
-      <StorePages products={products} categorySettings={categorySettings} isLoading={isLoading}
+      <StorePages key={routePath} products={products} categorySettings={categorySettings} isLoading={isLoading}
         initialBestsellerIds={initialBestsellerIds}
         loadError={loadError} hasCatalogueSnapshot={hasCatalogueSnapshot} onRetry={refreshProducts}
         onAddToCart={async (product, variant) => Boolean(await cart.addItem(product, variant))}

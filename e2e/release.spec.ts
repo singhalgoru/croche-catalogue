@@ -51,6 +51,119 @@ test('public settings start loading while the app bundle is still downloading', 
   }
 });
 
+test('mobile collections navigate without reloading and restore history and metadata', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Mobile collection navigation');
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, 'webdriver', { get: () => false });
+    Object.defineProperty(navigator, 'userAgent', { get: () => 'Analytics regression browser' });
+    Object.defineProperty(navigator, 'userAgentData', { get: () => undefined });
+    window.dataLayer = [];
+    window.gtag = (...args: unknown[]) => { window.dataLayer?.push(args); };
+  });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Shop the Collection' })).toBeVisible();
+  const homepageMetadata = await page.evaluate(() => ({
+    title: document.title,
+    description: document.querySelector('meta[name="description"]')?.getAttribute('content'),
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    social: [...document.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"], meta[name="robots"]')]
+      .map(node => node.getAttribute('content')),
+    schemas: [...document.querySelectorAll('script[type="application/ld+json"]')].map(node => node.textContent),
+  }));
+  await page.evaluate(() => {
+    (window as Window & { navigationMarker?: string }).navigationMarker = 'same document';
+    window.scrollTo(0, 300);
+    document.addEventListener('click', () => performance.mark('collection-click'), { capture: true, once: true });
+  });
+  let documentRequests = 0;
+  await page.route('**/collections/**', async route => {
+    if (route.request().isNavigationRequest()) {
+      documentRequests += 1;
+      await new Promise(resolve => setTimeout(resolve, 800));
+    }
+    await route.continue();
+  });
+  await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('link', { name: 'Collections' }).click();
+  await expect(page.getByRole('heading', { name: 'Explore our handmade collections' })).toBeVisible();
+  const clientTime = await page.evaluate(() => performance.now() - performance.getEntriesByName('collection-click')[0].startTime);
+  expect(documentRequests).toBe(0);
+  await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', /\/collections\/$/);
+  await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', /Browse Luvia Creations collections/);
+  const hubImage = await page.locator('meta[property="og:image"]').getAttribute('content');
+  const link = page.getByRole('navigation', { name: 'Explore collections' }).getByRole('link').first();
+  const categoryName = await link.getAttribute('aria-label');
+  const categoryPath = await link.getAttribute('href');
+  await link.click();
+  await expect(page).toHaveURL(new RegExp(`${categoryPath}$`));
+  await expect(page.getByRole('heading', { name: `Handmade ${categoryName}` })).toBeVisible();
+  await expect(page.locator('meta[property="og:url"]')).toHaveAttribute('content', new RegExp(`${categoryPath}$`));
+  await expect(page.locator('meta[name="robots"]')).toHaveAttribute('content', 'index,follow');
+  await page.getByLabel('Filter by price', { exact: true }).click();
+  await page.getByRole('button', { name: 'Up to ₹500' }).click();
+  await expect(page.getByLabel('Clear price filter')).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Explore our handmade collections' })).toBeVisible();
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', hubImage!);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Shop the Collection' })).toBeVisible();
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+  expect(await page.evaluate(() => ({
+    title: document.title,
+    description: document.querySelector('meta[name="description"]')?.getAttribute('content'),
+    canonical: document.querySelector('link[rel="canonical"]')?.getAttribute('href'),
+    social: [...document.querySelectorAll('meta[property^="og:"], meta[name^="twitter:"], meta[name="robots"]')]
+      .map(node => node.getAttribute('content')),
+    schemas: [...document.querySelectorAll('script[type="application/ld+json"]')].map(node => node.textContent),
+  }))).toEqual(homepageMetadata);
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: 'Explore our handmade collections' })).toBeVisible();
+  await page.goForward();
+  await expect(page.getByRole('heading', { name: `Handmade ${categoryName}` })).toBeVisible();
+  await expect(page.getByLabel('Clear price filter')).toHaveCount(0);
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Explore our handmade collections' })).toBeVisible();
+  expect(await page.evaluate(() => (window as Window & { navigationMarker?: string }).navigationMarker)).toBe('same document');
+  expect(documentRequests).toBe(0);
+  await expect.poll(() => page.evaluate(() => window.dataLayer?.filter(value =>
+    Array.isArray(value) && value[1] === 'page_view').map(value => value[2]))).toEqual([
+    expect.objectContaining({ page_path: '/', page_title: homepageMetadata.title }),
+    expect.objectContaining({ page_path: '/collections/', page_title: expect.stringContaining('Explore our handmade collections') }),
+    expect.objectContaining({ page_path: categoryPath, page_title: expect.stringContaining(`Handmade ${categoryName}`) }),
+    expect.objectContaining({ page_path: '/collections/', page_title: expect.stringContaining('Explore our handmade collections') }),
+    expect.objectContaining({ page_path: '/', page_title: homepageMetadata.title }),
+    expect.objectContaining({ page_path: '/collections/', page_title: expect.stringContaining('Explore our handmade collections') }),
+    expect.objectContaining({ page_path: categoryPath, page_title: expect.stringContaining(`Handmade ${categoryName}`) }),
+    expect.objectContaining({ page_path: '/collections/', page_title: expect.stringContaining('Explore our handmade collections') }),
+  ]);
+
+  const reloadStart = Date.now();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Explore our handmade collections' })).toBeVisible();
+  const reloadTime = Date.now() - reloadStart;
+  expect(documentRequests).toBe(1);
+  console.log(`Mobile collections: client navigation ${clientTime}ms; reload with 800ms document delay ${reloadTime}ms`);
+});
+
+test('mobile collection links retain modified-click and unsupported-link behavior', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Mobile collection navigation');
+  const results = await page.evaluate(() => {
+    const collection = document.querySelector<HTMLAnchorElement>('nav[aria-label="Mobile navigation"] a[href="/collections/"]')!;
+    const unsupported = document.createElement('a');
+    unsupported.href = '/collections/unknown-category/';
+    document.body.append(unsupported);
+    const observed: boolean[] = [];
+    const observe = (event: MouseEvent) => { observed.push(event.defaultPrevented); event.preventDefault(); };
+    document.addEventListener('click', observe);
+    collection.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+    unsupported.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    document.removeEventListener('click', observe);
+    unsupported.remove();
+    return observed;
+  });
+  expect(results).toEqual([false, false]);
+  await expect(page).toHaveURL('/');
+});
+
 test('product share opens a visible modal above fixed mobile controls', async ({ page }) => {
   await page.goto('/p/rose-charm/');
   const trigger = page.getByRole('button', { name: 'Share this product' });
