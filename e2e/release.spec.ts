@@ -15,6 +15,39 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Shop the Collection' })).toBeVisible();
 });
 
+test('public settings start loading while the app bundle is still downloading', async ({ browser }) => {
+  const context = await browser.newContext({ serviceWorkers: 'block' });
+  try {
+    const page = await context.newPage();
+    await installMockSupabase(page);
+    let settingsStarted = false;
+    let resolveSettingsStarted!: () => void;
+    const settingsStartedPromise = new Promise<void>(resolve => { resolveSettingsStarted = resolve; });
+    await page.route('**/rest/v1/site_integrations*', async route => {
+      settingsStarted = true;
+      resolveSettingsStarted();
+      await route.fulfill({ json: [{
+        whatsapp_number: '919999888877',
+        google_analytics_measurement_id: '',
+        meta_pixel_id: '',
+      }] });
+    });
+    let settingsStartedBeforeBundle = false;
+    await page.route('**/assets/index-*.js', async route => {
+      await Promise.race([settingsStartedPromise, new Promise(resolve => setTimeout(resolve, 3000))]);
+      settingsStartedBeforeBundle = settingsStarted;
+      await route.continue();
+    });
+    await page.goto('/');
+    await expect(page.getByRole('heading', { name: 'Shop the Collection' })).toBeVisible();
+    expect(settingsStartedBeforeBundle).toBe(true);
+    await expect(page.locator('footer a[aria-label="Contact on WhatsApp"]'))
+      .toHaveAttribute('href', /^https:\/\/wa\.me\/919999888877\?/);
+  } finally {
+    await context.close();
+  }
+});
+
 test('product share opens a visible modal above fixed mobile controls', async ({ page }) => {
   await page.goto('/p/rose-charm/');
   const trigger = page.getByRole('button', { name: 'Share this product' });

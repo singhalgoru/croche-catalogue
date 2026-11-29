@@ -1,10 +1,11 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const { loadSupabaseMock } = vi.hoisted(() => ({ loadSupabaseMock: vi.fn() }));
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: loadSupabaseMock }));
 
 import {
   fetchAdminSiteIntegrations,
+  loadPublicSiteIntegrations,
   saveAdminSiteIntegrations,
   validateSiteIntegrations,
 } from './siteIntegrations';
@@ -32,8 +33,39 @@ beforeEach(() => {
   client.rpc.mockResolvedValue({ data: true, error: null });
   loadSupabaseMock.mockResolvedValue(client);
 });
+afterEach(() => { delete window.siteIntegrationsPrefetch; });
 
 describe('site integration settings', () => {
+  it('uses the prefetched public settings without waiting for the client', async () => {
+    window.siteIntegrationsPrefetch = Promise.resolve([{
+      whatsapp_number: '919999888877',
+      google_analytics_measurement_id: '',
+      meta_pixel_id: '',
+    }]);
+    await expect(loadPublicSiteIntegrations()).resolves.toEqual({
+      whatsappNumber: '919999888877',
+      googleAnalyticsMeasurementId: '',
+      metaPixelId: '',
+    });
+    expect(loadSupabaseMock).not.toHaveBeenCalled();
+  });
+
+  it('reports failed or malformed prefetched settings', async () => {
+    window.siteIntegrationsPrefetch = Promise.reject(new Error('Settings unavailable'));
+    await expect(loadPublicSiteIntegrations()).rejects.toThrow('Settings unavailable');
+    window.siteIntegrationsPrefetch = Promise.resolve([]);
+    await expect(loadPublicSiteIntegrations()).rejects.toThrow('invalid response');
+  });
+
+  it('uses the client when prefetch is unavailable', async () => {
+    await expect(loadPublicSiteIntegrations()).resolves.toEqual({
+      whatsappNumber: '919999888877',
+      googleAnalyticsMeasurementId: '',
+      metaPixelId: '',
+    });
+    expect(loadSupabaseMock).toHaveBeenCalledOnce();
+  });
+
   it('normalizes public IDs and the international WhatsApp number', () => {
     expect(validateSiteIntegrations(valid)).toEqual({
       whatsappNumber: '919876543210',

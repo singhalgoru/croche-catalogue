@@ -12,6 +12,18 @@ test('desktop shoppers can clear price and category filters with the menus close
   await page.getByRole('button', { name: 'Charms', exact: true }).click();
   const priceMenu = page.locator('details').filter({ has: page.locator('summary[aria-label="Filter by price"]') });
   await priceMenu.locator('summary').click();
+  const choices = priceMenu.getByRole('group', { name: 'Popular price ranges' });
+  for (const name of ['Up to ₹500', '₹500–₹1,000', '₹1,000–₹2,000', '₹2,000+']) {
+    const button = choices.getByRole('button', { name, exact: true });
+    await expect(button).toBeVisible();
+    expect(await button.evaluate(element => {
+      const bounds = element.getBoundingClientRect();
+      const container = element.parentElement!.getBoundingClientRect();
+      return bounds.left >= container.left && bounds.right <= container.right
+        && element.scrollWidth <= element.clientWidth;
+    })).toBe(true);
+  }
+  expect(await choices.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
   await priceMenu.getByLabel('Minimum', { exact: true }).fill('100');
   await priceMenu.getByLabel('Maximum', { exact: true }).fill('300');
   await priceMenu.getByRole('button', { name: 'Apply', exact: true }).click();

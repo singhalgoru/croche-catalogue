@@ -13,6 +13,12 @@ if (script && window.location.hash !== '#admin') {
       return response.json();
     });
   };
+  window.siteIntegrationsPrefetch = fetchRows(
+    'site_integrations',
+    { select: 'whatsapp_number,google_analytics_measurement_id,meta_pixel_id', id: 'eq.true' },
+    'public site integration settings',
+  );
+  window.siteIntegrationsPrefetch.catch(error => console.error('Unable to prefetch public site integration settings:', error));
   window.cataloguePrefetch = fetchRows(
     'products',
     { select, published: 'eq.true', order: 'sort_order.asc,created_at.desc' },

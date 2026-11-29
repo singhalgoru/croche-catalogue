@@ -44,7 +44,7 @@ export default function PriceFilter({ active, bands, onApply }: Props) {
         <form onSubmit={apply} className="mt-2 w-72 max-w-[calc(100vw-2rem)] rounded-xl border border-mustard/40 bg-white p-3 shadow-lg">
           {bands.length > 0 && <fieldset className="mb-3">
             <legend className="mb-2 text-sm font-semibold">Popular price ranges</legend>
-            <div className="flex snap-x gap-2 overflow-x-auto pb-1">
+            <div className="flex snap-x gap-2 overflow-x-auto pb-1 sm:grid sm:grid-cols-2 sm:overflow-visible">
               {bands.map(band => {
                 const selected = active?.minimum === band.minimum && active.maximum === band.maximum;
                 return <button key={band.label} type="button" aria-pressed={selected}
@@ -55,7 +55,7 @@ export default function PriceFilter({ active, bands, onApply }: Props) {
                   onApply({ minimum: band.minimum, maximum: band.maximum });
                   event.currentTarget.closest('details')?.removeAttribute('open');
                 }}
-                className={`min-h-11 shrink-0 snap-start rounded-full border px-3 text-xs font-semibold ${
+                className={`min-h-11 shrink-0 snap-start rounded-full border px-2 text-xs font-semibold ${
                   selected ? 'border-cocoa bg-cocoa text-cream' : 'border-mustard text-cocoa hover:bg-mustard/20'
                 }`}>
                 {band.label}

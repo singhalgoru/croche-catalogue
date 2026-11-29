@@ -1,5 +1,11 @@
 import { loadSupabase } from '../lib/supabaseConfig';
 
+declare global {
+  interface Window {
+    siteIntegrationsPrefetch?: Promise<unknown>;
+  }
+}
+
 export interface SiteIntegrations {
   whatsappNumber: string;
   googleAnalyticsMeasurementId: string;
@@ -53,6 +59,14 @@ const readSettings = async (): Promise<SiteIntegrations> => {
 export const getSiteIntegrations = () => current;
 
 export async function loadPublicSiteIntegrations(): Promise<SiteIntegrations> {
+  if (window.siteIntegrationsPrefetch) {
+    const rows = await window.siteIntegrationsPrefetch;
+    if (!Array.isArray(rows) || rows.length !== 1) {
+      throw new Error('Public site integration settings returned an invalid response.');
+    }
+    current = parseRow(rows[0]);
+    return current;
+  }
   const client = await loadSupabase();
   if (!client) return current;
   const { data, error } = await client.from('site_integrations')
