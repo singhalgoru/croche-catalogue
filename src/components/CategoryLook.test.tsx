@@ -64,6 +64,25 @@ it('positions accessible markers by percentage and opens the corresponding produ
   expect(screen.getByRole('list', { name: 'Products in this look' }).className).toBe('sr-only focus-within:not-sr-only');
 });
 
+it('opens distinct variants of the same product and falls back when a variant was removed', () => {
+  const pink = { ...products[0].variants[0], id: 'pink', name: 'Pink', publicSlug: 'pink', price: 250, image: '/pink.webp', inStock: false };
+  const blue = { ...pink, id: 'blue', name: 'Blue', publicSlug: 'blue', price: 300, inStock: true };
+  const rose = { ...items[0], variants: [pink, blue] };
+  render(<CategoryLook category={{ ...category, imageHotspots: [
+    { productId: 'rose', variantId: 'pink', x: 25, y: 25 },
+    { productId: 'rose', variantId: 'blue', x: 75, y: 75 },
+    { productId: 'rose', variantId: 'removed', x: 50, y: 50 },
+  ] }} products={[rose]} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Explore Rose — Pink, hotspot 1' }));
+  expect(screen.getByRole('link', { name: 'View Rose — Pink' }).getAttribute('href')).toContain('/variant/pink/');
+  expect(screen.getByText('₹250')).toBeTruthy();
+  expect(screen.getByText('Out of stock')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Explore Rose — Blue, hotspot 2' }));
+  expect(screen.getByRole('link', { name: 'View Rose — Blue' }).getAttribute('href')).toContain('/variant/blue/');
+  fireEvent.click(screen.getByRole('button', { name: 'Explore Rose, hotspot 3' }));
+  expect(screen.getByRole('link', { name: 'View Rose' }).getAttribute('href')).not.toContain('/variant/');
+});
+
 it('links the thumbnail to the currently selected product and tracks one product open', () => {
   render(<CategoryLook category={category} products={items} />);
   fireEvent.click(screen.getByRole('button', { name: 'Explore Rose, hotspot 1' }));

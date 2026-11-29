@@ -3,6 +3,7 @@ export type CatalogueFilter = Category | 'All' | 'New';
 
 export interface CategoryHotspot {
   productId: string;
+  variantId?: string;
   x: number;
   y: number;
 }

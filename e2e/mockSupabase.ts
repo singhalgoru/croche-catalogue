@@ -51,7 +51,7 @@ export interface MockCatalogueState {
   /** Access token a mocked password-reset email link would carry, set once a reset is requested. */
   recoveryAccessToken?: string;
   categories: string[];
-  categorySettings: Record<string, { priority: number; isSeasonal?: boolean; visible?: boolean; productIds?: string[]; overview?: string; coverImage?: string; featuredTicker?: boolean; imageHotspots?: { productId: string; x: number; y: number }[] }>;
+  categorySettings: Record<string, { priority: number; isSeasonal?: boolean; visible?: boolean; productIds?: string[]; overview?: string; coverImage?: string; featuredTicker?: boolean; imageHotspots?: { productId: string; variantId?: string; x: number; y: number }[] }>;
   products: ProductRow[];
   carts: CartRow[];
   cartSessionBlocks: { user_id: string; created_at: string }[];

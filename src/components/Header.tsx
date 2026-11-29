@@ -167,14 +167,14 @@ export default function Header({
           </div>
         </div>
       )}
-      <div className="relative z-[80] mx-auto h-0 w-full max-w-6xl">
+      <div className="relative z-[80] h-0 w-full">
         {accountName && <p title={`Hello, ${accountName}`}
-          className={`absolute top-3 hidden h-12 max-w-40 items-center text-sm font-semibold text-cocoa lg:flex ${onOpenCart ? 'right-48' : 'right-36'}`}>
+          className={`absolute top-3 hidden h-12 max-w-40 items-center text-sm font-semibold text-cocoa lg:flex ${onOpenCart ? 'right-36' : 'right-20'}`}>
           <span className="truncate">Hello, {accountName}</span>
         </p>}
         <div ref={menuRef}>
           <a href={`${import.meta.env.BASE_URL}search/`} aria-label="Search products" title="Search products"
-            className={`absolute top-3 hidden h-12 w-12 items-center justify-center rounded-xl text-cocoa transition-colors hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:inline-flex ${onOpenCart ? 'right-[7.5rem] sm:right-32' : 'right-[4.25rem] sm:right-[4.75rem]'}`}>
+            className={`absolute top-3 hidden h-12 w-12 items-center justify-center rounded-xl text-cocoa transition-colors hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:inline-flex ${onOpenCart ? 'right-20' : 'right-6'}`}>
             <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               <circle cx="10.5" cy="10.5" r="6.5" /><path d="m16 16 4.5 4.5" />
             </svg>
@@ -285,15 +285,13 @@ export default function Header({
         </div>
       </div>
       {onOpenCart && (
-        <div className="relative z-50 mx-auto hidden h-0 max-w-6xl sm:block">
+        <div className="relative z-50 hidden h-0 w-full sm:block">
           <CartMenuButton itemCount={cartItemCount} updateCount={cartUpdateCount}
             onClick={() => {
               setIsMenuOpen(false);
               onOpenCart();
             }}
-            className={`${cartItemCount > 0
-              ? 'right-[4.25rem] sm:right-[max(4.75rem,calc((100vw-72rem)/2+4.75rem))]'
-              : 'right-[4.25rem] sm:right-[4.75rem]'} ${
+            className={`right-6 ${
               cartItemCount > 0
                 ? 'absolute top-3 sm:fixed sm:top-12 sm:z-[70]'
                 : 'absolute top-3'

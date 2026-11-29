@@ -10,6 +10,7 @@ export default function CategoryHotspotEditor({ image, products, hotspots, onCha
 }) {
   const [query, setQuery] = useState('');
   const [productId, setProductId] = useState('');
+  const [variantId, setVariantId] = useState('');
   const [placing, setPlacing] = useState<number | 'new' | null>(null);
   const [imageFailed, setImageFailed] = useState(false);
   const choices = products.filter(product => product.name.toLowerCase().includes(query.trim().toLowerCase()) || product.id === productId);
@@ -17,12 +18,12 @@ export default function CategoryHotspotEditor({ image, products, hotspots, onCha
     onChange(hotspots.map((spot, position) => position === index ? { ...spot, ...values } : spot));
   const add = (x: number, y: number) => {
     if (!productId || hotspots.length >= 6) return;
-    onChange([...hotspots, { productId, x, y }]);
+    onChange([...hotspots, { productId, ...(variantId ? { variantId } : {}), x, y }]);
     setPlacing(null);
   };
   return <fieldset disabled={disabled} className="space-y-3 rounded-xl border border-mustard/50 p-3">
     <legend className="px-1 font-semibold">Shop-the-look hotspots</legend>
-    <p className="text-sm">Optional: link up to six markers to published products in this category. Replacing or removing the image clears its markers.</p>
+    <p className="text-sm">Optional: link up to six markers to published products and their variants in this category. Replacing or removing the image clears its markers.</p>
     {imageFailed ? <p role="alert">The preview could not load. Re-upload the image or use the coordinate fields below.</p> :
       <div className="relative mx-auto max-w-xl">
         <button type="button" disabled={placing === null} aria-label="Place hotspot on collection image"
@@ -47,12 +48,19 @@ export default function CategoryHotspotEditor({ image, products, hotspots, onCha
       <input type="search" value={query} onChange={event => setQuery(event.target.value)} className="mt-1 w-full rounded-lg border border-mustard p-2" />
     </label>
     <label className="block text-sm">Product for new hotspot
-      <select value={productId} onChange={event => { setProductId(event.target.value); setPlacing(null); }}
+      <select value={productId} onChange={event => { setProductId(event.target.value); setVariantId(''); setPlacing(null); }}
         className="mt-1 w-full rounded-lg border border-mustard p-2">
         <option value="">Choose a product</option>
         {choices.map(product => <option key={product.id} value={product.id}>{product.name}</option>)}
       </select>
     </label>
+    {products.find(product => product.id === productId)?.variants.length ? <label className="block text-sm">Variant for new hotspot (optional)
+      <select value={variantId} onChange={event => setVariantId(event.target.value)} className="mt-1 w-full rounded-lg border border-mustard p-2">
+        <option value="">Product only</option>
+        {products.find(product => product.id === productId)?.variants.map(variant =>
+          <option key={variant.id} value={variant.id}>{variant.name}</option>)}
+      </select>
+    </label> : null}
     {!products.length && <p className="text-sm">Select and publish products in this category before adding hotspots.</p>}
     <div className="flex flex-wrap gap-2">
       <button type="button" disabled={!products.some(product => product.id === productId) || hotspots.length >= 6}
@@ -68,6 +76,20 @@ export default function CategoryHotspotEditor({ image, products, hotspots, onCha
     <ol className="space-y-3">
       {hotspots.map((spot, index) => <li key={index} className="space-y-2 rounded-lg bg-cream p-3">
         <p className="font-semibold">{index + 1}. {products.find(product => product.id === spot.productId)?.name ?? 'Product no longer in this category: remove this marker'}</p>
+        {(products.find(product => product.id === spot.productId)?.variants.length || spot.variantId) ? <label className="block text-sm">
+          Variant for hotspot {index + 1}
+          <select value={spot.variantId ?? ''} onChange={event => {
+            const { variantId: _previous, ...rest } = spot;
+            onChange(hotspots.map((item, position) => position === index
+              ? { ...rest, ...(event.target.value ? { variantId: event.target.value } : {}) } : item));
+          }} className="mt-1 block w-full rounded-lg border border-mustard p-2">
+            <option value="">Product only</option>
+            {spot.variantId && !products.find(product => product.id === spot.productId)?.variants.some(variant => variant.id === spot.variantId)
+              && <option value={spot.variantId}>Variant no longer available — choose another</option>}
+            {products.find(product => product.id === spot.productId)?.variants.map(variant =>
+              <option key={variant.id} value={variant.id}>{variant.name}</option>)}
+          </select>
+        </label> : null}
         <div className="flex flex-wrap items-end gap-3">
           {(['x', 'y'] as const).map(axis => <label key={axis} className="text-sm">
             {axis === 'x' ? 'Horizontal' : 'Vertical'} % for hotspot {index + 1}

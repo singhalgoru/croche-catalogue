@@ -3,8 +3,10 @@ create temporary table hotspot_fixture as
 select gen_random_uuid() admin_id, gen_random_uuid() session_id, gen_random_uuid() factor_id,
   'Look regular ' || gen_random_uuid()::text regular_name,
   'Look seasonal ' || gen_random_uuid()::text seasonal_name,
-  (select id from public.products where published limit 1) product_id,
-  (select category from public.products where published limit 1) original_category;
+  p.id product_id, p.category original_category
+from (select p.id, p.category from public.products p
+  where p.published and exists (select 1 from public.product_variants v where v.product_id = p.id)
+  order by p.id limit 1) p;
 grant select on hotspot_fixture to authenticated;
 insert into auth.users(id) select admin_id from hotspot_fixture;
 insert into public.catalogue_admins(user_id) select admin_id from hotspot_fixture;
@@ -31,6 +33,19 @@ begin
   if previous <> '' or (select image_hotspots from public.categories where name=fixture.regular_name) <> spots then
     raise exception 'FAIL: regular category cover/hotspots not saved.';
   end if;
+  if exists (select 1 from public.product_variants where product_id = fixture.product_id) then
+    perform public.save_category_content(fixture.regular_name,'',image,
+      jsonb_build_array(jsonb_build_object('productId',fixture.product_id,'variantId',
+        (select id from public.product_variants where product_id = fixture.product_id limit 1),'x',25,'y',75)));
+  else raise exception 'Product variant fixture required.'; end if;
+  begin
+    perform public.save_category_content(fixture.regular_name,'',image,
+      jsonb_build_array(jsonb_build_object('productId',fixture.product_id,'variantId',gen_random_uuid(),'x',25,'y',75)));
+    raise exception 'FAIL: unknown variant accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'Hotspot variant must belong to its product.' then raise; end if;
+  end;
+  perform public.save_category_content(fixture.regular_name,'Reviewed.',image,spots);
   perform public.save_category_content(fixture.seasonal_name,'Seasonal.',image,spots,array[fixture.product_id],true,false);
   if (select image_hotspots from public.categories where name=fixture.seasonal_name) <> spots then
     raise exception 'FAIL: seasonal hotspot membership was not saved atomically.';

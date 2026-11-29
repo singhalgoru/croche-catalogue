@@ -127,9 +127,9 @@ test('desktop social links do not overlap header content', async ({ page, isMobi
   }
 });
 
-test('desktop menu sits on the left without overlapping the brand', async ({ page, isMobile }) => {
+test('desktop header controls sit at the edges without overlapping the brand', async ({ page, isMobile }) => {
   test.skip(isMobile, 'Desktop navigation layout');
-  for (const width of [640, 768, 1024, 1440]) {
+  for (const width of [640, 768, 1024, 1440, 1920]) {
     await page.setViewportSize({ width, height: 900 });
     for (const path of ['/', '/p/rose-charm/']) {
       await page.goto(path);
@@ -137,14 +137,30 @@ test('desktop menu sits on the left without overlapping the brand', async ({ pag
       const menuBox = await menu.boundingBox();
       const logoBox = await page.getByRole('link', { name: 'Luvia Creations — home' }).boundingBox();
       expect(menuBox && logoBox).toBeTruthy();
-      expect(menuBox!.x).toBeLessThan(width / 2);
+      expect(menuBox!.x).toBeCloseTo(24, 0);
       expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(logoBox!.x);
+      const searchBox = await page.getByRole('link', { name: 'Search products' }).boundingBox();
+      const cartBox = await page.locator('header').first().getByRole('button', { name: /Open cart with/ }).boundingBox();
+      expect(searchBox && cartBox).toBeTruthy();
+      expect(width - cartBox!.x - cartBox!.width).toBeCloseTo(24, 0);
+      expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(cartBox!.x);
+      expect(logoBox!.x + logoBox!.width).toBeLessThanOrEqual(searchBox!.x);
       await menu.click();
       const navBox = await page.getByRole('navigation', { name: 'Main navigation' }).boundingBox();
       expect(navBox!.x).toBeCloseTo(menuBox!.x, 0);
       await page.keyboard.press('Escape');
     }
   }
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Add to cart — Rose Charm', exact: true }).click();
+  const cart = page.locator('header').first().getByRole('button', { name: 'Open cart with 1 item' });
+  await cart.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+  const beforeScroll = await cart.boundingBox();
+  expect(1920 - beforeScroll!.x - beforeScroll!.width).toBeCloseTo(24, 0);
+  await page.evaluate(() => window.scrollTo(0, 600));
+  const afterScroll = await cart.boundingBox();
+  expect(afterScroll!.x).toBeCloseTo(beforeScroll!.x, 0);
+  expect(afterScroll!.y).toBeCloseTo(beforeScroll!.y, 0);
 });
 
 test('admin hides storefront social links and offers the bulk browse control', async ({ page }) => {
@@ -174,14 +190,16 @@ test('admin reviews and saves a Google category suggestion', async ({ page }) =>
   await page.getByRole('button', { name: /Manage products/ }).click();
   const product = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Rose Charm', exact: true }) });
   await product.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(product.getByRole('heading', { name: 'Google product category', exact: true })).toHaveCount(1);
   await product.getByRole('button', { name: 'Suggest Google category with Gemini' }).click();
   await expect(product.getByText('A bag charm.')).toBeVisible();
   await product.getByRole('button', { name: 'Apply category to draft' }).click();
-  await expect(product.getByText(/Reviewed category ID: 6552/)).toBeVisible();
+  await expect(product.getByRole('heading', { name: 'Google product category', exact: true })).toHaveCount(1);
+  await expect(product.getByText(/Draft category: 6552 \(not saved yet\)/)).toBeVisible();
   await product.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Rose Charm was updated.')).toBeVisible();
   await product.getByRole('button', { name: 'Edit', exact: true }).click();
-  await expect(product.getByText(/Reviewed category ID: 6552/)).toBeVisible();
+  await expect(product.getByText(/Saved feed category: 6552 \(reviewed selection\)/)).toBeVisible();
 });
 
 test('the initial catalogue is styled and usable while the app script is delayed', async ({ browser, isMobile }) => {

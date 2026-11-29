@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import ExcelJS from 'exceljs';
 import { join } from 'node:path';
 import { installMockSupabase } from './mockSupabase';
+import { goToAdminSection } from './adminNavigation';
 import type { SocialPost } from '../supabase/functions/_shared/socialPosts';
 
 const signIn = async (page: Page, productSection?: 'add' | 'manage') => {
@@ -990,7 +991,7 @@ test('authors regular category image hotspots and shoppers explore products in t
     body: photo,
   }));
   await signIn(page);
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await goToAdminSection(page, 'Settings');
   await page.getByRole('button', { name: /Manage categories/ }).click();
   const row = page.getByLabel(`Priority for ${category}`).locator('..').locator('..').locator('..').locator('..');
   await row.getByRole('button', { name: 'Edit image & overview', exact: true }).click();
@@ -1004,6 +1005,7 @@ test('authors regular category image hotspots and shoppers explore products in t
   expect(state.categorySettings[category].imageHotspots ?? []).toEqual([]);
   await editor.getByLabel('Search hotspot products').fill(product.name.slice(0, 3));
   await editor.getByLabel('Product for new hotspot').selectOption(product.id);
+  await editor.getByLabel('Variant for new hotspot (optional)').selectOption('variant-2');
   await editor.getByRole('button', { name: 'Place new hotspot on photo' }).click();
   const imageButton = editor.getByRole('button', { name: 'Place hotspot on collection image' });
   await imageButton.click({ position: { x: 50, y: 75 } });
@@ -1011,15 +1013,16 @@ test('authors regular category image hotspots and shoppers explore products in t
   await editor.getByLabel('Vertical % for hotspot 1').fill('60');
   await editor.getByRole('button', { name: 'Save category content', exact: true }).click();
   await expect(editor).toHaveCount(0);
-  expect(state.categorySettings[category].imageHotspots).toEqual([{ productId: product.id, x: 25, y: 60 }]);
+  expect(state.categorySettings[category].imageHotspots).toEqual([{ productId: product.id, variantId: 'variant-2', x: 25, y: 60 }]);
   await page.goto(`/collections/${category.toLowerCase().replace(/[^a-z0-9]+/g, '-')}/`);
   const look = page.getByRole('region', { name: `Shop the look: ${category}` });
   await expect(look).toBeVisible();
-  const marker = look.getByRole('button', { name: `Explore ${product.name}, hotspot 1` });
+  const marker = look.getByRole('button', { name: `Explore ${product.name} — Ivory, hotspot 1` });
   await expect(look.getByRole('group', { name: 'Selected hotspot product' })).toHaveCount(0);
   await expect(marker).toHaveCSS('left', /px$/);
   await marker.click();
   await expect(look.getByRole('heading', { name: product.name })).toBeVisible();
+  await expect(look.getByRole('link', { name: `View ${product.name} — Ivory` })).toHaveAttribute('href', /\/variant\/ivory\/$/);
   const geometry = await look.evaluate(section => {
     const img = section.querySelector('img')!.getBoundingClientRect();
     const marker = section.querySelector('button')!.getBoundingClientRect();

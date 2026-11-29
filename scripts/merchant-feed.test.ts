@@ -104,6 +104,16 @@ describe('Merchant Center feed', () => {
     expect(merchantItems([product], many)[0].lifestyleCleanKeys).toHaveLength(5);
   });
 
+  it('associates a variant-specific scene only with that variant', () => {
+    const category = { name: 'Decor', coverImage: 'https://images.luviacreations.com/products/admin/scene.webp',
+      imageHotspots: [{ productId: product.id, variantId: 'v2', x: 25, y: 50 }] };
+    const items = merchantItems([product], [category]);
+    expect(items[0].lifestyleCleanKeys).toEqual([]);
+    expect(items[1].lifestyleCleanKeys).toEqual(['admin/scene/original.webp']);
+    expect(merchantItems([product], [{ ...category, imageHotspots: [{ ...category.imageHotspots[0], variantId: 'deleted' }] }])
+      .every(item => item.lifestyleCleanKeys.length === 0)).toBe(true);
+  });
+
   it('publishes clean scene originals as lifestyle images, not main or additional product photos', async () => {
     const dir = await mkdtemp(path.join(tmpdir(), 'luvia-merchant-scenes-'));
     try {

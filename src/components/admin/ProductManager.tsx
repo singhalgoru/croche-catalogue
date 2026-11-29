@@ -1015,13 +1015,13 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
                         onChange={(patch) => setDraft((current) => current ? { ...current, ...patch } : current)}
                       />
                     </div>
-                    <GoogleProductCategoryEditor key={product.id} productId={product.id} published={product.published}
+                    <GoogleProductCategoryEditor key={`google-category-${product.id}`} product={product}
                       disabled={isBusy} value={draft.googleProductCategory}
                       changed={draft.name !== product.name || draft.category !== product.category ||
                         draft.description !== product.description || draft.materials !== (product.materials ?? '') ||
                         draft.includedItems !== (product.includedItems ?? '')}
                       onChange={googleProductCategory => setDraft(current => current ? { ...current, googleProductCategory } : current)} />
-                    <ProductVideoManager key={product.id} product={product} />
+                    <ProductVideoManager key={`video-${product.id}`} product={product} />
                     <div className="flex flex-wrap items-center gap-5 sm:col-span-2">
                       <label className="flex items-center gap-2 text-sm font-semibold text-cocoa">
                         <input

@@ -1,4 +1,4 @@
-import { escapeHtml, getProductImageUrl, priceRange, renderSitemap, toProductSlug } from './prerender.mjs';
+import { escapeHtml, getProductImageUrl, priceRange, renderSitemap, toProductSlug, toVariantSlug } from './prerender.mjs';
 import storeContent from '../src/content/storeContent.json' with { type: 'json' };
 import policies from '../src/content/policies.json' with { type: 'json' };
 import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
@@ -159,13 +159,15 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
     const categoryImage = getCategoryImage(items, settings);
     const socialImage = categoryImage ? getProductImageUrl(categoryImage, 1080) : undefined;
     const hotspots = getCategoryHotspots(items, settings);
+    const hotspotUrl = spot => `/p/${encodeURIComponent(toProductSlug(spot.product))}/${spot.variant ? `variant/${encodeURIComponent(toVariantSlug(spot.variant))}/` : ''}`;
+    const hotspotName = spot => `${spot.product.name}${spot.variant ? ` — ${spot.variant.name}` : ''}`;
     const look = coverImage && hotspots.length ? `<section aria-label="Shop the look: ${escapeHtml(category)}">
       <h2>Shop this look</h2><p>Explore the small rings in this collection photo.</p>
       <div style="position:relative;max-width:760px">
         <img src="${escapeHtml(getProductImageUrl(coverImage, 1080))}" alt="${escapeHtml(category)} styled collection" style="display:block;width:100%;height:auto">
-        ${hotspots.map(spot => `<a href="/p/${toProductSlug(spot.product)}/" aria-label="View ${escapeHtml(spot.product.name)}"
+        ${hotspots.map(spot => `<a href="${hotspotUrl(spot)}" aria-label="View ${escapeHtml(hotspotName(spot))}"
           style="position:absolute;left:${spot.x}%;top:${spot.y}%;transform:translate(-50%,-50%);width:44px;height:44px;border-radius:50%;display:flex;align-items:center;justify-content:center"><span aria-hidden="true" style="width:10px;height:10px;border-radius:50%;background:transparent;border:1.5px solid white;box-shadow:0 0 0 1px #60423999"></span></a>`).join('')}
-      </div><ol class="hotspot-links" aria-label="Products in this look">${hotspots.map(spot => `<li><a href="/p/${toProductSlug(spot.product)}/">${escapeHtml(spot.product.name)}</a></li>`).join('')}</ol>
+      </div><ol class="hotspot-links" aria-label="Products in this look">${hotspots.map(spot => `<li><a href="${hotspotUrl(spot)}">${escapeHtml(hotspotName(spot))}</a></li>`).join('')}</ol>
       </section>` : '';
     const description = limitCategoryOverview(categories.find(item => item.name === category)?.overview || (Object.hasOwn(descriptions, category) ? descriptions[category]
       : `Explore ${category} from Luvia Creations. View handmade designs, product details and available variants.`));

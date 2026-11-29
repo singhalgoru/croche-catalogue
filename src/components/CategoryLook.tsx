@@ -2,14 +2,14 @@ import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { CategorySettings, Product } from '../types/product';
 import { formatINR } from '../utils/currency';
 import { getProductImageUrl } from '../utils/productImageUrl';
-import { toProductPageUrl } from '../utils/productLink';
+import { toProductPageUrl, toProductVariantPageUrl } from '../utils/productLink';
 import ProductDiscount from './ProductDiscount';
 import { getCategoryHotspots } from '../utils/categoryImage.js';
 import { productImageProtection } from '../utils/imageProtection';
 import { trackShopTheLookHotspot, trackShopTheLookProductOpened, trackShopTheLookViewed } from '../services/analytics';
 
 export default function CategoryLook({ category, products }: { category: CategorySettings; products: Product[] }) {
-  const [active, setActive] = useState<string | null>(null);
+  const [active, setActive] = useState<number | null>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const cardRef = useRef<HTMLDivElement>(null);
   const triggerRef = useRef<HTMLButtonElement | null>(null);
@@ -21,7 +21,7 @@ export default function CategoryLook({ category, products }: { category: Categor
   const spotProductKey = spots.map(spot => spot.productId).join(',');
   const latestSpots = useRef(spots);
   useEffect(() => { latestSpots.current = spots; });
-  const selectedIndex = spots.findIndex(spot => spot.productId === active);
+  const selectedIndex = active ?? -1;
   const selected = spots[selectedIndex];
   const selectedX = selected?.x;
   const selectedY = selected?.y;
@@ -92,9 +92,9 @@ export default function CategoryLook({ category, products }: { category: Categor
         <img src={getProductImageUrl(category.coverImage, 1080)} alt={`${category.name} styled collection`}
           onError={() => setImageFailed(true)} className="block h-auto w-full rounded-xl" {...productImageProtection} />
         {spots.map((spot, index) => <button key={`${spot.productId}-${index}`} type="button"
-          aria-label={`Explore ${spot.product.name}, hotspot ${index + 1}`} aria-pressed={selected === spot}
+          aria-label={`Explore ${spot.product.name}${spot.variant ? ` — ${spot.variant.name}` : ''}, hotspot ${index + 1}`} aria-pressed={selected === spot}
           aria-expanded={selected === spot}
-          onClick={event => { triggerRef.current = event.currentTarget; setActive(spot.productId); trackShopTheLookHotspot(category.name, spot.product, index); }}
+          onClick={event => { triggerRef.current = event.currentTarget; setActive(index); trackShopTheLookHotspot(category.name, spot.product, index); }}
           style={{ left: `${spot.x}%`, top: `${spot.y}%` }}
           className="absolute flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
           <span aria-hidden="true" className={`hotspot-ring h-2.5 w-2.5 rounded-full border-white bg-transparent ${
@@ -108,16 +108,17 @@ export default function CategoryLook({ category, products }: { category: Categor
             setActive(null); triggerRef.current?.focus();
           }} className="absolute right-0 top-0 flex h-11 w-11 items-center justify-center rounded-tr-xl text-xl"
           >&times;</button>
-          <a href={toProductPageUrl(selected.product)} aria-label={`View ${selected.product.name}`}
+          <a href={selected.variant ? toProductVariantPageUrl(selected.product, selected.variant) : toProductPageUrl(selected.product)} aria-label={`View ${selected.product.name}${selected.variant ? ` — ${selected.variant.name}` : ''}`}
             onClick={() => trackShopTheLookProductOpened(category.name, selected.product, selectedIndex, 'card')}
             className="flex min-h-20 items-center gap-3 rounded-xl p-3 pr-11 focus-visible:outline-2 focus-visible:outline-cocoa">
-            <img src={getProductImageUrl(selected.product.image, 160)} alt="" width={48} height={48}
+            <img src={getProductImageUrl(selected.variant?.image || selected.product.image, 160)} alt="" width={48} height={48}
               className="h-12 w-12 shrink-0 rounded-lg object-contain" {...productImageProtection} />
             <div className="min-w-0 space-y-1 text-sm">
               <h3 className="break-words font-semibold">{selected.product.name}</h3>
-              {selected.product.showPrice !== false && selected.product.price !== null &&
-                <p>{formatINR(selected.product.price)} <ProductDiscount product={selected.product} /></p>}
-              {!selected.product.inStock && <p>Out of stock</p>}
+              {selected.variant && <p>{selected.variant.name}</p>}
+              {selected.product.showPrice !== false && (selected.variant?.price ?? selected.product.price) !== null &&
+                <p>{formatINR((selected.variant?.price ?? selected.product.price)!)} {!selected.variant && <ProductDiscount product={selected.product} />}</p>}
+              {!(selected.variant?.inStock ?? selected.product.inStock) && <p>Out of stock</p>}
               <span className="underline underline-offset-2">View product</span>
             </div>
           </a>
@@ -126,9 +127,9 @@ export default function CategoryLook({ category, products }: { category: Categor
     <p aria-live="polite" className="sr-only">{selected ? `${selected.product.name} selected. Open its product card to view details.` : ''}</p>
     <ol className="sr-only focus-within:not-sr-only" aria-label="Products in this look">
       {spots.map((spot, index) => <li key={`${spot.productId}-${index}`}>
-        <a href={toProductPageUrl(spot.product)} onClick={() => trackShopTheLookProductOpened(category.name, spot.product, index, 'list')}
+        <a href={spot.variant ? toProductVariantPageUrl(spot.product, spot.variant) : toProductPageUrl(spot.product)} onClick={() => trackShopTheLookProductOpened(category.name, spot.product, index, 'list')}
           className="inline-flex min-h-11 items-center underline underline-offset-4">
-          {spot.product.name}
+          {spot.product.name}{spot.variant ? ` — ${spot.variant.name}` : ''}
         </a>
       </li>)}
     </ol>

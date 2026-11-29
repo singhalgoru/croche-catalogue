@@ -5,6 +5,8 @@ export const getCategoryImage = (products, settings) =>
 export const getCategoryHotspots = (products, settings) => !settings?.coverImage ? [] :
   (settings.imageHotspots ?? []).flatMap(spot => {
     const product = products.find(item => item.id === spot.productId);
-    return product && Number.isFinite(spot.x) && Number.isFinite(spot.y)
-      && spot.x >= 0 && spot.x <= 100 && spot.y >= 0 && spot.y <= 100 ? [{ ...spot, product }] : [];
+    if (!product || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)
+      || spot.x < 0 || spot.x > 100 || spot.y < 0 || spot.y > 100) return [];
+    const variant = (product.variants ?? []).find(item => item.id === spot.variantId);
+    return [{ ...spot, product, variant }];
   });

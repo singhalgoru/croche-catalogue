@@ -476,6 +476,16 @@ describe('collection and information pages', () => {
     const fallback = new JSDOM(buildContentPages([toy], '919205907350').get('/collections/toys/')).window.document;
     expect(fallback.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(toy.image);
   });
+  it('renders variant-specific hotspot links in the static collection page', () => {
+    const variant = { ...toy.variants[0], id: 'pink', name: 'Pink', publicSlug: 'pink' };
+    const categories = [{ name: 'Toys', priority: 1, coverImage: '/look.webp',
+      imageHotspots: [{ productId: 'p1', variantId: 'pink', x: 20, y: 75 }] }];
+    const doc = new JSDOM(buildContentPages([{ ...toy, variants: [variant] }], '919205907350', categories).get('/collections/toys/')).window.document;
+    const links = [...doc.querySelectorAll('section[aria-label="Shop the look: Toys"] a')];
+    expect(links).toHaveLength(2);
+    expect(links.every(link => link.getAttribute('href')?.endsWith('/variant/pink/'))).toBe(true);
+    expect(links[1].textContent).toContain('Pink');
+  });
   it('publishes a bulk gifting page with branded email, WhatsApp and sitemap discovery', () => {
     const doc = documentFor('/bulk-orders/');
     expect(doc.querySelector('h1')?.textContent).toBe('Bulk Orders & Corporate Gifting');

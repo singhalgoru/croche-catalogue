@@ -155,7 +155,7 @@ export async function saveCategoryContent(
   productIds: string[] | null = null, visible = true, featuredTicker = false,
 ): Promise<string> {
   if (countOverviewWords(overview) > 90) throw new Error('Keep the category overview to 90 words or fewer.');
-  if (imageHotspots.length > 6 || imageHotspots.some(spot => !spot.productId
+  if (imageHotspots.length > 6 || imageHotspots.some(spot => !spot.productId || (spot.variantId !== undefined && !spot.variantId)
     || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)
     || spot.x < 0 || spot.x > 100 || spot.y < 0 || spot.y > 100)) {
     throw new Error('Use up to six hotspots with a product and coordinates between 0 and 100.');
