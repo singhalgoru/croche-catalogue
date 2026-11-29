@@ -228,6 +228,92 @@ test('mobile menu reveals more links and reverses the arrow when expanded', asyn
   }
 });
 
+test('mobile menu prioritizes collections and keeps a single active bottom-bar item', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Mobile navigation layout');
+  await page.setViewportSize({ width: 375, height: 812 });
+  const state = await installMockSupabase(page);
+  const names = ['Bags', 'Decor', 'Anklets', 'Hair Accessories', 'Brooches', 'Charms & Keychains', 'Toys', 'Wearables'];
+  const sample = state.products[0];
+  state.products = names.map((category, index) => ({
+    ...sample, id: `mobile-category-${index}`, name: `Mobile product ${index}`, category, product_variants: [],
+  }));
+  state.categories = ['Winter Special', ...names];
+  state.categorySettings = Object.fromEntries([
+    ['Winter Special', { priority: 0, isSeasonal: true, featuredTicker: true, productIds: ['mobile-category-0'] }],
+    ...names.map((name, index) => [name, { priority: index + 1 }] as const),
+  ]);
+  await page.goto('/collections/');
+  const bar = page.getByRole('navigation', { name: 'Mobile navigation' });
+  await bar.getByRole('button', { name: 'Open navigation' }).click();
+  const menu = page.getByRole('navigation', { name: 'Main navigation' });
+  await expect(bar.getByRole('link', { name: 'Collections' })).not.toHaveAttribute('aria-current', 'page');
+  await expect(bar.getByRole('button', { name: 'Close navigation' })).toHaveAttribute('aria-expanded', 'true');
+  await expect(menu.getByText('Explore Luvia', { exact: false })).toHaveCount(0);
+  await expect(menu.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0);
+  const bounds = (await menu.boundingBox())!;
+  const priorityLinks = ['Winter Special', ...names.slice(0, 7)];
+  let visible = 0;
+  for (const name of priorityLinks) {
+    const link = menu.getByRole('link', { name, exact: true });
+    const box = (await link.boundingBox())!;
+    expect(box.height).toBeGreaterThanOrEqual(44);
+    if (box.y >= bounds.y && box.y + box.height <= bounds.y + bounds.height) visible += 1;
+  }
+  expect(visible).toBeGreaterThanOrEqual(6);
+  await expect(menu.getByRole('link', { name: 'View all collections' })).toHaveAttribute('href', '/collections/');
+  await expect(menu.getByRole('link', { name: 'Contact on WhatsApp' })).toHaveAttribute('href', /^https:\/\/wa\.me\//);
+  await page.keyboard.press('Escape');
+  await expect(bar.getByRole('link', { name: 'Collections' })).toHaveAttribute('aria-current', 'page');
+});
+
+test('desktop drawer keeps navigation, search and account actions accessible', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop navigation drawer');
+  await page.setViewportSize({ width: 1280, height: 700 });
+  const trigger = page.getByRole('button', { name: 'Open navigation' });
+  await trigger.click();
+  const drawer = page.getByRole('dialog', { name: 'Main menu' });
+  const menu = drawer.getByRole('navigation', { name: 'Main navigation' });
+  await drawer.evaluate(async element => { await Promise.all(element.getAnimations().map(animation => animation.finished)); });
+  const box = (await drawer.boundingBox())!;
+  expect(box.x).toBe(0);
+  expect(box.y).toBe(0);
+  expect(box.width).toBe(380);
+  expect(box.height).toBe(700);
+  await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused();
+  await expect(menu.getByRole('link', { name: 'Home Decor', exact: true })).toBeVisible();
+  await expect(menu.getByRole('link', { name: 'Gift Ideas' })).toHaveAttribute('href', '/crochet-gift-guide/');
+  await expect(menu.getByRole('link', { name: 'Track Order' })).toHaveAttribute('href', '/faq/#track-order');
+  const create = menu.getByRole('button', { name: 'Create account' });
+  const before = (await create.boundingBox())!;
+  await menu.locator('.overflow-y-auto').evaluate(element => { element.scrollTop = element.scrollHeight; });
+  const after = (await create.boundingBox())!;
+  expect(after.y).toBeCloseTo(before.y, 0);
+  await expect(menu.getByRole('link', { name: 'Pinterest', exact: true })).toBeVisible();
+  await menu.getByRole('link', { name: 'Luvia Creations — home' }).focus();
+  await page.keyboard.press('Shift+Tab');
+  await expect(menu.getByRole('link', { name: 'Pinterest', exact: true })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(menu.getByRole('link', { name: 'Luvia Creations — home' })).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(drawer).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await trigger.click();
+  await page.mouse.click(900, 400);
+  await expect(drawer).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await trigger.click();
+  await expect(drawer).toHaveCSS('animation-name', 'none');
+  await menu.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('dialog', { name: 'Create your Luvia account' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await trigger.click();
+  await menu.getByRole('searchbox', { name: 'Search products' }).fill('crochet bunny');
+  await menu.getByRole('searchbox', { name: 'Search products' }).press('Enter');
+  await expect(page).toHaveURL(/\/search\/\?q=crochet\+bunny$/);
+  await expect(page.getByRole('heading', { name: 'Search products' })).toBeVisible();
+});
+
 test('trademark mark stays by the logo on full and compact headers', async ({ page }) => {
   for (const path of ['/', '/p/rose-charm/']) {
     if (path !== '/') await page.goto(path);
@@ -337,8 +423,12 @@ test('desktop header controls sit at the edges without overlapping the brand', a
       expect(searchBox!.x + searchBox!.width).toBeLessThanOrEqual(cartBox!.x);
       expect(logoBox!.x + logoBox!.width).toBeLessThanOrEqual(searchBox!.x);
       await menu.click();
+      await page.getByRole('dialog', { name: 'Main menu' }).evaluate(async element => {
+        await Promise.all(element.getAnimations().map(animation => animation.finished));
+      });
       const navBox = await page.getByRole('navigation', { name: 'Main navigation' }).boundingBox();
-      expect(navBox!.x).toBeCloseTo(menuBox!.x, 0);
+      expect(navBox!.x).toBeCloseTo(0, 0);
+      expect(navBox!.width).toBeCloseTo(380, 0);
       await page.keyboard.press('Escape');
     }
   }
@@ -623,7 +713,7 @@ test('watch pages use compact branding with the shared header and footer and kee
   expect(await page.locator('footer').evaluate(element => getComputedStyle(element).backgroundColor)).toBe(footerStyle);
   await page.getByRole('button', { name: 'Open navigation' }).click();
   await expect(page.getByRole('navigation', { name: 'Main navigation' })).toBeVisible();
-  await page.getByRole('button', { name: 'Close navigation' }).click();
+  await page.getByRole('button', { name: page.viewportSize()!.width < 640 ? 'Close navigation' : 'Close menu' }).click();
   const information = page.getByRole('button', { name: 'Help & information' });
   if (await information.isVisible()) {
     await information.click();

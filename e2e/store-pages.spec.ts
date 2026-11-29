@@ -176,7 +176,9 @@ test('gift guide is reachable from navigation and links to current gift collecti
   await installMockSupabase(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Crochet gift guide' }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', {
+    name: page.viewportSize()!.width < 640 ? 'Crochet gift guide' : 'Gift Ideas',
+  }).click();
   await expect(page).toHaveURL(/\/crochet-gift-guide\/$/);
   await expect(page.getByRole('heading', { level: 1, name: storeContent.giftGuide.title })).toBeVisible();
   await expect(page).toHaveTitle(`${storeContent.giftGuide.title} | Luvia Creations`);

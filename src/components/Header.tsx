@@ -4,7 +4,9 @@ import CartMenuButton from './CartMenuButton';
 import { collectionPath } from '../utils/collectionLink.js';
 import MobileNavigation from './MobileNavigation';
 import SocialFollowLinks from './SocialFollowLinks';
+import DesktopNavigation from './DesktopNavigation';
 import { getGeneralWhatsAppLink } from '../utils/whatsapp';
+import { trackContactClick } from '../services/analytics';
 import storeContent from '../content/storeContent.json';
 
 const DEFAULT_TICKER_MESSAGES = [storeContent.international.announcement];
@@ -55,6 +57,7 @@ export default function Header({
   const checkoutStep = new URLSearchParams(window.location.search).get('checkout');
   const isCheckout = Boolean(checkoutStep && checkoutStep !== 'cart');
   const [isMenuOpen, setIsMenuOpen] = useState(false);
+  const [isDesktop, setIsDesktop] = useState(() => window.innerWidth >= 640);
   const [isSigningOut, setIsSigningOut] = useState(false);
   const [signOutError, setSignOutError] = useState('');
   const [signOutMessage, setSignOutMessage] = useState('');
@@ -63,7 +66,7 @@ export default function Header({
     if (signOutPending.current) return;
     signOutPending.current = true;
     setIsMenuOpen(true);
-    focusMenuTrigger();
+    if (!isDesktop) focusMenuTrigger();
     setIsSigningOut(true); setSignOutError(''); setSignOutMessage('');
     try {
       const { signOutCustomer } = await import('../services/customer');
@@ -82,10 +85,14 @@ export default function Header({
   const menuButtonRef = useRef<HTMLButtonElement>(null);
   const focusMenuTrigger = useCallback(() => {
     const trigger = window.innerWidth < 640 && !isCheckout
-      ? mobileNavRef.current?.querySelector<HTMLButtonElement>('button[aria-controls]')
+      ? mobileNavRef.current?.querySelector<HTMLButtonElement>('button[aria-controls]') ?? menuButtonRef.current
       : menuButtonRef.current;
     trigger?.focus({ preventScroll: true });
   }, [isCheckout]);
+  const closeMenu = useCallback((restoreFocus: boolean) => {
+    setIsMenuOpen(false);
+    if (restoreFocus) focusMenuTrigger();
+  }, [focusMenuTrigger]);
   const [tickerIndex, setTickerIndex] = useState(0);
   const [tickerFocused, setTickerFocused] = useState(false);
   const [tickerHovered, setTickerHovered] = useState(false);
@@ -95,6 +102,9 @@ export default function Header({
   const messages = seasonalAnnouncement ? [seasonalAnnouncement.text, ...baseMessages] : baseMessages;
   const tickerMessage = messages[tickerIndex % messages.length];
   const isSeasonalMessage = Boolean(seasonalAnnouncement && tickerMessage === seasonalAnnouncement.text);
+  const featuredCategory = seasonalAnnouncement && categories.includes(seasonalAnnouncement.name)
+    ? seasonalAnnouncement.name : categories.find(category => seasonalCategories.includes(category));
+  const mobileCollections = categories.filter(category => category !== featuredCategory).slice(0, 7);
   useEffect(() => {
     const track = tickerTrackRef.current;
     if (!track) return;
@@ -114,7 +124,19 @@ export default function Header({
   };
 
   useEffect(() => {
-    if (!isMenuOpen) return;
+    const onResize = () => {
+      const desktop = window.innerWidth >= 640;
+      if (desktop !== isDesktop) {
+        setIsMenuOpen(false);
+        setIsDesktop(desktop);
+      }
+    };
+    window.addEventListener('resize', onResize);
+    return () => window.removeEventListener('resize', onResize);
+  }, [isDesktop]);
+
+  useEffect(() => {
+    if (!isMenuOpen || isDesktop) return;
     if (window.innerWidth < 640 && !isCheckout) {
       menuRef.current?.querySelector<HTMLAnchorElement>('nav a')?.focus({ preventScroll: true });
     }
@@ -134,7 +156,7 @@ export default function Header({
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('pointerdown', onPointerDown);
     };
-  }, [isMenuOpen, isCheckout, focusMenuTrigger]);
+  }, [isMenuOpen, isDesktop, isCheckout, focusMenuTrigger]);
 
   useEffect(() => {
     if (messages.length < 2 || tickerFocused || tickerHovered) return;
@@ -205,7 +227,12 @@ export default function Header({
               <span id={`${menuId}-account`} className="sr-only">Signed in as {accountName}</span>
             </>}
           </button>
-          {isMenuOpen && (
+          {isMenuOpen && (isDesktop ? <DesktopNavigation id={menuId} categories={categories}
+            seasonalCategories={seasonalCategories} seasonalAnnouncement={seasonalAnnouncement}
+            accountName={accountName} onOpenAccount={onOpenAccount} onOpenOrders={onOpenOrders}
+            onNavigateCatalogue={event => navigateCatalogue(event)} onSignOut={() => { void signOut(); }}
+            isSigningOut={isSigningOut} signOutError={signOutError} signOutMessage={signOutMessage}
+            showSocialLinks={showSocialLinks} showCollaborationLink={showCollaborationLink} onClose={closeMenu} /> : (
             <nav
               id={menuId}
               aria-label="Main navigation"
@@ -217,46 +244,22 @@ export default function Header({
               }}
               className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-h-[72vh] overflow-y-auto rounded-2xl border border-mustard/40 bg-white p-3 text-cocoa shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-6 sm:top-16 sm:max-h-[70vh] sm:w-80"
             >
-              <div className="mb-3 rounded-xl border border-mustard/30 bg-cream p-3">
-                <p className="font-heading text-base font-bold text-cocoa">Explore Luvia<sup aria-hidden="true">™</sup></p>
-                <p className="text-xs text-cocoa/65">Shop handmade. Follow along.</p>
-              </div>
-              <a href={import.meta.env.BASE_URL} onClick={event => navigateCatalogue(event)}
-                className="mb-3 flex min-h-11 items-center rounded-xl bg-cocoa px-3 font-semibold text-cream hover:bg-cocoa-dark focus-visible:outline-2 focus-visible:outline-cocoa">Home</a>
-              {showSocialLinks && <div className="mb-3 rounded-xl border border-mustard/30 p-3 lg:hidden">
-                <p className="mb-2 text-xs font-bold uppercase tracking-wide text-cocoa/70">Follow Luvia</p>
-                <SocialFollowLinks variant="menu" />
-              </div>}
-              {onOpenAccount && (accountName ? <div className="px-1 py-2">
-                <p className="truncate px-2 text-sm text-cocoa/70">Signed in as <span className="font-semibold text-cocoa">{accountName}</span></p>
-                <button type="button" onClick={() => { setIsMenuOpen(false); onOpenAccount('signin'); }}
-                  className="mt-2 min-h-11 w-full rounded-full border border-cocoa px-3 font-semibold hover:bg-cream">My account</button>
-                {onOpenOrders && <button type="button" onClick={() => { setIsMenuOpen(false); onOpenOrders(); }}
-                  className="mt-2 min-h-11 w-full rounded-full border border-cocoa px-3 font-semibold hover:bg-cream">My orders</button>}
-                <button type="button" disabled={isSigningOut} onClick={() => { void signOut(); }}
-                  className="mt-2 min-h-11 w-full rounded-full border border-cocoa/30 px-3 font-semibold hover:bg-cream disabled:opacity-50">
-                  {isSigningOut ? 'Signing out…' : 'Sign out'}
-                </button>
-              </div> : <div className="grid grid-cols-2 gap-2 px-1 py-2">
-                <button type="button" onClick={() => { setIsMenuOpen(false); onOpenAccount('signin'); }}
-                  className="min-h-11 rounded-full border border-cocoa px-3 font-semibold hover:bg-cream">Sign in</button>
-                <button type="button" onClick={() => { setIsMenuOpen(false); onOpenAccount('signup'); }}
-                  className="min-h-11 rounded-full bg-cocoa px-3 font-semibold text-white">Create account</button>
-              </div>)}
-              {signOutError && <p role="alert" className="px-3 py-2 text-sm text-red-700">{signOutError}</p>}
-              {signOutMessage && <p role="status" className="px-3 py-2 text-sm text-green-800">{signOutMessage}</p>}
-              {categories.length > 0 && <p className="border-t border-mustard/20 px-2 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-cocoa/70">Shop by collection</p>}
-              <div className="grid grid-cols-2 gap-1">
-              {categories.map((category) => (
+              {featuredCategory && <a href={collectionPath(featuredCategory)}
+                className="mb-1 flex min-h-11 items-center justify-between rounded-lg bg-cocoa px-3 text-sm font-bold text-cream focus-visible:outline-2 focus-visible:outline-cocoa">
+                {featuredCategory}<span aria-hidden="true">→</span>
+              </a>}
+              {mobileCollections.length > 0 && <p className="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-cocoa/70">Shop by collection</p>}
+              <div>
+              {mobileCollections.map((category) => (
                 <a key={category} href={collectionPath(category)}
-                  className={`flex min-h-11 items-center rounded-lg px-2.5 py-2 text-sm focus-visible:outline-cocoa ${seasonalCategories.includes(category) ? 'bg-mustard text-cocoa font-semibold hover:bg-mustard/80' : 'bg-cream/60 hover:bg-cream'}`}>
-                  {category}
+                  className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold hover:bg-cream focus-visible:outline-2 focus-visible:outline-cocoa">
+                  {category}<span aria-hidden="true">→</span>
                 </a>
               ))}
               </div>
+              <a href={`${import.meta.env.BASE_URL}collections/`} className="flex min-h-11 items-center px-3 text-sm font-semibold underline underline-offset-4">View all collections</a>
               <p className="border-t border-mustard/20 px-2 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-cocoa/70">Explore</p>
               <div className="grid grid-cols-2 gap-1">
-                <a href={`${import.meta.env.BASE_URL}collections/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Explore collection pages</a>
                 <a href={`${import.meta.env.BASE_URL}crochet-gift-guide/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Crochet gift guide</a>
                 <a href={`${import.meta.env.BASE_URL}customer-love/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Customer Love</a>
                 <a href={`${import.meta.env.BASE_URL}about/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">About &amp; contact</a>
@@ -280,15 +283,35 @@ export default function Header({
                 <a href={`${import.meta.env.BASE_URL}faq/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Ordering FAQ</a>
                 <a href="/bulk-orders/" className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Bulk orders &amp; gifting</a>
                 <a href="/international-quote/" className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">International quotes</a>
-                <a href={getGeneralWhatsAppLink()} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Contact on WhatsApp</a>
                 <a href={`${import.meta.env.BASE_URL}return-policy/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Return and refund policy</a>
                 <a href="/privacy-policy/" className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Privacy policy</a>
                 <a href="/terms-and-conditions/" className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Terms &amp; conditions</a>
                 {showCollaborationLink && <a href="#collaborate" className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream focus-visible:outline-cocoa">Collaborate with us</a>}
                 </div>
               </details>
+              {onOpenAccount && <div className="border-t border-mustard/20 px-2 pt-2">
+                {accountName && <p className="truncate text-sm text-cocoa/70">Signed in as <span className="font-semibold text-cocoa">{accountName}</span></p>}
+                <div className="flex flex-wrap items-center gap-x-3">
+                  {accountName && onOpenOrders && <button type="button" onClick={() => { setIsMenuOpen(false); onOpenOrders(); }}
+                    className="min-h-11 text-sm font-semibold underline underline-offset-4">My orders</button>}
+                  <button type="button" onClick={() => { setIsMenuOpen(false); onOpenAccount('signin'); }}
+                    className="min-h-11 text-sm font-semibold underline underline-offset-4">{accountName ? 'My account' : 'Sign in'}</button>
+                  {accountName ? <button type="button" disabled={isSigningOut} onClick={() => { void signOut(); }}
+                    className="min-h-11 text-sm font-semibold underline underline-offset-4 disabled:opacity-50">
+                    {isSigningOut ? 'Signing out…' : 'Sign out'}
+                  </button> : <button type="button" onClick={() => { setIsMenuOpen(false); onOpenAccount('signup'); }}
+                    className="min-h-11 text-sm font-semibold underline underline-offset-4">Create account</button>}
+                </div>
+              </div>}
+              {signOutError && <p role="alert" className="px-2 py-2 text-sm text-red-700">{signOutError}</p>}
+              {signOutMessage && <p role="status" className="px-2 py-2 text-sm text-green-800">{signOutMessage}</p>}
+              <div className="flex flex-wrap items-center justify-between gap-1 border-t border-mustard/20 px-1 pt-2">
+                {showSocialLinks && <SocialFollowLinks variant="menu" />}
+                <a href={getGeneralWhatsAppLink()} aria-label="Contact on WhatsApp" onClick={() => trackContactClick('whatsapp', 'mobile_menu')}
+                  className="inline-flex min-h-11 items-center rounded-full border border-cocoa px-3 text-sm font-semibold text-cocoa">Order or ask us</a>
+              </div>
             </nav>
-          )}
+          ))}
         </div>
       </div>
       {onOpenCart && (

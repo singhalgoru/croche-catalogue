@@ -1,5 +1,6 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
+import { goToAdminSection } from './adminNavigation';
 
 test('ordinary ticker messages move at 50 pixels per second too', async ({ page }) => {
   await installMockSupabase(page);
@@ -47,7 +48,7 @@ test('admin creates a seasonal category, selects existing products and hides it 
   await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await goToAdminSection(page, 'Settings');
   await page.getByRole('button', { name: /Manage categories/ }).click();
   await page.getByLabel('New category', { exact: true }).fill('Navaratri');
   await page.getByLabel('Seasonal category', { exact: true }).check();
@@ -67,14 +68,23 @@ test('admin creates a seasonal category, selects existing products and hides it 
   await editor.getByRole('button', { name: 'Save seasonal category' }).click();
   await expect(editor).toHaveCount(0);
   await page.goto('./?category=Navaratri');
-  if (!isMobile) await page.getByLabel('Filter by category: Navaratri', { exact: true }).click();
+  if (isMobile) {
+    await page.getByRole('button', { name: /^Filters/ }).click();
+  } else {
+    await page.getByLabel('Filter by category: Navaratri', { exact: true }).click();
+  }
   const seasonalButton = page.getByRole('button', { name: 'Navaratri', exact: true });
   await expect(seasonalButton).toBeVisible();
-  await expect(seasonalButton).toHaveClass(/badge-glow/);
-  await expect.poll(() => seasonalButton.evaluate(node => getComputedStyle(node).animationName)).toBe('badge-glow');
-  await page.emulateMedia({ reducedMotion: 'reduce' });
-  await expect.poll(() => seasonalButton.evaluate(node => getComputedStyle(node).animationName)).toBe('none');
-  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  if (isMobile) {
+    await expect(seasonalButton).toHaveAttribute('aria-pressed', 'true');
+    await page.getByRole('button', { name: 'Close filters' }).click();
+  } else {
+    await expect(seasonalButton).toHaveClass(/badge-glow/);
+    await expect.poll(() => seasonalButton.evaluate(node => getComputedStyle(node).animationName)).toBe('badge-glow');
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await expect.poll(() => seasonalButton.evaluate(node => getComputedStyle(node).animationName)).toBe('none');
+    await page.emulateMedia({ reducedMotion: 'no-preference' });
+  }
   const announcement = page.getByRole('link', { name: 'Check out our Navaratri collection', exact: true });
   await expect(announcement).toHaveAttribute('href', '/collections/navaratri/');
   const track = page.locator('.shipping-ticker-featured');
@@ -89,8 +99,9 @@ test('admin creates a seasonal category, selects existing products and hides it 
   await expect(announcement).toBeInViewport();
   await page.getByRole('button', { name: 'Open navigation' }).focus();
   await page.getByRole('button', { name: 'Open navigation' }).click();
-  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Navaratri', exact: true })).toHaveClass(/bg-mustard/);
-  await page.getByRole('button', { name: 'Close navigation' }).click();
+  await expect(page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Navaratri', exact: true }))
+    .toHaveClass(page.viewportSize()!.width < 640 ? /bg-cocoa/ : /bg-mustard/);
+  await page.getByRole('button', { name: page.viewportSize()!.width < 640 ? 'Close navigation' : 'Close menu' }).click();
   await page.getByLabel('Store announcements', { exact: true }).hover();
   await expect.poll(() => track.evaluate(node => getComputedStyle(node).animationPlayState)).toBe('paused');
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -102,19 +113,23 @@ test('admin creates a seasonal category, selects existing products and hides it 
     await page.getByRole('button', { name: /^Filters/ }).click();
     await page.getByRole('dialog', { name: 'Filter products' }).getByRole('button', { name: 'Charms', exact: true }).click();
     await page.getByRole('button', { name: 'Show results', exact: true }).click();
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await expect(seasonalButton).toHaveClass(/bg-mustard/);
+    await expect(seasonalButton).toHaveAttribute('aria-pressed', 'false');
+    await page.getByRole('button', { name: 'Close filters' }).click();
   } else {
     await page.getByRole('button', { name: 'Charms', exact: true }).click();
     await page.getByLabel('Filter by category: Charms', { exact: true }).click();
+    await expect(seasonalButton).toHaveClass(/bg-mustard/);
+    await expect(seasonalButton).toHaveAttribute('aria-pressed', 'false');
   }
-  await expect(seasonalButton).toHaveClass(/bg-mustard/);
-  await expect(seasonalButton).toHaveAttribute('aria-pressed', 'false');
   await expect(page.getByRole('article', { name: 'Product: Rose Charm' })).toBeVisible();
   await page.getByRole('link', { name: 'Check out our Navaratri collection', exact: true }).click();
   await expect(page).toHaveURL(/\/collections\/navaratri\/$/);
   await expect(page.getByText('Reviewed Navaratri collection overview.', { exact: true })).toBeVisible();
   await expect(page.getByRole('article', { name: 'Product: Rose Charm' })).toBeVisible();
   await page.goto('./#admin');
-  await page.getByRole('button', { name: 'Settings', exact: true }).click();
+  await goToAdminSection(page, 'Settings');
   await page.getByRole('button', { name: /Manage categories/ }).click();
   await page.getByRole('button', { name: 'Manage products', exact: true }).click();
   await editor.getByLabel('Show this seasonal category in the shop').uncheck();

@@ -1,18 +1,69 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import Header from './Header';
 import { signOutCustomer } from '../services/customer';
+import * as analytics from '../services/analytics';
 vi.mock('../services/customer', () => ({ signOutCustomer: vi.fn() }));
 vi.mock('./MobileNavigation', () => ({ default: () => null }));
 
 afterEach(cleanup);
+const originalWidth = window.innerWidth;
+beforeEach(() => { window.innerWidth = 390; });
 beforeAll(() => vi.stubGlobal('ResizeObserver', class {
   observe() {}
   disconnect() {}
 }));
-afterAll(() => vi.unstubAllGlobals());
+afterAll(() => { window.innerWidth = originalWidth; vi.unstubAllGlobals(); });
 
 describe('Header', () => {
+  it('shows a desktop drawer with expandable collections and accessible dismissal', () => {
+    window.innerWidth = 1280;
+    const categories = ['Winter Special', 'Bags', 'Decor', 'Anklets', 'Hair Accessories', 'Brooches', 'Charms & Keychains', 'Toys', 'Wearables'];
+    render(<Header showInstallPrompt={false} categories={categories} seasonalCategories={['Winter Special']} />);
+    const trigger = screen.getByRole('button', { name: 'Open navigation' });
+    fireEvent.click(trigger);
+    const drawer = screen.getByRole('dialog', { name: 'Main menu' });
+    const navigation = within(drawer).getByRole('navigation', { name: 'Main navigation' });
+    expect(drawer.getAttribute('aria-modal')).toBe('true');
+    expect(document.body.style.overflow).toBe('hidden');
+    expect(within(navigation).getByRole('link', { name: 'Winter Special' }).getAttribute('href')).toBe('/collections/winter-special/');
+    expect(within(navigation).getByRole('link', { name: 'Gift Ideas' }).getAttribute('href')).toBe('/crochet-gift-guide/');
+    expect(within(navigation).queryByRole('link', { name: 'Wearables' })).toBeNull();
+    fireEvent.click(within(navigation).getByRole('button', { name: 'View all collections' }));
+    expect(within(navigation).getByRole('link', { name: 'Wearables' })).toBeTruthy();
+    expect(within(navigation).getByRole('searchbox', { name: 'Search products' }).getAttribute('name')).toBe('q');
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(screen.queryByRole('dialog', { name: 'Main menu' })).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+    expect(document.body.style.overflow).toBe('');
+  });
+  it('keeps desktop signed-in account controls and sign-out errors available', async () => {
+    window.innerWidth = 1280;
+    const account = vi.fn();
+    const orders = vi.fn();
+    vi.mocked(signOutCustomer).mockReset().mockRejectedValue(new Error('offline'));
+    render(<Header showInstallPrompt={false} accountName="Asha" onOpenAccount={account} onOpenOrders={orders} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    const menu = screen.getByRole('navigation', { name: 'Main navigation' });
+    fireEvent.click(within(menu).getByRole('button', { name: 'Sign out' }));
+    expect((await within(menu).findByRole('alert')).textContent).toContain('offline');
+    fireEvent.click(within(menu).getByRole('button', { name: 'My orders' }));
+    expect(orders).toHaveBeenCalledOnce();
+    expect(account).not.toHaveBeenCalled();
+  });
+  it('attributes desktop drawer social clicks to the desktop menu', () => {
+    window.innerWidth = 1280;
+    const track = vi.spyOn(analytics, 'trackContactClick').mockImplementation(() => {});
+    render(<Header showInstallPrompt={false} />);
+    const trigger = screen.getByRole('button', { name: 'Open navigation' });
+    fireEvent.click(trigger);
+    const link = within(screen.getByRole('dialog', { name: 'Main menu' })).getByRole('link', { name: 'Pinterest' });
+    link.addEventListener('click', event => event.preventDefault());
+    fireEvent.click(link);
+    expect(track).toHaveBeenCalledWith('pinterest', 'desktop_menu');
+    expect(document.activeElement).toBe(trigger);
+    track.mockRestore();
+  });
   it('shows a separate desktop greeting for signed-in customers and removes it after logout', () => {
     const view = render(<Header accountName="Asha" showInstallPrompt={false} />);
     const greeting = screen.getByText('Hello, Asha');
@@ -66,12 +117,14 @@ describe('Header', () => {
     expect(orders).toHaveBeenCalledOnce();
     expect(account).not.toHaveBeenCalled();
   });
-  it('uses mustard fill for every seasonal menu category, not just the featured ticker category', () => {
+  it('puts the featured seasonal collection ahead of the other mobile collections', () => {
     render(<Header showInstallPrompt={false} categories={['Navratri', 'Diwali', 'Toys']} seasonalCategories={['Navratri', 'Diwali']} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
-    expect(screen.getByRole('link', { name: 'Navratri' }).classList.contains('bg-mustard')).toBe(true);
-    expect(screen.getByRole('link', { name: 'Diwali' }).classList.contains('bg-mustard')).toBe(true);
-    expect(screen.getByRole('link', { name: 'Toys' }).classList.contains('bg-mustard')).toBe(false);
+    const menu = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(within(menu).getAllByRole('link')[0].textContent).toContain('Navratri');
+    expect(within(menu).getByRole('link', { name: 'Navratri' }).classList.contains('bg-cocoa')).toBe(true);
+    expect(within(menu).getByRole('link', { name: 'Diwali' })).toBeTruthy();
+    expect(within(menu).getByRole('link', { name: 'Toys' })).toBeTruthy();
   });
   it('links the featured seasonal announcement to the collection page', () => {
     render(<Header showInstallPrompt={false} seasonalAnnouncement={{ name: 'Navaratri', text: 'Check out our Navaratri collection' }} />);

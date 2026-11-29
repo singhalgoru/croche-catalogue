@@ -424,7 +424,7 @@ test('checkout signup with password activates the same cart owner, shows the nam
   if (mobile) await expect(page.getByRole('button', { name: 'Sign in or create account', exact: true })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Sign in', exact: true })).toBeVisible();
   await expect(menu.getByRole('button', { name: 'Sign out', exact: true })).toHaveCount(0);
-  await page.getByRole('button', { name: 'Close navigation' }).click();
+  await page.getByRole('button', { name: mobile ? 'Close navigation' : 'Close menu' }).click();
   await expect(page.getByRole('button', { name: 'Open navigation' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Open navigation' }).click();

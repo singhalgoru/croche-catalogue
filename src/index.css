@@ -1,5 +1,16 @@
 @import "tailwindcss";
 
+@keyframes desktop-navigation-enter {
+  from { transform: translateX(-100%); }
+  to { transform: translateX(0); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .desktop-navigation-drawer {
+    animation: desktop-navigation-enter 200ms ease-out;
+  }
+}
+
 img, video {
   -webkit-touch-callout: none;
   -webkit-user-drag: none;
