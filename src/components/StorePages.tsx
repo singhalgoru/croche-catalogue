@@ -144,7 +144,7 @@ export default function StorePages({
     () => getCategoryShareImageUrl(category, collectionProducts, categories),
     [category, categories, collectionProducts],
   );
-  const collectionPriceBands = useMemo(() => getCataloguePriceBands(collectionProducts), [collectionProducts]);
+  const collectionPriceBands = useMemo(() => getCataloguePriceBands(), []);
   const filteredCollectionProducts = useMemo(
     () => collectionProducts.filter(product => matchesCataloguePriceRange(product, activePriceRange)),
     [collectionProducts, activePriceRange],

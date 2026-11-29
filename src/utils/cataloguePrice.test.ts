@@ -42,69 +42,16 @@ describe('catalogue price filter', () => {
     expect(matchesCataloguePriceRange(enquiryOnly, { minimum: 0, maximum: 500 })).toBe(false);
   });
 
-  it('creates up to four non-empty bands from displayed product prices', () => {
-    const products = [100, 200, 300, 400, 500, 600, 700, 800].map((price, index) => ({
-      ...product,
-      id: `p${index}`,
-      price,
-      variants: [{ ...product.variants[0], price: null }],
-    }));
-    const bands = getCataloguePriceBands(products);
-    expect(bands).toHaveLength(4);
+  it('offers the same four default bands regardless of available products', () => {
+    const bands = getCataloguePriceBands();
     expect(bands.map(band => band.label)).toEqual([
-      'Up to ₹300', '₹300–₹500', '₹500–₹700', '₹700+',
+      'Up to ₹500', '₹500–₹1,000', '₹1,000–₹2,000', '₹2,000+',
     ]);
-    for (const item of products) {
-      const matchingBands = bands.filter(band => matchesCataloguePriceRange(item, band));
-      expect(matchingBands.length).toBeGreaterThanOrEqual(1);
+    for (const [price, expected] of [[499, [0]], [500, [0, 1]], [501, [1]],
+      [1000, [1, 2]], [2000, [2, 3]], [2001, [3]]] as const) {
+      const item = { ...product, price, variants: [{ ...product.variants[0], price: null }] };
+      expect(bands.map((band, index) => matchesCataloguePriceRange(item, band) ? index : -1).filter(index => index !== -1))
+        .toEqual(expected);
     }
-    for (const band of bands) {
-      expect(band.minimum! % 100).toBe(0);
-      if (band.maximum !== null) expect(band.maximum % 100).toBe(0);
-      expect(products.some(item => matchesCataloguePriceRange(item, band))).toBe(true);
-    }
-  });
-
-  it('includes shared round-number boundaries in either adjacent suggestion', () => {
-    const products = [100, 300, 500, 800].map(price => ({
-      ...product, price, variants: [{ ...product.variants[0], price: null }],
-    }));
-    const bands = getCataloguePriceBands(products);
-    expect(bands.map(band => band.label)).toEqual([
-      'Up to ₹200', '₹200–₹400', '₹400–₹700', '₹700+',
-    ]);
-    const boundaryProduct = { ...products[0], price: 200 };
-    expect(matchesCataloguePriceRange(boundaryProduct, bands[0])).toBe(true);
-    expect(matchesCataloguePriceRange(boundaryProduct, bands[1])).toBe(true);
-  });
-
-  it.each([
-    [[349], ['₹300–₹400']],
-    [[310, 349, 375, 399], ['₹300–₹400']],
-    [[0, 25, 75], ['Up to ₹100']],
-    [[199, 200, 201, 202], ['Up to ₹200', '₹200+']],
-  ])('merges nearby prices into populated rounded ranges: %s', (prices, labels) => {
-    const products = prices.map(price => ({
-      ...product, price, variants: [{ ...product.variants[0], price: null }],
-    }));
-    const bands = getCataloguePriceBands(products);
-    expect(bands.map(band => band.label)).toEqual(labels);
-    expect(bands.length).toBeLessThanOrEqual(4);
-    for (const band of bands) {
-      expect(products.some(item => matchesCataloguePriceRange(item, band))).toBe(true);
-    }
-    for (const item of products) {
-      expect(bands.some(band => matchesCataloguePriceRange(item, band))).toBe(true);
-    }
-  });
-
-  it('creates a precise range when only one priced level is available', () => {
-    expect(getCataloguePriceBands([product])).toEqual([
-      { minimum: 300, maximum: 300, label: '₹300' },
-    ]);
-  });
-
-  it('omits ranges when no priced products are available', () => {
-    expect(getCataloguePriceBands([{ ...product, showPrice: false }])).toEqual([]);
   });
 });

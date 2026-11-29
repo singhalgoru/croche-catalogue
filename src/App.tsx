@@ -220,19 +220,11 @@ function App() {
     ),
     [effectiveActiveCategory, catalogueTime, categorySettings, products],
   );
-  const priceBands = useMemo(() => getCataloguePriceBands(categoryProducts), [categoryProducts]);
+  const priceBands = useMemo(() => getCataloguePriceBands(), []);
   const priceBandsByCategory = useMemo(() => {
     const filters: CatalogueFilter[] = ['All', ...(hasNewProducts ? ['New'] : []), ...categories];
-    return new Map<CatalogueFilter, CataloguePriceBand[]>(filters.map(category => {
-      const matchingProducts = products.filter(product =>
-        category === 'All'
-        || (category === 'New'
-          ? isProductNew(product, catalogueTime)
-          : matchesCategory(product, category, categorySettings)),
-      );
-      return [category, getCataloguePriceBands(matchingProducts)];
-    }));
-  }, [categories, hasNewProducts, catalogueTime, categorySettings, products]);
+    return new Map<CatalogueFilter, CataloguePriceBand[]>(filters.map(category => [category, priceBands]));
+  }, [categories, hasNewProducts, priceBands]);
 
   // Campaign links such as #product=rose-charm--<id> open the advertised product
   // as soon as the catalogue has loaded.

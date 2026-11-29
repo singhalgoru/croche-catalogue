@@ -304,7 +304,7 @@ describe('Hybrid product navigation', () => {
     expect(screen.queryByRole('button', { name: 'Clear price filter' })).toBeNull();
     expect(screen.getByText('Filter by category')).toBeTruthy();
   });
-  it('limits quick price ranges to the selected category and clears incompatible ranges', () => {
+  it('keeps fixed quick price ranges for each category and clears incompatible ranges', () => {
     catalogueProducts = [
       { ...product, id: 'home-low', name: 'Low-priced Home item', price: 100 },
       { ...product, id: 'home-high', name: 'High-priced Home item', price: 250 },
@@ -319,11 +319,11 @@ describe('Hybrid product navigation', () => {
     fireEvent.click(within(panel).getByRole('button', { name: 'Toys' }));
     panel = screen.getByRole('dialog', { name: 'Filter products' });
     expect(within(panel).getAllByRole('button', { name: /₹/ }).map(button => button.textContent))
-      .toEqual(['Up to ₹700', '₹700+']);
+      .toEqual(['Up to ₹500', '₹500–₹1,000', '₹1,000–₹2,000', '₹2,000+']);
     expect(screen.getByLabelText('Filtered products').textContent)
       .toContain('Low-priced Home item');
 
-    fireEvent.click(within(panel).getByRole('button', { name: '₹700+' }));
+    fireEvent.click(within(panel).getByRole('button', { name: '₹500–₹1,000' }));
     expect(screen.getByRole('dialog', { name: 'Filter products' })).toBeTruthy();
     expect(screen.getByLabelText('Filtered products').textContent)
       .toContain('Low-priced Home item');

@@ -442,12 +442,12 @@ describe('live store pages', () => {
     expect(screen.queryByRole('link', { name: /with the cart/ })).toBeNull();
     expect(screen.getByRole('button', { name: 'Share Toys collection' })).toBeTruthy();
   });
-  it('filters a collection using price bands derived only from that category', () => {
+  it('filters a collection using the fixed price bands', () => {
     const highToy = { ...products[0], id: 'p2', name: 'Large Bunny', price: 900 };
     const decor = { ...products[0], id: 'p3', name: 'Flower', category: 'Decor', price: 100 };
     window.history.replaceState(null, '', '/collections/toys/');
     render(<StorePages {...initial}
-      products={[...products, highToy, decor]}
+      products={[{ ...products[0], price: 499 }, highToy, decor]}
       categorySettings={[
         { name: 'Toys', priority: 1 },
         { name: 'Decor', priority: 2 },
@@ -455,11 +455,12 @@ describe('live store pages', () => {
 
     const priceFilter = screen.getByRole('region', { name: 'Filter collection products by price' });
     fireEvent.click(priceFilter.querySelector('summary')!);
-    expect(within(priceFilter).getByRole('button', { name: 'Up to ₹700' })).toBeTruthy();
-    expect(within(priceFilter).getByRole('button', { name: '₹700+' })).toBeTruthy();
-    expect(within(priceFilter).queryByRole('button', { name: 'Up to ₹500' })).toBeNull();
+    expect(within(priceFilter).getByRole('button', { name: 'Up to ₹500' })).toBeTruthy();
+    expect(within(priceFilter).getByRole('button', { name: '₹500–₹1,000' })).toBeTruthy();
+    expect(within(priceFilter).getByRole('button', { name: '₹1,000–₹2,000' })).toBeTruthy();
+    expect(within(priceFilter).getByRole('button', { name: '₹2,000+' })).toBeTruthy();
 
-    fireEvent.click(within(priceFilter).getByRole('button', { name: '₹700+' }));
+    fireEvent.click(within(priceFilter).getByRole('button', { name: '₹500–₹1,000' }));
     expect(screen.getByRole('status').textContent).toBe('Showing 1 of 2 products');
     expect(screen.getByRole('article', { name: 'Product: Large Bunny' })).toBeTruthy();
     expect(screen.queryByRole('article', { name: 'Product: Bunny' })).toBeNull();
