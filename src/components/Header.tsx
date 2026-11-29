@@ -188,7 +188,7 @@ export default function Header({
             aria-expanded={isMenuOpen}
             aria-controls={menuId}
             onClick={() => setIsMenuOpen(open => !open)}
-            className="absolute right-4 top-3 hidden h-12 w-12 items-center justify-center rounded-xl text-cocoa transition-colors hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:right-6 sm:flex"
+            className="absolute left-4 top-3 hidden h-12 w-12 items-center justify-center rounded-xl text-cocoa transition-colors hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:left-6 sm:flex"
           >
             <svg viewBox="0 0 24 24" className="h-6 w-6" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
               {isMenuOpen ? <path d="m6 6 12 12M6 18 18 6" /> : <path d="M4 6h16M4 12h16M4 18h16" />}
@@ -208,7 +208,7 @@ export default function Header({
               onBlur={(event) => {
                 if (!event.currentTarget.parentElement?.contains(event.relatedTarget) && !mobileNavRef.current?.contains(event.relatedTarget)) setIsMenuOpen(false);
               }}
-              className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-h-[72vh] overflow-y-auto rounded-2xl border border-mustard/40 bg-white p-3 text-cocoa shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:right-6 sm:top-16 sm:max-h-[70vh] sm:w-80"
+              className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-h-[72vh] overflow-y-auto rounded-2xl border border-mustard/40 bg-white p-3 text-cocoa shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-6 sm:top-16 sm:max-h-[70vh] sm:w-80"
             >
               <div className="mb-3 rounded-xl border border-mustard/30 bg-cream p-3">
                 <p className="font-heading text-base font-bold text-cocoa">Explore Luvia<sup aria-hidden="true">™</sup></p>
@@ -254,10 +254,18 @@ export default function Header({
                 <a href={`${import.meta.env.BASE_URL}customer-love/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Customer Love</a>
                 <a href={`${import.meta.env.BASE_URL}about/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">About &amp; contact</a>
               </div>
-              <details className="mt-2 border-t border-mustard/20 pt-1">
+              <details className="group mt-2 border-t border-mustard/20 pt-1" onToggle={event => {
+                const details = event.currentTarget;
+                if (!details.open || window.innerWidth >= 640) return;
+                const nav = details.closest('nav');
+                const summary = details.querySelector('summary');
+                if (nav && summary) {
+                  nav.scrollTo({ top: nav.scrollTop + summary.getBoundingClientRect().top - nav.getBoundingClientRect().top - 12 });
+                }
+              }}>
                 <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between px-2 text-sm font-semibold text-cocoa hover:text-cocoa-dark focus-visible:outline-2 focus-visible:outline-cocoa">
                   More links &amp; policies
-                  <svg aria-hidden="true" className="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <svg aria-hidden="true" className="h-4 w-4 transition-transform group-open:rotate-180 motion-reduce:transition-none" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
                     <path d="m6 9 6 6 6-6" />
                   </svg>
                 </summary>
@@ -296,7 +304,7 @@ export default function Header({
       <div
         className={`max-w-6xl mx-auto px-4 flex items-center text-center ${
           compact
-            ? `flex-row justify-start gap-3 py-3 text-left sm:pr-44 ${alignLogoLeft ? 'sm:justify-start' : 'sm:justify-center sm:text-center'}`
+            ? `flex-row justify-start gap-3 py-3 text-left sm:pl-20 sm:pr-44 ${alignLogoLeft ? 'sm:justify-start' : 'sm:justify-center sm:text-center'}`
             : 'flex-col gap-3 py-3 sm:py-8'
         }`}
       >

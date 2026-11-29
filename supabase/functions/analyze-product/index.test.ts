@@ -71,6 +71,49 @@ beforeEach(() => {
 });
 
 describe('analyze-product endpoint', () => {
+  const productId = '8ce989f9-95a8-4d23-945a-a49bed84c0b2';
+  const taxonomy = Array.from({ length: 1000 }, (_, index) => `${index + 2000} - Test > Category ${index}`).join('\n')
+    + '\n1259 - Toys & Games > Toys > Dolls, Playsets & Toy Figures > Stuffed Animals';
+  const mockPublishedProduct = () => {
+    const query = { select: vi.fn(), eq: vi.fn(), maybeSingle: vi.fn().mockResolvedValue({
+      data: { name: 'Bunny Toy', category: 'Toys', description: 'Crochet bunny.', materials: 'Yarn and fiber fill', included_items: 'One toy' },
+      error: null,
+    }) };
+    query.select.mockReturnValue(query); query.eq.mockReturnValue(query); from.mockReturnValue(query);
+    return query;
+  };
+  it('suggests a category only for a published product and resolves its ID against Google taxonomy', async () => {
+    const query = mockPublishedProduct();
+    fetchMock.mockResolvedValueOnce(new Response(taxonomy))
+      .mockResolvedValueOnce(geminiResponse({ id: '1259', reason: 'A fiber-filled animal toy.' }));
+    const response = await handler(request({ mode: 'google-product-category', productId, imageBase64: undefined }));
+    expect(response.status).toBe(200);
+    expect(await response.json()).toEqual({ id: '1259', path: 'Toys & Games > Toys > Dolls, Playsets & Toy Figures > Stuffed Animals', reason: 'A fiber-filled animal toy.' });
+    expect(query.eq).toHaveBeenCalledWith('published', true);
+    expect(fetchMock.mock.calls[0][0]).toContain('taxonomy-with-ids.en-US.txt');
+  });
+  it('rejects unknown Gemini IDs instead of accepting a hallucinated category', async () => {
+    mockPublishedProduct();
+    fetchMock.mockResolvedValueOnce(new Response(taxonomy))
+      .mockResolvedValueOnce(geminiResponse({ id: '99999999', reason: 'Toy' }));
+    const response = await handler(request({ mode: 'google-product-category', productId, imageBase64: undefined }));
+    expect(response.status).toBe(502);
+    expect((await response.json()).error).toContain('invalid Google category');
+  });
+  it('does not send unpublished products to Gemini', async () => {
+    const query = mockPublishedProduct();
+    query.maybeSingle.mockResolvedValue({ data: null, error: null });
+    const response = await handler(request({ mode: 'google-product-category', productId, imageBase64: undefined }));
+    expect(response.status).toBe(404);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it('rejects incomplete taxonomy rather than trusting a provider result', async () => {
+    mockPublishedProduct();
+    fetchMock.mockResolvedValueOnce(new Response('1259 - Toys > Stuffed Animals'));
+    const response = await handler(request({ mode: 'google-product-category', productId, imageBase64: undefined }));
+    expect(response.status).toBe(502);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
   it('generates testimonial alt text with Gemini without loading product categories', async () => {
     fetchMock.mockResolvedValue(geminiResponse({ image_alt: 'A handmade crochet flower attached to a bag.' }));
     const response = await handler(request({ mode: 'testimonial-photo-description' }));

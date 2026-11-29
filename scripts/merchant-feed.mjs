@@ -40,6 +40,10 @@ export const cleanImageKey = (source) => {
 };
 
 export const googleProductCategory = (product) => {
+  if (product.googleProductCategory) {
+    if (!/^\d{1,10}$/.test(product.googleProductCategory)) throw new Error(`Invalid Google product category for ${product.name}`);
+    return product.googleProductCategory;
+  }
   const category = product.category.trim().toLowerCase();
   const name = product.name.trim().toLowerCase();
   if (category === 'wearables' || category === 'hair accessories') {

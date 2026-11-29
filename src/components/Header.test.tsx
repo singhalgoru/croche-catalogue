@@ -257,7 +257,7 @@ describe('Header', () => {
     const row = logo.closest('a')?.parentElement?.parentElement;
     expect(row?.className).toContain('flex-row justify-start');
     expect(row?.className).toContain('items-center');
-    expect(row?.className).toContain('text-left sm:pr-44 sm:justify-start');
+    expect(row?.className).toContain('text-left sm:pl-20 sm:pr-44 sm:justify-start');
     expect(logo.className).toContain('h-12 w-12');
     expect(screen.queryByRole('heading', { level: 1 })).toBeNull();
     expect(screen.getByRole('button', { name: 'Open cart with 0 items' })).toBeTruthy();

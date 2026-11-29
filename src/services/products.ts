@@ -70,6 +70,7 @@ interface ProductRow {
   category: Product['category'];
   description: string;
   seo_description?: string | null;
+  google_product_category?: string | null;
   materials?: string | null;
   dimensions?: string | null;
   included_items?: string | null;
@@ -128,6 +129,7 @@ export interface ManagedProduct extends Product {
 }
 
 export interface ProductUpdate extends ProductDetails {
+  googleProductCategory?: string | null;
   name: string;
   category: Product['category'];
   description: string;
@@ -284,6 +286,7 @@ const mapProductRow = (row: ProductRow): ManagedProduct => {
     showPrice: row.show_price,
     description: row.description,
     seoDescription: row.seo_description?.trim() || undefined,
+    googleProductCategory: row.google_product_category ?? undefined,
     materials: row.materials?.trim() || undefined,
     dimensions: row.dimensions?.trim() || undefined,
     includedItems: row.included_items?.trim() || undefined,
@@ -668,6 +671,9 @@ export async function updateProduct(
     ? undefined
     : priceDiscoveryColumns(update.priceDiscoveryInputs);
   const details = productDetailColumns(update);
+  if (update.googleProductCategory && !/^\d{1,10}$/.test(update.googleProductCategory)) {
+    throw new Error('Google product category must be a numeric taxonomy ID.');
+  }
   const { client } = await getCurrentUser();
   const { data: updatedProduct, error } = await client
     .from('products')
@@ -676,6 +682,7 @@ export async function updateProduct(
       category: update.category,
       description: update.description,
       ...details,
+      ...(update.googleProductCategory !== undefined ? { google_product_category: update.googleProductCategory || null } : {}),
       published: update.published,
       featured: update.featured,
       price: update.price,

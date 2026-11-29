@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { analyzeProductImage, suggestProductGstRate, suggestVariantName } from './productAnalysis';
+import { analyzeProductImage, suggestGoogleProductCategory, suggestProductGstRate, suggestVariantName } from './productAnalysis';
 
 const mockInvoke = vi.fn();
 
@@ -12,6 +12,23 @@ vi.mock('../lib/supabase', () => ({
 }));
 
 const imageFile = () => new File(['image'], 'variant.png', { type: 'image/png' });
+
+describe('suggestGoogleProductCategory', () => {
+  beforeEach(() => mockInvoke.mockReset());
+  it('requests a server-validated suggestion for a product', async () => {
+    mockInvoke.mockResolvedValue({ data: { id: '1259', path: 'Toys > Stuffed Animals', reason: 'A filled toy.' }, error: null });
+    await expect(suggestGoogleProductCategory('product-id')).resolves.toEqual({
+      id: '1259', path: 'Toys > Stuffed Animals', reason: 'A filled toy.',
+    });
+    expect(mockInvoke).toHaveBeenCalledWith('analyze-product', {
+      body: { mode: 'google-product-category', productId: 'product-id' },
+    });
+  });
+  it('rejects malformed responses', async () => {
+    mockInvoke.mockResolvedValue({ data: { id: 'not-an-id', path: 'Toys', reason: 'Toy' }, error: null });
+    await expect(suggestGoogleProductCategory('product-id')).rejects.toThrow('invalid Google category');
+  });
+});
 
 describe('analyzeProductImage', () => {
   const analysis = {

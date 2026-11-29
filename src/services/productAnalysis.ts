@@ -150,6 +150,20 @@ const getFunctionErrorMessage = async (error: {
   return error.message;
 };
 
+export async function suggestGoogleProductCategory(productId: string): Promise<{ id: string; path: string; reason: string }> {
+  if (!supabase) throw new Error('Supabase is not configured.');
+  const { data, error } = await supabase.functions.invoke('analyze-product', {
+    body: { mode: 'google-product-category', productId },
+  });
+  if (error) throw new Error(`Unable to suggest a Google category: ${await getFunctionErrorMessage(error)}`);
+  if (!data || typeof data !== 'object' || typeof data.id !== 'string' || !/^\d{1,10}$/.test(data.id)
+    || typeof data.path !== 'string' || !data.path.trim()
+    || typeof data.reason !== 'string' || !data.reason.trim()) {
+    throw new Error('Gemini returned an invalid Google category suggestion.');
+  }
+  return { id: data.id, path: data.path, reason: data.reason };
+}
+
 export async function suggestProductGstRate(
   context: ProductAnalysisContext,
 ): Promise<ProductGstRateSuggestion> {

@@ -54,6 +54,31 @@ test('homepage introduction is visible and fits on mobile and desktop', async ({
   await expect(page.getByRole('heading', { name: 'How to choose a handmade crochet gift', exact: true })).toBeVisible();
 });
 
+test('mobile menu reveals more links and reverses the arrow when expanded', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Mobile navigation layout');
+  for (const viewport of [{ width: 320, height: 568 }, { width: 393, height: 852 }]) {
+    await page.setViewportSize(viewport);
+    await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Open navigation' }).click();
+    const menu = page.getByRole('navigation', { name: 'Main navigation' });
+    const summary = menu.getByText('More links & policies');
+    const arrow = summary.locator('svg');
+    await expect(arrow).toHaveCSS('rotate', 'none');
+    await summary.click();
+    await expect(arrow).toHaveCSS('rotate', '180deg');
+    const positions = await menu.evaluate(nav => {
+      const bounds = nav.getBoundingClientRect();
+      const summaryBounds = nav.querySelector('summary')!.getBoundingClientRect();
+      const linkBounds = [...nav.querySelectorAll('a')].find(link => link.textContent === 'Ordering FAQ')!.getBoundingClientRect();
+      return { top: bounds.top, bottom: bounds.bottom, summaryTop: summaryBounds.top, linkBottom: linkBounds.bottom };
+    });
+    expect(positions.summaryTop).toBeGreaterThanOrEqual(positions.top);
+    expect(positions.linkBottom).toBeLessThanOrEqual(positions.bottom);
+    await summary.click();
+    await expect(arrow).toHaveCSS('rotate', 'none');
+    await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Close navigation' }).click();
+  }
+});
+
 test('trademark mark stays by the logo on full and compact headers', async ({ page }) => {
   for (const path of ['/', '/p/rose-charm/']) {
     if (path !== '/') await page.goto(path);
@@ -102,6 +127,26 @@ test('desktop social links do not overlap header content', async ({ page, isMobi
   }
 });
 
+test('desktop menu sits on the left without overlapping the brand', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop navigation layout');
+  for (const width of [640, 768, 1024, 1440]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const path of ['/', '/p/rose-charm/']) {
+      await page.goto(path);
+      const menu = page.getByRole('button', { name: 'Open navigation' });
+      const menuBox = await menu.boundingBox();
+      const logoBox = await page.getByRole('link', { name: 'Luvia Creations — home' }).boundingBox();
+      expect(menuBox && logoBox).toBeTruthy();
+      expect(menuBox!.x).toBeLessThan(width / 2);
+      expect(menuBox!.x + menuBox!.width).toBeLessThanOrEqual(logoBox!.x);
+      await menu.click();
+      const navBox = await page.getByRole('navigation', { name: 'Main navigation' }).boundingBox();
+      expect(navBox!.x).toBeCloseTo(menuBox!.x, 0);
+      await page.keyboard.press('Escape');
+    }
+  }
+});
+
 test('admin hides storefront social links and offers the bulk browse control', async ({ page }) => {
   await page.goto('./#admin');
   await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
@@ -115,6 +160,28 @@ test('admin hides storefront social links and offers the bulk browse control', a
   await expect(chooser).toHaveAttribute('multiple', '');
   await expect(chooser.locator('..')).toContainText('Browse images');
   await expect(chooser.locator('..').locator('svg[aria-hidden="true"]')).toBeVisible();
+});
+
+test('admin reviews and saves a Google category suggestion', async ({ page }) => {
+  await page.route('**/functions/v1/analyze-product', async route => {
+    expect(route.request().postDataJSON().mode).toBe('google-product-category');
+    await route.fulfill({ json: { id: '6552', path: 'Apparel & Accessories > Handbag & Wallet Accessories', reason: 'A bag charm.' } });
+  });
+  await page.goto('./#admin');
+  await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: /Manage products/ }).click();
+  const product = page.getByRole('article').filter({ has: page.getByRole('heading', { name: 'Rose Charm', exact: true }) });
+  await product.getByRole('button', { name: 'Edit', exact: true }).click();
+  await product.getByRole('button', { name: 'Suggest Google category with Gemini' }).click();
+  await expect(product.getByText('A bag charm.')).toBeVisible();
+  await product.getByRole('button', { name: 'Apply category to draft' }).click();
+  await expect(product.getByText(/Reviewed category ID: 6552/)).toBeVisible();
+  await product.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Rose Charm was updated.')).toBeVisible();
+  await product.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(product.getByText(/Reviewed category ID: 6552/)).toBeVisible();
 });
 
 test('the initial catalogue is styled and usable while the app script is delayed', async ({ browser, isMobile }) => {

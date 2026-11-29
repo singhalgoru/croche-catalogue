@@ -65,6 +65,18 @@ describe('Merchant Center feed', () => {
       expect(renderPinterestCatalogFeed(items)).not.toContain('google_product_category');
     } finally { warn.mockRestore(); }
   });
+  it('uses the reviewed category for every variant instead of the automatic rule', () => {
+    const items = merchantItems([{ ...product, googleProductCategory: '1259' }]);
+    expect(items.map(item => item.googleProductCategory)).toEqual(['1259', '1259']);
+    expect(renderMerchantFeed(items)).toContain('<g:google_product_category>1259</g:google_product_category>');
+    expect(() => merchantItems([{ ...product, googleProductCategory: 'not-an-id' }])).toThrow('Invalid Google product category');
+  });
+  it('loads a saved category from the catalogue row before generating the feed', () => {
+    const item = toProduct({ id: 'toy', name: 'Bunny Toy', category: 'Toys', description: 'Crochet toy.',
+      price: 500, image_url: 'https://images.luviacreations.com/products/admin/photo.webp',
+      google_product_category: '1259' });
+    expect(merchantItems([item])[0].googleProductCategory).toBe('1259');
+  });
 
   it('loads Pinterest image mappings and fails explicitly when the database lookup fails', async () => {
     vi.stubGlobal('fetch', vi.fn()

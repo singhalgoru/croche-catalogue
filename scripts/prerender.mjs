@@ -35,7 +35,7 @@ const ORIGIN = 'https://luviacreations.com';
 const FALLBACK_WHATSAPP_NUMBER = '919205907350';
 
 const PRODUCT_SELECT =
-  'id,public_slug,name,category,description,seo_description,materials,dimensions,included_items,care_instructions,price,regular_price,discount_percent,show_price,color,in_stock,featured,image_url,image_path,published,published_at,updated_at,sort_order,created_at,' +
+  'id,public_slug,name,category,description,seo_description,materials,dimensions,included_items,care_instructions,google_product_category,price,regular_price,discount_percent,show_price,color,in_stock,featured,image_url,image_path,published,published_at,updated_at,sort_order,created_at,' +
   'product_variants(id,public_slug,name,color,price,regular_price,in_stock,available_quantity,image_url,image_path,sort_order,product_variant_images(id,image_url,image_path,sort_order)),product_making_videos(video_url,poster_url,duration_seconds,width,height,title)';
 
 // --- helpers mirrored from src/ (scripts/prerender.test.ts asserts parity) ---
@@ -161,6 +161,7 @@ const toProduct = (row) => {
     category: row.category ?? 'Crochet',
     description: row.description ?? '',
     seoDescription: row.seo_description?.trim() || undefined,
+    googleProductCategory: row.google_product_category ?? undefined,
     materials: row.materials?.trim() || undefined,
     dimensions: row.dimensions?.trim() || undefined,
     includedItems: row.included_items?.trim() || undefined,

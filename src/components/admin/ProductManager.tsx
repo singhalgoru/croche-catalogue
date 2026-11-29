@@ -26,6 +26,7 @@ import PriceDiscoveryPanel from './PriceDiscoveryPanel';
 import AdminDialog from './AdminDialog';
 import MarketingSocialPosts from './MarketingSocialPosts';
 import RequiredMark from './RequiredMark';
+import GoogleProductCategoryEditor from './GoogleProductCategoryEditor';
 import MarginLabel from './MarginLabel';
 import { ATTENTION_FILTERS, getProductAttention, LOW_STOCK_QUANTITY, type AttentionFilter } from './productAttention';
 import {
@@ -48,6 +49,7 @@ interface Props {
 }
 
 interface EditDraft extends DetailDraft {
+  googleProductCategory: string;
   name: string;
   category: Category;
   description: string;
@@ -62,6 +64,7 @@ interface EditDraft extends DetailDraft {
 
 const createDraft = (product: ManagedProduct): EditDraft => ({
   name: product.name,
+  googleProductCategory: product.googleProductCategory ?? '',
   category: product.category,
   description: product.description,
   seoDescription: product.seoDescription ?? '',
@@ -1012,6 +1015,12 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
                         onChange={(patch) => setDraft((current) => current ? { ...current, ...patch } : current)}
                       />
                     </div>
+                    <GoogleProductCategoryEditor key={product.id} productId={product.id} published={product.published}
+                      disabled={isBusy} value={draft.googleProductCategory}
+                      changed={draft.name !== product.name || draft.category !== product.category ||
+                        draft.description !== product.description || draft.materials !== (product.materials ?? '') ||
+                        draft.includedItems !== (product.includedItems ?? '')}
+                      onChange={googleProductCategory => setDraft(current => current ? { ...current, googleProductCategory } : current)} />
                     <ProductVideoManager key={product.id} product={product} />
                     <div className="flex flex-wrap items-center gap-5 sm:col-span-2">
                       <label className="flex items-center gap-2 text-sm font-semibold text-cocoa">

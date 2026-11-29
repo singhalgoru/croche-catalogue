@@ -70,6 +70,7 @@ export interface MakingVideo {
 }
 
 export interface Product extends ProductDetails {
+  googleProductCategory?: string;
   makingVideo?: MakingVideo;
   id: string;
   publicSlug?: string;
