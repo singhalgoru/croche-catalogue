@@ -52,6 +52,33 @@ test('Instagram mobile cards have room for separate header actions and unobstruc
       expect(geometry.actionsTop).toBeGreaterThan(geometry.headingBottom);
       expect(geometry.viewAllRight).toBeLessThan(geometry.followLeft);
       expect(geometry.shopHeight).toBeGreaterThanOrEqual(44);
+      const card = track.locator(':scope > div').nth(1);
+      for (const control of [
+        card.getByRole('button', { name: 'Share this Instagram post' }),
+        card.getByRole('link', { name: /Shop this/ }),
+      ]) {
+        await control.evaluate(element => {
+          const track = element.closest('[role="group"]')!;
+          const backToTop = document.querySelector('[aria-label="Go to top"]')!;
+          track.scrollLeft += element.getBoundingClientRect().left - backToTop.getBoundingClientRect().left + 10;
+          const controlRect = element.getBoundingClientRect();
+          const buttonRect = backToTop.getBoundingClientRect();
+          window.scrollBy(0, controlRect.top + controlRect.height / 2 - buttonRect.top - buttonRect.height / 2);
+        });
+        const collision = await control.evaluate(element => {
+          const rect = element.getBoundingClientRect();
+          const button = document.querySelector('[aria-label="Go to top"]')!.getBoundingClientRect();
+          const x = Math.max(rect.left, button.left) + 2;
+          const y = Math.max(rect.top, button.top) + 2;
+          const hit = document.elementFromPoint(x, y);
+          return {
+            overlaps: x < Math.min(rect.right, button.right) && y < Math.min(rect.bottom, button.bottom),
+            clickable: Boolean(hit && element.contains(hit)),
+          };
+        });
+        expect(collision.overlaps, `test setup at ${width}px`).toBe(true);
+        expect(collision.clickable, `control obscured at ${width}px`).toBe(true);
+      }
     } else {
       expect(geometry.cardWidth / geometry.trackWidth).toBeLessThan(0.26);
       expect(geometry.shareTop).toBeGreaterThanOrEqual(geometry.photoTop);

@@ -139,7 +139,7 @@ it('tracks feed visibility, post clicks, Follow clicks and Shop clicks', async (
   });
   render(<InstagramFeed products={[product]} />);
   const postLink = await screen.findByRole('link', { name: /View video from @luvia on Instagram/ });
-  const shopLink = screen.getByRole('link', { name: 'Shop this ₹2100 →' });
+  const shopLink = screen.getByRole('link', { name: 'Shop this · ₹2,100' });
   const followLink = screen.getByRole('link', { name: 'Follow Luvia' });
   await waitFor(() => expect(mocks.trackEvent).toHaveBeenCalledWith('instagram_feed_view', {
     post_count: 1, instagram_username: 'luvia', stale: false, location: 'homepage',
@@ -231,7 +231,7 @@ it('cleans captions and uses curated Instagram IDs for product links and catalog
   const postLink = await screen.findByRole('link', { name: /View video from @luviacreations/ });
   expect(screen.getByText('Evil Eye Charm (Bag / Key / Car)')).toBeTruthy();
   expect(screen.queryByText(/🧿|✨|#crochet/)).toBeNull();
-  const shopLink = screen.getByRole('link', { name: 'Shop this ₹249 →' });
+  const shopLink = screen.getByRole('link', { name: 'Shop this · ₹249' });
   expect(shopLink.getAttribute('href')).toContain('/p/evil-eye-charm-renamed/');
   expect(postLink.querySelector('img')?.className).toContain('brightness-75');
 });
@@ -252,7 +252,7 @@ it('links bunny posts to their matching in-stock catalogue products', async () =
   ];
   render(<InstagramFeed products={bunnyProducts} />);
   const shopLinks = await screen.findAllByRole('link', { name: /Shop this/ });
-  expect(shopLinks.map(link => link.textContent)).toEqual(['Shop this ₹2100 →', 'Shop this ₹1100 →']);
+  expect(shopLinks.map(link => link.textContent)).toEqual(['Shop this · ₹2,100', 'Shop this · ₹1,100']);
   expect(shopLinks[0].getAttribute('href')).toContain('/p/bunny-toy/');
   expect(shopLinks[1].getAttribute('href')).toContain('/p/cute-bunny/');
 });

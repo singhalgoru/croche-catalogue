@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { fetchInstagramFeed, readInstagramSnapshot } from '../services/instagramFeed';
+import { formatINR } from '../utils/currency';
 import { instagramHomepagePostLimit, type InstagramFeed as InstagramFeedData } from '../../supabase/functions/_shared/instagramFeed';
 import { instagramProductIds } from '../../supabase/functions/_shared/instagramProductIds';
 import { trackEvent } from '../services/analytics';
@@ -206,14 +207,14 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
               </details>
             : <div className={`mt-2 text-sm leading-snug text-cocoa ${presentation === 'carousel' ? 'line-clamp-2' : ''}`}><p className="font-semibold">{caption}</p></div>)}
           <div className="flex items-center justify-between gap-2">
-            <time dateTime={post.timestamp} className="mt-1 block text-[11px] text-cocoa/70">
+            <time dateTime={post.timestamp} className="mt-1 block text-xs font-medium text-cocoa/85">
               {new Date(post.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(presentation === 'gallery' ? { year: 'numeric', timeZone: 'UTC' } : {}) })}
             </time>
             <button type="button" aria-label="Share this Instagram post" title="Share this Instagram post"
               disabled={sharingPostId === post.id} onClick={event => void sharePost(event.currentTarget, event.detail > 0)}
               className={`group flex h-11 w-11 shrink-0 items-center justify-center disabled:opacity-50 ${presentation === 'carousel' ? 'sm:absolute sm:left-2 sm:top-2 sm:z-20' : 'absolute left-2 top-2 z-20'}`}>
-              <span className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors sm:h-11 sm:w-11 ${presentation === 'carousel' ? 'border-cocoa/20 text-cocoa group-hover:bg-cream-dark sm:border-white/70 sm:bg-cocoa/95 sm:text-white sm:shadow-lg sm:backdrop-blur-md sm:group-hover:bg-cocoa-dark' : 'border-white/70 bg-cocoa/95 text-white shadow-lg backdrop-blur-md group-hover:bg-cocoa-dark'}`}>
-                <ShareIcon className="h-4 w-4 sm:h-5 sm:w-5" />
+              <span className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors sm:h-11 sm:w-11 ${presentation === 'carousel' ? 'border-cocoa/40 bg-cream text-cocoa group-hover:bg-cream-dark sm:border-white/70 sm:bg-cocoa/95 sm:text-white sm:shadow-lg sm:backdrop-blur-md sm:group-hover:bg-cocoa-dark' : 'border-white/70 bg-cocoa/95 text-white shadow-lg backdrop-blur-md group-hover:bg-cocoa-dark'}`}>
+                <ShareIcon className="h-5 w-5" />
               </span>
             </button>
           </div>
@@ -226,8 +227,8 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
             item_name: product.name,
             item_category: product.category,
             ...(product.showPrice !== false && product.price !== null ? { currency: 'INR', value: product.price } : {}),
-          })} className={`mt-1 inline-flex items-center text-xs font-semibold text-cocoa underline underline-offset-2 ${presentation === 'carousel' ? 'min-h-11 sm:min-h-8' : 'min-h-11'}`}>
-            {presentation === 'gallery' ? `Shop ${product.name} · In stock` : `Shop this${product.showPrice !== false && product.price !== null ? ` ₹${product.price}` : ''} →`}
+          })} className={`mt-1 inline-flex min-h-11 items-center text-xs font-semibold ${presentation === 'carousel' ? 'rounded-full bg-cocoa px-4 text-cream hover:bg-cocoa-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa' : 'text-cocoa underline underline-offset-2'}`}>
+            {presentation === 'gallery' ? `Shop ${product.name} · In stock` : `Shop this${product.showPrice !== false && product.price !== null ? ` · ${formatINR(product.price)}` : ''}`}
           </a>}
           {presentation === 'gallery' && product && <a href={getProductWhatsAppLink(product)} target="_blank" rel="noopener noreferrer"
             className="inline-flex min-h-11 items-center text-xs underline">Ask on WhatsApp</a>}
@@ -275,7 +276,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
       <p className="break-words text-xs text-cocoa/70 sm:text-sm">@{feed?.username ?? 'luviacreations'}</p>
       {status}
     </div>}
-    className="mt-10 rounded-3xl border border-mustard/40 bg-white p-4 sm:mt-14 sm:p-7"
+    className="z-[51] mt-10 rounded-3xl border border-mustard/40 bg-white p-4 sm:z-auto sm:mt-14 sm:p-7"
     headerAction={followLink}
     headerLayout="stacked-mobile"
     viewAll="/from-instagram/"
