@@ -7,7 +7,7 @@ interface Props {
   onAddToCart: (product: Product, variant: ProductVariant) => Promise<boolean>;
   isCartBusy?: boolean;
   getCartQuantity: (productId: string, variantId: string) => number;
-  mobileLimit?: number;
+  limit?: number;
 }
 
 export default function ProductGrid({
@@ -16,7 +16,7 @@ export default function ProductGrid({
   onAddToCart,
   isCartBusy = false,
   getCartQuantity,
-  mobileLimit,
+  limit,
 }: Props) {
   if (products.length === 0) {
     return (
@@ -29,7 +29,7 @@ export default function ProductGrid({
   return (
     <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 sm:gap-4 md:grid-cols-3 md:gap-6 lg:grid-cols-4">
       {products.map((product, index) => (
-        <div key={product.id} className={mobileLimit !== undefined && index >= mobileLimit ? 'hidden sm:contents' : 'contents'}>
+        <div key={product.id} className={limit !== undefined && index >= limit ? 'hidden' : 'contents'}>
           <ProductCard
             product={product}
             isFirstProduct={index === 0}

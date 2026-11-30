@@ -77,6 +77,11 @@ describe('Header', () => {
     render(<Header showInstallPrompt={false} />);
     expect(screen.getByRole('link', { name: 'Search products' }).getAttribute('href')).toBe('/search/');
   });
+  it('links directly to collections from the homepage actions', () => {
+    render(<Header showInstallPrompt={false} />);
+    const actions = screen.getByRole('navigation', { name: 'Shop and gift ideas' });
+    expect(within(actions).getByRole('link', { name: 'Browse collections' }).getAttribute('href')).toBe('/collections/');
+  });
   it('links to Customer Love from the navigation menu', () => {
     render(<Header showInstallPrompt={false} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));

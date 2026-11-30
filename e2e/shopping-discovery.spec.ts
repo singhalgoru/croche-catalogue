@@ -1,6 +1,141 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 
+test('keeps the Google review link without showing a store rating', async ({ page, isMobile }) => {
+  await installMockSupabase(page);
+  await page.route('**/rest/v1/rpc/list_customer_love', route => route.fulfill({ json: [{
+    id: 'story-1', display_name: 'Customer', quote: 'Beautiful handmade gifts.', product_ids: [],
+    has_image: false, image_url: null, image_alt: '', featured: true, sort_order: 0,
+  }] }));
+  await page.goto('/');
+  await expect(page.locator('a[aria-label^="Luvia store rating:"]')).toHaveCount(0);
+  await expect(page.getByRole('region', { name: 'Customer Love' })).toBeVisible();
+  if (isMobile) await page.getByRole('button', { name: 'Help & information' }).click();
+  const reviewLink = page.getByRole('contentinfo').getByRole('link', { name: 'Review us on Google' });
+  await expect(reviewLink).toBeVisible();
+  await expect(reviewLink).toHaveAttribute('href', /ludocid=68165989643481981#lrd=.*?,3/);
+  await page.goto('/p/rose-charm/');
+  await expect(page.locator('a[aria-label^="Luvia store rating:"]')).toHaveCount(0);
+  await page.goto('/customer-love/');
+  await expect(page.locator('a[aria-label^="Luvia store rating:"]')).toHaveCount(0);
+});
+
+test('homepage initially shows eight products and can reveal the rest', async ({ page, isMobile }) => {
+  const state = await installMockSupabase(page);
+  const sample = state.products[0];
+  state.products = Array.from({ length: 12 }, (_, index) => {
+    const id = `home-item-${index + 1}`;
+    return {
+      ...sample, id, name: `Home test item ${index + 1}`, sort_order: index, featured: false,
+      product_variants: sample.product_variants.map(variant => ({ ...variant, id: `${id}-variant`, product_id: id })),
+    };
+  });
+  await page.goto('/');
+  const cards = page.locator('article[aria-label^="Product: Home test item"]');
+  await expect(cards).toHaveCount(12);
+  await expect(cards.filter({ visible: true })).toHaveCount(8);
+  await expect(page.getByText('Showing 8 of 12 products')).toBeVisible();
+  await page.getByRole('button', { name: 'View all 12 products' }).click();
+  await expect(cards.filter({ visible: true })).toHaveCount(12);
+  await page.getByRole('button', { name: 'Show fewer products' }).click();
+  await expect(cards.filter({ visible: true })).toHaveCount(8);
+  if (!isMobile) {
+    const browseLinks = page.getByRole('link', { name: 'Browse collections' });
+    await expect(browseLinks).toHaveCount(2);
+    await expect(browseLinks.first()).toHaveAttribute('href', '/collections/');
+    await expect(browseLinks.last()).toBeVisible();
+    await expect(browseLinks.last()).toHaveAttribute('href', '/collections/');
+    await page.getByLabel('Search crochet items').fill('Home test item 12');
+    await expect(cards.filter({ visible: true })).toHaveCount(1);
+    await expect(page.getByRole('article', { name: 'Product: Home test item 12' })).toBeVisible();
+    await expect(page.getByRole('button', { name: /View all 12 products/ })).toHaveCount(0);
+  }
+});
+
+test('desktop collection shortcuts stay available and product strips show four cards', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop layout');
+  const state = await installMockSupabase(page);
+  const sample = state.products[0];
+  state.products = Array.from({ length: 6 }, (_, index) => {
+    const id = `strip-item-${index}`;
+    return {
+      ...sample, id, name: `Strip item ${index}`, category: index === 0 ? 'Toys' : 'Charms',
+      featured: true, sort_order: index,
+      product_variants: sample.product_variants.map(variant => ({
+        ...variant, id: `${id}-variant`, product_id: id, in_stock: true, available_quantity: 2,
+      })),
+    };
+  });
+  state.categories = ['Toys', 'Charms'];
+  await page.route('**/rest/v1/rpc/get_catalogue_bestsellers', route =>
+    route.fulfill({ json: state.products.map(product => ({ product_id: product.id })) }));
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const quickLinks = page.getByRole('navigation', { name: 'Quick collection links' });
+  await expect(quickLinks.getByRole('link', { name: 'Toys' })).toHaveAttribute('href', '/collections/toys/');
+  await expect(quickLinks.getByRole('link', { name: 'All collections' })).toHaveAttribute('href', '/collections/');
+  for (const name of ['Bestsellers', 'Featured products']) {
+    const track = page.getByRole('region', { name, exact: true }).getByRole('group', { name });
+    const geometry = await track.evaluate(element => ({
+      width: element.clientWidth,
+      item: element.firstElementChild!.getBoundingClientRect().width,
+      gap: parseFloat(getComputedStyle(element).columnGap),
+    }));
+    expect(Math.abs(geometry.item * 4 + geometry.gap * 3 - geometry.width)).toBeLessThan(2);
+    await expect(page.getByRole('region', { name, exact: true }).getByRole('button', { name: /^Next / })).toBeVisible();
+  }
+  await page.getByRole('heading', { name: 'Shop the Collection' }).scrollIntoViewIfNeeded();
+  await expect.poll(async () => (await quickLinks.boundingBox())?.y).toBe(0);
+  const bar = await quickLinks.boundingBox();
+  const search = await page.getByRole('searchbox', { name: 'Search crochet items' }).boundingBox();
+  expect(search!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+  await quickLinks.getByRole('link', { name: 'Toys' }).click();
+  await expect(page).toHaveURL(/\/collections\/toys\/$/);
+});
+
+test('desktop collection shortcuts put overflow in an accessible More menu', async ({ page, isMobile }) => {
+  test.skip(isMobile, 'Desktop layout');
+  const state = await installMockSupabase(page);
+  const sample = state.products[0];
+  const names = ['Bags', 'Decor', 'Anklets', 'Hair Accessories', 'Brooches', 'Charms & Keychains',
+    'Toys', 'Wearables', 'Curtain Ties', 'Flowers', 'Gifts', 'Keepsakes', 'Winter Special'];
+  state.products = names.map((category, index) => {
+    const id = `category-item-${index}`;
+    return { ...sample, id, name: `Category item ${index}`, category, featured: false,
+      product_variants: sample.product_variants.map(variant => ({ ...variant, id: `${id}-variant`, product_id: id })) };
+  });
+  state.categories = names;
+  state.categorySettings = Object.fromEntries(names.map((name, index) => [name, {
+    priority: index, ...(name === 'Winter Special' ? { isSeasonal: true, productIds: ['category-item-12'] } : {}),
+  }]));
+  await page.setViewportSize({ width: 1024, height: 768 });
+  await page.goto('/');
+  await page.evaluate(() => document.fonts.ready);
+  const nav = page.getByRole('navigation', { name: 'Quick collection links' });
+  const more = nav.getByLabel('More collections');
+  await expect(more).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'Winter Special' })).toBeVisible();
+  await expect(nav.getByRole('link', { name: 'All collections' })).toBeVisible();
+  const barLinks = nav.locator(':scope > div > div > a');
+  expect(await barLinks.count()).toBeLessThanOrEqual(8);
+  const fits = await nav.evaluate(element => {
+    const area = element.querySelector<HTMLElement>(':scope > div > div')!;
+    const right = area.getBoundingClientRect().right;
+    return [...area.children].every(child => child.getBoundingClientRect().right <= right + 1);
+  });
+  expect(fits).toBe(true);
+  await more.click();
+  await expect(nav.getByRole('link', { name: 'Keepsakes' })).toBeVisible();
+  await page.keyboard.press('Escape');
+  await expect(nav.getByRole('link', { name: 'Keepsakes' })).toBeHidden();
+  await expect(more).toBeFocused();
+  await page.setViewportSize({ width: 1280, height: 768 });
+  await expect.poll(() => barLinks.count()).toBe(8);
+  await more.click();
+  await nav.getByRole('link', { name: 'Keepsakes' }).click();
+  await expect(page).toHaveURL(/\/collections\/keepsakes\/$/);
+});
+
 test('spotlight carousel works on mobile and uses a square desktop image', async ({ page }) => {
   const state = await installMockSupabase(page);
   Object.assign(state.products[2], {

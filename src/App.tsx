@@ -19,6 +19,7 @@ import { HomepageCustomisation, HomepageSpotlight } from './components/HomepageD
 import { useSpotlightSettings } from './hooks/useSpotlightSettings';
 import { getFeaturedProducts, productCollections } from './utils/productCollections.js';
 import CategoryTiles from './components/CategoryTiles';
+import QuickCollectionLinks from './components/QuickCollectionLinks';
 import ProductDetailPreview from './components/ProductDetailPreview';
 import StorePages from './components/StorePages';
 import { isStorePage } from './utils/storePageRoute';
@@ -77,7 +78,7 @@ const readCheckoutStep = () => {
   const value = new URLSearchParams(window.location.search).get('checkout');
   return (['cart','delivery','review','confirmation'] as const).find(step => step === value) ?? null;
 };
-const MOBILE_HOME_PRODUCT_LIMIT = 8;
+const HOME_PRODUCT_LIMIT = 8;
 const sectionHashes = [
   '#collaborate', '#bulk-orders', '#products', '#contact-luvia',
   ...Object.values(storeContent.faqAnchors).map(id => `#${id}`),
@@ -184,6 +185,7 @@ function App() {
   const promotedFromCatalogue = useRef(false);
   const productReturnScrollY = useRef<number | null>(null);
   const catalogueToolsRef = useRef<HTMLDivElement>(null);
+  const quickCollectionsRef = useRef<HTMLElement>(null);
   const productGridRef = useRef<HTMLDivElement>(null);
   const initialMetadata = useRef({
     title: document.title,
@@ -530,8 +532,8 @@ function App() {
       );
   }, [categoryProducts, catalogueTime, categorySettings, query, activePriceRange]);
   const isDefaultCatalogueView = effectiveActiveCategory === 'All' && !query.trim() && activePriceRange === null;
-  const mobileProductLimit = isDefaultCatalogueView && !showAllHomeProducts
-    ? MOBILE_HOME_PRODUCT_LIMIT
+  const homeProductLimit = isDefaultCatalogueView && !showAllHomeProducts
+    ? HOME_PRODUCT_LIMIT
     : undefined;
 
   useEffect(() => {
@@ -542,7 +544,7 @@ function App() {
       const stickyOffset =
         window.innerWidth < 640
           ? 61 + 12
-          : (catalogueToolsRef.current?.offsetHeight ?? 0) + 16;
+          : (catalogueToolsRef.current?.offsetHeight ?? 0) + (quickCollectionsRef.current?.offsetHeight ?? 0) + 16;
       const top = productGrid.getBoundingClientRect().top + window.scrollY - stickyOffset;
       window.scrollTo({
         top: Math.max(0, top),
@@ -779,6 +781,8 @@ function App() {
         onOpenOrders={openOrders}
         accountName={customerName}
       />
+      {!pageReference && !watchReference && categories.length > 0 &&
+        <QuickCollectionLinks ref={quickCollectionsRef} categories={categories} categorySettings={categorySettings} />}
       {watchReference ? (
         <main id="main" className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 sm:py-8">
           {(() => {
@@ -906,7 +910,7 @@ function App() {
         {effectiveActiveCategory === 'All' && !query.trim() && <HomepageCustomisation />}
           <div
             ref={catalogueToolsRef}
-            className="space-y-3 sm:sticky sm:top-0 sm:z-30 sm:-mx-4 sm:border-b sm:border-mustard/30 sm:bg-cream/95 sm:px-4 sm:py-3 sm:backdrop-blur-md"
+            className={`space-y-3 sm:sticky sm:top-0 sm:z-30 sm:-mx-4 sm:border-b sm:border-mustard/30 sm:bg-cream/95 sm:px-4 sm:py-3 sm:backdrop-blur-md ${categories.length > 0 ? 'lg:top-14' : ''}`}
           >
             <div className="hidden sm:block"><SearchBar
               value={query}
@@ -939,6 +943,10 @@ function App() {
                 />
                 <PriceFilter key={`${activePriceRange?.minimum ?? ''}:${activePriceRange?.maximum ?? ''}`}
                   active={activePriceRange} bands={priceBands} onApply={setActivePriceRange} />
+                <a href="/collections/"
+                  className="inline-flex min-h-11 items-center rounded-full border border-cocoa/25 bg-white px-3 text-sm font-semibold text-cocoa hover:bg-cream-dark">
+                  Browse collections
+                </a>
                 {(effectiveActiveCategory !== 'All' || activePriceRange !== null) && <button type="button"
                   onClick={() => {
                     selectCategory('All', false);
@@ -977,16 +985,16 @@ function App() {
                   (item) => item.productId === productId && item.variantId === variantId,
                 )?.quantity ?? 0
               }
-              mobileLimit={mobileProductLimit}
+              limit={homeProductLimit}
             />
           )}
         </div>
-        {isDefaultCatalogueView && filteredProducts.length > MOBILE_HOME_PRODUCT_LIMIT && (
-          <div className="grid justify-items-center gap-2 sm:hidden">
+        {isDefaultCatalogueView && filteredProducts.length > HOME_PRODUCT_LIMIT && (
+          <div className="grid justify-items-center gap-2">
             <p aria-live="polite" className="text-xs text-cocoa/70">
               {showAllHomeProducts
                 ? `Showing all ${filteredProducts.length} products`
-                : `Showing ${MOBILE_HOME_PRODUCT_LIMIT} of ${filteredProducts.length} products`}
+                : `Showing ${HOME_PRODUCT_LIMIT} of ${filteredProducts.length} products`}
             </p>
             <button type="button" onClick={() => setShowAllHomeProducts(showAll => !showAll)}
               className="min-h-12 w-full max-w-sm rounded-full border-2 border-cocoa bg-white px-5 text-sm font-semibold text-cocoa transition-colors hover:bg-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">

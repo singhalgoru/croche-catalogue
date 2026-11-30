@@ -45,13 +45,13 @@ vi.mock('./services/analytics', () => ({
   trackWhatsAppEnquiry: vi.fn(), trackWhatsAppCart: vi.fn(), trackContactClick: vi.fn(),
 }));
 vi.mock('./components/ProductGrid', () => ({
-  default: ({ onSelect, products, mobileLimit }: {
-    onSelect: (product: Product) => void; products: Product[]; mobileLimit?: number;
+  default: ({ onSelect, products, limit }: {
+    onSelect: (product: Product) => void; products: Product[]; limit?: number;
   }) => {
-    const mobileProducts = mobileLimit === undefined ? products : products.slice(0, mobileLimit);
+    const visibleProducts = limit === undefined ? products : products.slice(0, limit);
     return <div>
       <button onClick={() => onSelect(product)}>Open test product</button>
-      <output aria-label="Filtered products">{mobileProducts.map((item) => item.name).join(', ')}</output>
+      <output aria-label="Filtered products">{visibleProducts.map((item) => item.name).join(', ')}</output>
     </div>;
   },
 }));
@@ -114,6 +114,9 @@ describe('Hybrid product navigation', () => {
     const customisation = screen.getByRole('region', { name: 'Make it your own' });
     const catalogueHeading = screen.getByRole('heading', { name: 'Shop the Collection' });
     const customerLove = screen.getByRole('region', { name: 'Customer Love test stub' });
+    const founder = screen.getByRole('heading', { name: storeContent.brandStory.teaser.title });
+    const collections = screen.getByRole('navigation', { name: 'Explore collections' });
+    expect(founder.compareDocumentPosition(collections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(spotlight.compareDocumentPosition(featured) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(featured.nextElementSibling).toBe(instagram);
     expect(featured.compareDocumentPosition(customisation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -265,7 +268,7 @@ describe('Hybrid product navigation', () => {
     expect(grid.compareDocumentPosition(nav) & Node.DOCUMENT_POSITION_PRECEDING).toBeTruthy();
     expect(screen.getAllByRole('navigation', { name: 'Explore collections' })).toHaveLength(1);
   });
-  it('starts with eight homepage products on mobile and can reveal the full catalogue', () => {
+  it('starts with eight homepage products and can reveal the full catalogue', () => {
     catalogueProducts = Array.from({ length: 12 }, (_, index) => ({
       ...product,
       id: `home-product-${index + 1}`,

@@ -387,6 +387,10 @@ export default function Header({
             className="inline-flex min-h-11 items-center justify-center rounded-full bg-cocoa px-5 py-3 text-sm font-semibold text-cream hover:bg-cocoa-dark">
             {storeContent.homepage.shopLabel}
           </a>
+          <a href={`${import.meta.env.BASE_URL}collections/`}
+            className="hidden min-h-11 items-center justify-center rounded-full border border-cocoa px-5 py-3 text-sm font-semibold text-cocoa hover:bg-cream-dark sm:inline-flex">
+            Browse collections
+          </a>
           <a href={`${import.meta.env.BASE_URL}crochet-gift-guide/`}
             className="inline-flex min-h-11 items-center justify-center rounded-full border border-cocoa px-5 py-3 text-sm font-semibold text-cocoa hover:bg-cream-dark">
             {storeContent.homepage.giftLabel}

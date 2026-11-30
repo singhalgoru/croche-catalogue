@@ -20,6 +20,7 @@ import {
   fetchSiteWhatsAppNumber,
   priceRange,
   renderProductPage,
+  renderGoogleReviewLink,
   variantShareProduct,
   toVariantSlug,
   renderLlms,
@@ -56,6 +57,15 @@ const row = {
 const product = toProduct(row);
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('Google review link', () => {
+  it('keeps the review link without displaying a store rating', () => {
+    expect(renderGoogleReviewLink()).toContain('Review us on Google');
+    expect(renderGoogleReviewLink()).toContain('ludocid=68165989643481981');
+    expect(renderShell([product])).not.toContain('Luvia store rating:');
+    expect(renderProductPage(product)).not.toContain('Luvia store rating:');
+  });
+});
 
 describe('fetchProducts', () => {
   it('renders a customisation draft and the latest available product in the shell', () => {
@@ -389,6 +399,7 @@ describe('renderShell', () => {
     expect(page.querySelector('h1')?.textContent).toBe('Premium Handmade Crochet Gifts, Accessories & Cute Creations');
     expect(shell).toContain('Discover thoughtfully crafted crochet accessories, gifts, toys and decor by Luvia<sup>™</sup>.');
     expect(page.querySelector('nav[aria-label="Shop and gift ideas"] a[href="/#products"]')?.textContent).toBe('Shop Handmade Collection');
+    expect(page.querySelector('nav[aria-label="Shop and gift ideas"] a[href="/collections/"]')?.textContent).toBe('Browse collections');
     expect(page.querySelector('nav[aria-label="Shop and gift ideas"] a[href="/crochet-gift-guide/"]')?.textContent).toBe('Explore Gift Ideas');
     expect(page.querySelector('#products')).not.toBeNull();
   });

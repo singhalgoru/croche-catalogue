@@ -27,6 +27,7 @@ import { collectionPath } from '../src/utils/collectionLink.js';
 import { getCategoryImage } from '../src/utils/categoryImage.js';
 import { getBestsellerProducts, getFeaturedProducts, getSpotlightProduct } from '../src/utils/productCollections.js';
 import { testimonialPath } from '../src/utils/testimonialLink.js';
+import googleReviews from '../src/content/googleReviews.json' with { type: 'json' };
 import { fetchVideoUploadDate, renderVideoPage, videoPath, videoPlayer, videoSchema, videoSitemapEntry } from './video-pages.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -137,6 +138,9 @@ export const escapeHtml = (value) =>
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
+
+export const renderGoogleReviewLink = (review = googleReviews) =>
+  `<a href="${escapeHtml(review.writeReviewUrl)}" target="_blank" rel="noopener noreferrer">Review us on Google</a>`;
 
 /** Keeps meta descriptions within the ~160 characters search engines show. */
 export const truncate = (value, limit) => {
@@ -474,6 +478,7 @@ const SHELL_STYLE = `<style>
 .catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{max-width:72rem;margin:0 auto;padding:1rem}
 .catalogue-shell summary{cursor:pointer;font-weight:700;padding:.5rem 0}
 .catalogue-shell nav{line-height:2}
+.catalogue-shell .shell-desktop-collections{display:none}
 .catalogue-shell main>section{margin:1.5rem 0}
 .catalogue-shell #brand-story-teaser-title{margin-top:.25rem}
 .catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{min-height:12rem;border:1px solid #f6c45366;border-radius:1rem;background:#fff;padding:1rem;overflow:auto}
@@ -486,7 +491,7 @@ const SHELL_STYLE = `<style>
 .catalogue-shell article img{width:100%;height:auto;max-width:30rem;border-radius:.75rem}
 .catalogue-shell section[aria-labelledby="latest-product-title"] img{width:10rem;height:10rem;object-fit:contain}
 .catalogue-shell footer{border-top:1px solid #f6c453;line-height:2}
-@media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}}
+@media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}.catalogue-shell .shell-desktop-collections{display:inline}}
 </style>`;
 
 const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_WHATSAPP_NUMBER, spotlight = null) => {
@@ -542,7 +547,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     '<span class="shell-logo"><img src="/images/luvia-logo-320.webp" width="144" height="144" alt="Luvia Creations" /><span class="shell-logo-mark" aria-hidden="true">™</span></span>',
     `<h1>${escapeHtml(storeContent.homepage.headline)}</h1>`,
     "<p>Discover thoughtfully crafted crochet accessories, gifts, toys and decor by Luvia<sup>™</sup>. Handmade in India and shipped nationwide and internationally.</p>",
-    `<nav aria-label="Shop and gift ideas"><a href="/#products">${escapeHtml(storeContent.homepage.shopLabel)}</a> · <a href="${storeContent.giftGuide.path}">${escapeHtml(storeContent.homepage.giftLabel)}</a></nav>`,
+    `<nav aria-label="Shop and gift ideas"><a href="/#products">${escapeHtml(storeContent.homepage.shopLabel)}</a><span class="shell-desktop-collections"> · <a href="/collections/">Browse collections</a></span> · <a href="${storeContent.giftGuide.path}">${escapeHtml(storeContent.homepage.giftLabel)}</a></nav>`,
     '</header>',
     '<details class="shell-navigation"><summary>Browse Luvia</summary><nav aria-label="Main navigation"><a href="/">Shop all</a> · <a href="/search/">Search products</a> · <a href="/collections/">Collections</a> · <a href="/crochet-gift-guide/">Crochet gift guide</a> · <a href="/customer-love/">Customer Love</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a></nav></details>',
     '<main>',
@@ -573,7 +578,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     `<p>${escapeHtml(bulkOrders.invitation)}</p>`,
     `<p><a href="${bulkOrders.path}">${escapeHtml(bulkOrders.invitationCta)}</a></p></section>`,
     '</main>',
-    '<footer><a href="/collections/">Explore collections</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/return-policy/">Return and refund policy</a> · <a href="/terms-and-conditions/">Terms &amp; Conditions</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a> · <a href="/international-quote/">International quotes</a></footer>',
+    `<footer><a href="/collections/">Explore collections</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/return-policy/">Return and refund policy</a> · <a href="/terms-and-conditions/">Terms &amp; Conditions</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a> · <a href="/international-quote/">International quotes</a> · ${renderGoogleReviewLink()}</footer>`,
     '</div>',
   ].join('');
 };
@@ -746,6 +751,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
       </section>
       <footer>
         <p><a href="/return-policy/">Return and refund policy</a> · <a href="/terms-and-conditions/">Terms &amp; Conditions</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a> · <a href="/international-quote/">International quotes</a> · <a href="mailto:orders@luviacreations.com">Contact us</a></p>
+        <p>${renderGoogleReviewLink()}</p>
         <p>Luvia Creations makes handmade crochet accessories, gifts, toys and decor, shipped across India.
         <a href="/">Browse the full catalogue</a> or follow
         <a href="https://www.instagram.com/luvia.craftedwithlove/" rel="noopener">@luvia.craftedwithlove</a>.</p>

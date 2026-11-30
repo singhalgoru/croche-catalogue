@@ -4,6 +4,7 @@ import { trackContactClick } from '../services/analytics';
 import { WhatsAppIcon } from './SocialIcons';
 import SocialFollowLinks from './SocialFollowLinks';
 import BulkOrders from './BulkOrders';
+import googleReviews from '../content/googleReviews.json';
 
 interface Props {
   showCollaboration?: boolean;
@@ -78,6 +79,8 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
           <a href="/featured/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Featured products</a>
           <a href="/crochet-gift-guide/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Crochet gift guide</a>
           <a href="/customer-love/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Customer Love</a>
+          <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Review us on Google</a>
           <a href="/about/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">About &amp; contact</a>
           <a href="/faq/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Ordering FAQ</a>
           <a href="/bulk-orders/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Bulk orders &amp; corporate gifting</a>

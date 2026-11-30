@@ -18,7 +18,7 @@ export default function ProductCarousel({ products, onSelect, title, label, view
         const price = getPublicVariantPrice(product, variant);
         // The first cards sit above the fold on phones and are often the LCP element.
         const loading = index < 3 ? 'eager' : 'lazy';
-        return <div key={product.id} className="relative w-[42%] min-w-0 shrink-0 snap-start sm:w-[calc((100%-24px)/3)]">
+        return <div key={product.id} className="relative w-[42%] min-w-0 shrink-0 snap-start sm:w-[calc((100%-24px)/3)] lg:w-[calc((100%-36px)/4)]">
           <a href={toProductPageUrl(product)}
           onClick={event => {
             if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
