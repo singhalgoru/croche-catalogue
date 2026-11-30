@@ -56,6 +56,7 @@ export interface MockCatalogueState {
   carts: CartRow[];
   cartSessionBlocks: { user_id: string; created_at: string }[];
   tickerMessages: TickerMessageRow[];
+  spotlight: { product_id: string | null; eyebrow: string | null; heading: string | null; description: string | null; link_label: string | null };
 }
 
 export interface TickerMessageRow {
@@ -291,6 +292,7 @@ export async function installMockSupabase(
       'Empty Category': { priority: 30 },
     },
     products: defaultProducts(),
+    spotlight: { product_id: null, eyebrow: null, heading: null, description: null, link_label: null },
     carts: [],
     cartSessionBlocks: [],
     tickerMessages: [
@@ -853,6 +855,20 @@ export async function installMockSupabase(
         await route.fulfill({ status: 204 });
         return;
       }
+    }
+
+    if (pathname === '/rest/v1/homepage_spotlight_settings') {
+      const wantsSingle = request.headers().accept?.includes('application/vnd.pgrst.object+json');
+      await json(route, wantsSingle ? state.spotlight : [state.spotlight]);
+      return;
+    }
+
+    if (pathname === '/rest/v1/rpc/update_homepage_spotlight') {
+      const body = getRequestBody<{ p_product_id: string | null; p_eyebrow: string; p_heading: string; p_description: string; p_link_label: string }>(route);
+      state.spotlight = { product_id: body.p_product_id, eyebrow: body.p_eyebrow || null,
+        heading: body.p_heading || null, description: body.p_description || null, link_label: body.p_link_label || null };
+      await json(route, true);
+      return;
     }
 
     if (pathname === '/rest/v1/products') {

@@ -104,5 +104,5 @@ export function useCatalogueProducts() {
 
   return { products, categorySettings, isLoading, loadError, refreshProducts,
     hasCatalogueSnapshot: bootstrap !== null, homepageMetadata: bootstrap?.homepage,
-    initialBestsellerIds: bootstrap?.bestsellers ?? [] };
+    initialBestsellerIds: bootstrap?.bestsellers ?? [], initialSpotlightSettings: bootstrap?.spotlight };
 }

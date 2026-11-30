@@ -25,7 +25,7 @@ import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
 import { getProductMetaTitle } from '../src/utils/productMetaTitle.js';
 import { collectionPath } from '../src/utils/collectionLink.js';
 import { getCategoryImage } from '../src/utils/categoryImage.js';
-import { getBestsellerProducts, getFeaturedProducts, getLatestProduct } from '../src/utils/productCollections.js';
+import { getBestsellerProducts, getFeaturedProducts, getSpotlightProduct } from '../src/utils/productCollections.js';
 import { testimonialPath } from '../src/utils/testimonialLink.js';
 import { fetchVideoUploadDate, renderVideoPage, videoPath, videoPlayer, videoSchema, videoSitemapEntry } from './video-pages.mjs';
 
@@ -489,9 +489,10 @@ const SHELL_STYLE = `<style>
 @media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}}
 </style>`;
 
-const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_WHATSAPP_NUMBER) => {
+const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_WHATSAPP_NUMBER, spotlight = null) => {
   const orderedProducts = [...products].sort(compareInitialProducts);
-  const latest = getLatestProduct(products);
+  const latest = getSpotlightProduct(products, spotlight?.product_id ?? null);
+  const wording = spotlight?.product_id && spotlight.product_id !== latest?.id ? null : spotlight;
   const latestVariant = latest?.variants.find(item => item.inStock && item.availableQuantity > 0);
   const latestImage = latestVariant?.image || latest?.image;
   const customisationUrl = `https://wa.me/${whatsappContactDetails(whatsappNumber).digits}?text=${encodeURIComponent(storeContent.customisation.message)}`;
@@ -553,7 +554,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     '<section aria-labelledby="collections-heading"><h2 id="collections-heading">Explore collections</h2>',
     `<nav aria-label="Explore collections"><ul>${collectionNames.map(name =>
       `<li><a href="${collectionPath(name)}">${escapeHtml(name)}</a></li>`).join('')}</ul></nav></section>`,
-    latest && latestImage ? `<section aria-labelledby="latest-product-title"><p>Product spotlight</p><h2 id="latest-product-title">Latest from Luvia<sup aria-hidden="true">™</sup></h2><a href="/p/${escapeHtml(toProductSlug(latest))}/"><img src="${escapeHtml(getProductImageUrl(latestImage, 480))}" alt="${escapeHtml(latest.name)}" width="160" height="160" loading="lazy"><span>${escapeHtml(latest.name)}</span></a></section>` : '',
+    latest && latestImage ? `<section aria-labelledby="latest-product-title"><p>${escapeHtml(wording?.eyebrow || 'Product spotlight')}</p><h2 id="latest-product-title">${wording?.heading ? escapeHtml(wording.heading) : 'Latest from Luvia<sup aria-hidden="true">™</sup>'}</h2><a href="/p/${escapeHtml(toProductSlug(latest))}/"><img src="${escapeHtml(getProductImageUrl(latestImage, 480))}" alt="${escapeHtml(latest.name)}" width="160" height="160" loading="lazy"><span>${escapeHtml(latest.name)}</span></a>${wording?.description ? `<p>${escapeHtml(wording.description)}</p>` : ''}<a href="/p/${escapeHtml(toProductSlug(latest))}/">${escapeHtml(wording?.link_label || 'Explore this piece')}</a></section>` : '',
     `<section aria-labelledby="customisation-title"><h2 id="customisation-title">${escapeHtml(storeContent.customisation.title)}</h2><p>${escapeHtml(storeContent.customisation.description)}</p><a href="${escapeHtml(customisationUrl)}">${escapeHtml(storeContent.customisation.linkLabel)}</a></section>`,
     sections,
     '<section aria-labelledby="ordering-guide-title">',
@@ -858,6 +859,23 @@ export const fetchSiteWhatsAppNumber = async (supabaseUrl, anonKey, fallbackNumb
   return number;
 };
 
+export const fetchPublicSpotlight = async (supabaseUrl, anonKey) => {
+  const endpoint = new URL('/rest/v1/homepage_spotlight_settings', supabaseUrl);
+  endpoint.searchParams.set('select', 'product_id,eyebrow,heading,description,link_label');
+  endpoint.searchParams.set('id', 'eq.true');
+  const response = await fetch(endpoint, {
+    headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` }, signal: AbortSignal.timeout(15000),
+  });
+  if (!response.ok) throw new Error(`Unable to load homepage spotlight: HTTP ${response.status}. Apply the spotlight migration before deployment.`);
+  const rows = await response.json();
+  const row = Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
+  if (!row || ['product_id', 'eyebrow', 'heading', 'description', 'link_label']
+    .some(key => row[key] !== null && typeof row[key] !== 'string')) {
+    throw new Error('Supabase returned invalid homepage spotlight settings.');
+  }
+  return row;
+};
+
 export const fetchBootstrapBestsellers = async (supabaseUrl, anonKey) => {
   try {
     const response = await fetch(new URL('/rest/v1/rpc/get_catalogue_bestsellers', supabaseUrl), {
@@ -878,9 +896,9 @@ export const fetchBootstrapBestsellers = async (supabaseUrl, anonKey) => {
   }
 };
 
-export const injectCatalogueBootstrap = (html, rows, categories, homepage, bestsellers = []) =>
+export const injectCatalogueBootstrap = (html, rows, categories, homepage, bestsellers = [], spotlight = undefined) =>
   html.replace('</head>', `<script id="catalogue-bootstrap" type="application/json">${
-    JSON.stringify({ products: rows, categories, homepage, bestsellers }).replace(/</g, '\\u003c')
+    JSON.stringify({ products: rows, categories, homepage, bestsellers, spotlight }).replace(/</g, '\\u003c')
   }</script></head>`);
 
 export const updateShellCacheRevision = (worker, html) => {
@@ -968,7 +986,7 @@ export const writeSocialImage = async (product, dir, pathname) => {
   }
 };
 
-const injectShell = (html, products, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, categories = []) => {
+const injectShell = (html, products, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, categories = [], spotlight = null) => {
   const shell = /<!--shell-->[\s\S]*?<!--\/shell-->/;
   if (!shell.test(html)) {
     throw new Error('index.html is missing the <!--shell--> markers');
@@ -980,7 +998,7 @@ const injectShell = (html, products, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, 
       (_, before, after) => `${before}${escapeHtml(description)}${after}`)
     .replace(/("description":\s*")[^"]*(")/,
       () => `"description":${JSON.stringify(description).replace(/</g, '\\u003c')}`)
-    .replace(shell, () => `<!--shell-->${renderShell(products, categories, whatsappNumber)}<!--/shell-->`)
+    .replace(shell, () => `<!--shell-->${renderShell(products, categories, whatsappNumber, spotlight)}<!--/shell-->`)
     .replaceAll('{{WHATSAPP_PHONE}}', display)
     .replace('</head>', `${jsonLdScript(catalogueJsonLd(products))}</head>`);
 };
@@ -1055,13 +1073,18 @@ const main = async () => {
     return;
   }
 
-  const [rows, categories, bestsellers, testimonials, customerLoveLastmod, configuredWhatsAppNumber] = await Promise.all([
+  const [rows, categories, bestsellers, testimonials, customerLoveLastmod, configuredWhatsAppNumber, spotlight] = await Promise.all([
     fetchProductRows(supabaseUrl, anonKey),
     fetchBootstrapCategories(supabaseUrl, anonKey),
     fetchBootstrapBestsellers(supabaseUrl, anonKey),
     fetchPublicTestimonials(supabaseUrl, anonKey),
     fetchCustomerLoveLastChanged(supabaseUrl, anonKey),
     fetchSiteWhatsAppNumber(supabaseUrl, anonKey, whatsappNumber),
+    fetchPublicSpotlight(supabaseUrl, anonKey).catch(error => {
+      if (process.env.CI) throw error;
+      console.warn(`[prerender] Spotlight settings unavailable: ${error.message}`);
+      return undefined;
+    }),
   ]);
   whatsappNumber = configuredWhatsAppNumber;
   const products = rows.map(toProduct);
@@ -1084,8 +1107,8 @@ const main = async () => {
     return { href, css: await readFile(path.join(DIST, assetPath), 'utf8') };
   }));
   template = prioritizeAppStyles(template, stylesheets);
-  template = injectCatalogueBootstrap(template, rows, categories, homepage, bestsellers);
-  let indexHtml = injectImagePreloads(injectShell(template, products, whatsappNumber, categories),
+  template = injectCatalogueBootstrap(template, rows, categories, homepage, bestsellers, spotlight);
+  let indexHtml = injectImagePreloads(injectShell(template, products, whatsappNumber, categories, spotlight),
     firstBestsellerImageUrls(rows, bestsellers));
 
   const socialImages = new Map();

@@ -8,6 +8,7 @@ an India-based handmade crochet brand.
 - Browse products and collections, explore product variants in styled looks, search, and share favourites.
 - Shop online within India or enquire about customised and international orders.
 - Manage products, orders, business records and artisan collaborations.
+- Choose a homepage spotlight product and wording, or show the latest available product automatically.
 - Reuse saved material and supplier names when recording purchases.
 - Discover Luvia products on Pinterest.
 - See recent Instagram photos and videos on the homepage and in a searchable gallery.

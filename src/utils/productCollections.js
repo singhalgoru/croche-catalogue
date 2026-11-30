@@ -21,3 +21,8 @@ export const getLatestProduct = (products, now = Date.now()) => products
       && Boolean(variant?.image || product.image);
   })
   .sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt) || a.id.localeCompare(b.id))[0];
+
+export const getSpotlightProduct = (products, productId, now = Date.now()) => {
+  const selected = products.find(product => product.id === productId);
+  return (selected?.description?.trim() && getLatestProduct([selected], now)) || getLatestProduct(products, now);
+};

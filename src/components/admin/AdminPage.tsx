@@ -25,6 +25,7 @@ import ArtisanManager from './ArtisanManager';
 import CustomerLoveManager from './CustomerLoveManager';
 import MarketingDashboard from './MarketingDashboard';
 import IntegrationSettings from './IntegrationSettings';
+import SpotlightSettings from './SpotlightSettings';
 import MaterialsPanel from './MaterialsPanel';
 
 const ADMIN_MANIFEST_HREF = `${import.meta.env.BASE_URL}admin-manifest.webmanifest`;
@@ -324,6 +325,7 @@ export default function AdminPage({ onProductPublished }: Props) {
           'Financial snapshots': <SalesSnapshotWorkspace refreshKey={snapshotRefreshKey} />,
           Marketing: marketingOpened ? <MarketingDashboard /> : null,
           Settings: <>
+            <SpotlightSettings />
             <IntegrationSettings />
             <AdminUsers />
             <WelcomeOfferManager />

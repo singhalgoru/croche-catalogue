@@ -16,6 +16,7 @@ import CustomerLove from './components/CustomerLove';
 import InstagramFeed from './components/InstagramFeed';
 import ProductCarousel from './components/ProductCarousel';
 import { HomepageCustomisation, HomepageSpotlight } from './components/HomepageDiscover';
+import { useSpotlightSettings } from './hooks/useSpotlightSettings';
 import { getFeaturedProducts, productCollections } from './utils/productCollections.js';
 import CategoryTiles from './components/CategoryTiles';
 import ProductDetailPreview from './components/ProductDetailPreview';
@@ -87,8 +88,9 @@ const sectionHashes = [
 
 function App() {
   const watchReference = window.location.pathname.match(/^\/watch\/([^/]+)\/?$/)?.[1];
-  const { products, categorySettings, isLoading, loadError, refreshProducts, hasCatalogueSnapshot, homepageMetadata, initialBestsellerIds } =
+  const { products, categorySettings, isLoading, loadError, refreshProducts, hasCatalogueSnapshot, homepageMetadata, initialBestsellerIds, initialSpotlightSettings } =
     useCatalogueProducts();
+  const spotlightSettings = useSpotlightSettings(initialSpotlightSettings);
   const [isAdminPage, setIsAdminPage] = useState(window.location.hash === '#admin');
   const [customerLoveContentVersion, setCustomerLoveContentVersion] = useState(0);
   const customerLoveContentReady = useCallback(() => setCustomerLoveContentVersion(value => value + 1), []);
@@ -893,7 +895,9 @@ function App() {
         </section>}
         {categories.length > 0 && (!isLoading || hasCatalogueSnapshot) && effectiveActiveCategory === 'All' && !query.trim() &&
           <CategoryTiles categories={categories} products={products} categorySettings={categorySettings} />}
-        {effectiveActiveCategory === 'All' && !query.trim() && <HomepageSpotlight products={products} onSelect={selectProduct} />}
+        {effectiveActiveCategory === 'All' && !query.trim() && <HomepageSpotlight products={products} settings={spotlightSettings} onSelect={selectProduct}
+          onAddToCart={async (product, variant) => Boolean(await cart.addItem(product, variant))}
+          isCartBusy={cart.isBusy || isLoading} />}
         {effectiveActiveCategory === 'All' && !query.trim() && <Bestsellers products={products} initialIds={initialBestsellerIds} onSelect={selectProduct} />}
         {effectiveActiveCategory === 'All' && !query.trim() && <ProductCarousel products={getFeaturedProducts(products)}
           onSelect={selectProduct} title={productCollections[1].title} label="featured product"

@@ -14,6 +14,7 @@ import { PRODUCT_COLUMNS } from './productColumns';
 import { mapMakingVideo, type MakingVideoRow } from '../utils/makingVideo';
 import { getNewProductSortOrder } from './catalogueOrder';
 import { getProductPublishError } from '../utils/productPublishValidation';
+import { parseSpotlightSettings, type SpotlightSettings } from './spotlightSettings';
 import {
   deleteImagesFromR2,
   isR2ImagePath,
@@ -406,6 +407,7 @@ export function readCatalogueBootstrap(): {
   categories: CategorySettings[];
   homepage: { title: string; description: string; canonical: string };
   bestsellers: string[];
+  spotlight?: SpotlightSettings;
 } | null {
   const source = document.getElementById('catalogue-bootstrap')?.textContent;
   if (!source) return null;
@@ -415,6 +417,7 @@ export function readCatalogueBootstrap(): {
       categories: CategorySettings[];
       homepage: { title: string; description: string; canonical: string };
       bestsellers?: unknown;
+      spotlight?: unknown;
     };
     if (!Array.isArray(data.products) || !Array.isArray(data.categories) ||
         !data.homepage || typeof data.homepage.title !== 'string' ||
@@ -424,7 +427,8 @@ export function readCatalogueBootstrap(): {
     const bestsellers = Array.isArray(data.bestsellers)
       ? data.bestsellers.filter((id): id is string => typeof id === 'string')
       : [];
-    return { products: data.products.map(mapProductRow), categories: data.categories, homepage: data.homepage, bestsellers };
+    const spotlight = data.spotlight === undefined ? undefined : parseSpotlightSettings(data.spotlight);
+    return { products: data.products.map(mapProductRow), categories: data.categories, homepage: data.homepage, bestsellers, spotlight };
   } catch (error) {
     console.error('Unable to read the initial catalogue snapshot:', error);
     return null;

@@ -1,6 +1,107 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 
+test('spotlight carousel works on mobile and uses a square desktop image', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  Object.assign(state.products[2], {
+    dimensions: '73 by 3 inches', materials: 'Premium Acrylic Yarn',
+  });
+  state.products[2].product_variants[0].product_variant_images.push({
+    id: 'heart-angle', variant_id: 'variant-4', image_path: 'seed/heart-angle.jpg',
+    image_url: '/images/favicon-96.png', sort_order: 0,
+  });
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await page.goto('/');
+  const spotlight = page.getByRole('region', { name: 'Latest from Luvia' });
+  const mobile = spotlight.locator('[data-spotlight-mobile]');
+  await expect(mobile).toBeVisible();
+  await expect(mobile.getByText('Handmade', { exact: true })).toBeVisible();
+  const tags = mobile.getByRole('list', { name: 'Product details' }).locator('li');
+  await expect(tags).toHaveCount(3);
+  await expect(mobile.getByText('73 by 3 inches')).toBeVisible();
+  const tagPositions = await tags.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
+  expect(new Set(tagPositions).size).toBe(1);
+  const mobileExplore = mobile.getByRole('link', { name: 'Explore this piece' });
+  await expect(mobileExplore).toBeVisible();
+  const mobileButtonColor = await mobileExplore.evaluate(element => getComputedStyle(element).backgroundColor);
+  const mobileCart = mobile.getByRole('button', { name: 'Add to cart — New Heart Charm' });
+  const cartBox = await mobileCart.boundingBox();
+  const exploreBox = await mobileExplore.boundingBox();
+  expect(cartBox).not.toBeNull();
+  expect(exploreBox).not.toBeNull();
+  expect(cartBox!.x).toBeGreaterThanOrEqual(exploreBox!.x + exploreBox!.width);
+  expect(Math.abs(cartBox!.y - exploreBox!.y)).toBeLessThan(1);
+  expect(Math.abs(cartBox!.width - exploreBox!.width)).toBeLessThan(1);
+  const cartColor = await mobileCart.evaluate(element => getComputedStyle(element).backgroundColor);
+  expect(cartColor).not.toBe(mobileButtonColor);
+  await mobileCart.click();
+  await expect(page.getByRole('navigation', { name: 'Mobile navigation' })
+    .getByRole('button', { name: 'Open cart with 1 item' })).toBeVisible();
+  const mobileImage = mobile.getByRole('img', { name: 'New Heart Charm' });
+  const nextButton = mobile.getByRole('button', { name: 'Next spotlight photo' });
+  const nextBox = await nextButton.boundingBox();
+  expect(nextBox).not.toBeNull();
+  expect(nextBox!.width).toBeGreaterThanOrEqual(44);
+  expect(nextBox!.height).toBeGreaterThanOrEqual(44);
+  const mobileBox = await mobileImage.boundingBox();
+  expect(mobileBox).not.toBeNull();
+  expect(mobileBox!.width).toBeGreaterThan(300);
+  expect(Math.abs(mobileBox!.width - mobileBox!.height)).toBeLessThan(1);
+  const initialImage = await mobileImage.getAttribute('src');
+  await expect(mobile.getByText('1/2')).toBeVisible();
+  await mobileImage.scrollIntoViewIfNeeded();
+  await expect.poll(() => mobileImage.getAttribute('src'), { timeout: 8000 }).not.toBe(initialImage);
+  const secondImage = await mobileImage.getAttribute('src');
+  await expect(mobile.getByText('2/2')).toBeVisible();
+  await nextButton.click();
+  await expect(mobileImage).toHaveAttribute('src', initialImage!);
+  await mobile.getByRole('button', { name: 'Previous spotlight photo' }).click();
+  await expect(mobileImage).toHaveAttribute('src', secondImage!);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(mobile).toBeHidden();
+  const desktop = spotlight.locator('[data-spotlight-desktop]');
+  await expect(desktop).toBeVisible();
+  const image = desktop.getByRole('img', { name: 'New Heart Charm' });
+  const box = await image.boundingBox();
+  expect(box).not.toBeNull();
+  expect(Math.abs(box!.width - box!.height)).toBeLessThan(1);
+  await expect(desktop.getByRole('link', { name: 'Explore this piece' })).toBeVisible();
+  await expect(desktop.getByText('Handmade', { exact: true })).toBeVisible();
+  await expect(desktop.getByRole('link', { name: 'Explore this piece' })).toHaveCSS('background-color', mobileButtonColor);
+  await expect(desktop.getByRole('button', { name: /Add to cart/ })).toBeVisible();
+  await desktop.scrollIntoViewIfNeeded();
+  const firstDesktopImage = await image.getAttribute('src');
+  await page.emulateMedia({ reducedMotion: 'no-preference' });
+  await expect.poll(() => image.getAttribute('src'), { timeout: 8000 }).not.toBe(firstDesktopImage);
+});
+
+test('admin can choose and customize the homepage spotlight', async ({ page, isMobile }) => {
+  const state = await installMockSupabase(page);
+  await page.goto('/#admin');
+  await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
+  if (isMobile) await page.getByLabel('Jump to admin section').selectOption({ label: 'Settings' });
+  else await page.getByRole('navigation', { name: 'Admin workspace' }).getByRole('button', { name: 'Settings' }).click();
+  await page.getByRole('button', { name: 'Homepage spotlight' }).click();
+  await page.getByLabel('Spotlight product').selectOption({ label: 'Rose Charm' });
+  await page.getByLabel('Main heading').fill('Seasonal favourite');
+  await page.getByLabel('Spotlight description').fill('A carefully chosen handmade gift.');
+  await page.getByLabel('Product link text').fill('View the gift');
+  await page.getByRole('button', { name: 'Save spotlight' }).click();
+  await expect(page.getByRole('status')).toContainText('Spotlight settings saved');
+  expect(state.spotlight.product_id).toBe('product-1');
+  await page.goto('/');
+  const spotlight = page.getByRole('region', { name: 'Seasonal favourite' });
+  await expect(spotlight).toBeVisible();
+  const layout = spotlight.locator(isMobile ? '[data-spotlight-mobile]' : '[data-spotlight-desktop]');
+  await expect(layout.getByRole('heading', { name: 'Rose Charm' })).toBeVisible();
+  await expect(layout.getByText('A carefully chosen handmade gift.')).toBeVisible();
+  await expect(layout.getByRole('link', { name: 'View the gift' })).toBeVisible();
+});
+
 test('Instagram mobile cards have room for separate header actions and unobstructed photos', async ({ page }) => {
   const state = await installMockSupabase(page);
   state.products[0].product_variants[0].in_stock = true;

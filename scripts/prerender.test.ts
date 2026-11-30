@@ -67,6 +67,19 @@ describe('fetchProducts', () => {
     expect(shell).toContain('/p/ivory-rose-gajra/');
     expect(renderShell([{ ...product, publishedAt: 'invalid' }])).not.toContain('Latest from Luvia');
   });
+  it('renders the selected spotlight and safe custom text, or defaults when it becomes unavailable', () => {
+    const newest = { ...product, id: 'newest', name: 'New flower', publishedAt: '2026-02-01' };
+    const settings = { product_id: product.id, eyebrow: 'Seasonal pick', heading: 'Winter <favourite>',
+      description: 'Warm & cosy', link_label: 'See the gift' };
+    const shell = renderShell([product, newest], [], undefined, settings);
+    expect(shell).toContain('Winter &lt;favourite&gt;');
+    expect(shell).toContain('Warm &amp; cosy');
+    expect(shell).toContain('See the gift');
+    expect(shell).toContain('alt="Ivory Rose Gajra"');
+    const fallback = renderShell([newest], [], undefined, settings);
+    expect(fallback).toContain('Latest from Luvia');
+    expect(fallback).not.toContain('Winter &lt;favourite&gt;');
+  });
   it('links the founder teaser to About without a homepage LinkedIn link', () => {
     const shell = renderShell([product]);
     expect(shell).toContain('The driving force behind Luvia<sup aria-hidden="true">™</sup>');

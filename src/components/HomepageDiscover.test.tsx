@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types/product';
 import { HomepageCustomisation, HomepageSpotlight } from './HomepageDiscover';
@@ -16,16 +16,17 @@ afterEach(cleanup);
 describe('HomepageDiscover', () => {
   it('links to a customisation draft and opens the latest product', () => {
     const onSelect = vi.fn();
-    render(<><HomepageCustomisation /><HomepageSpotlight products={[product]} onSelect={onSelect} /></>);
+    render(<><HomepageCustomisation /><HomepageSpotlight products={[product]} onSelect={onSelect} onAddToCart={vi.fn()} /></>);
     const link = screen.getByRole('link', { name: /discuss your idea/i });
     const url = new URL(link.getAttribute('href')!);
     expect(url.hostname).toBe('wa.me');
     expect(url.searchParams.get('text')).toContain('price and dispatch estimate');
     const section = screen.getByRole('region', { name: 'Latest from Luvia' });
     expect(section.querySelector('h2')?.textContent).toBe('Latest from Luvia™');
-    expect(within(section).getByText('₹300')).toBeTruthy();
-    expect(within(section).getByText('A handmade flower.')).toBeTruthy();
-    const productLink = within(section).getByRole('link', { name: /crochet flower/i });
+    const mobile = section.querySelector<HTMLElement>('[data-spotlight-mobile]')!;
+    const productLink = mobile.querySelectorAll('a')[1];
+    expect(within(mobile).getByText('₹300')).toBeTruthy();
+    expect(within(mobile).getByText('A handmade flower.')).toBeTruthy();
     expect(productLink.getAttribute('href')).toContain('/p/crochet-flower/');
     fireEvent.click(productLink);
     expect(onSelect).toHaveBeenCalledWith(product);
@@ -34,10 +35,94 @@ describe('HomepageDiscover', () => {
   });
 
   it('hides private prices and omits the spotlight when no eligible product exists', () => {
-    const { rerender } = render(<><HomepageCustomisation /><HomepageSpotlight products={[{ ...product, showPrice: false }]} onSelect={vi.fn()} /></>);
+    const { rerender } = render(<><HomepageCustomisation /><HomepageSpotlight products={[{ ...product, showPrice: false }]} onSelect={vi.fn()} onAddToCart={vi.fn()} /></>);
     expect(screen.queryByText('₹300')).toBeNull();
-    rerender(<><HomepageCustomisation /><HomepageSpotlight products={[{ ...product, publishedAt: null }]} onSelect={vi.fn()} /></>);
+    rerender(<><HomepageCustomisation /><HomepageSpotlight products={[{ ...product, publishedAt: null }]} onSelect={vi.fn()} onAddToCart={vi.fn()} /></>);
     expect(screen.queryByRole('region', { name: 'Latest from Luvia' })).toBeNull();
     expect(screen.getByRole('heading', { name: 'Make it your own' })).toBeTruthy();
+  });
+
+  it('uses the selected product and custom wording, falling back safely if it is unavailable', () => {
+    const latest = { ...product, id: 'latest', name: 'Latest flower', publishedAt: '2021-01-01' };
+    const settings = { productId: product.id, eyebrow: 'Seasonal pick', heading: 'Winter favourite',
+      description: 'A warm gift', linkLabel: 'See the gift' };
+    const { rerender } = render(<HomepageSpotlight products={[product, latest]} settings={settings} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    const section = screen.getByRole('region', { name: 'Winter favourite' });
+    const mobile = within(section.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
+    expect(mobile.getByText('Crochet flower')).toBeTruthy();
+    expect(mobile.getByText('A warm gift')).toBeTruthy();
+    expect(mobile.getByRole('link', { name: 'See the gift' })).toBeTruthy();
+    rerender(<HomepageSpotlight products={[latest]} settings={settings} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    const fallback = screen.getByRole('region', { name: 'Latest from Luvia' });
+    expect(within(fallback.querySelector<HTMLElement>('[data-spotlight-mobile]')!).getByText('Latest flower')).toBeTruthy();
+    expect(screen.queryByText('Winter favourite')).toBeNull();
+  });
+
+  it('shows saved details and gallery photos and adds the single variant to cart on desktop', async () => {
+    const item = { ...product, dimensions: '73 by 3 inches', materials: 'Acrylic yarn',
+      variants: [{ ...product.variants[0], gallery: [{ id: 'worn', image: '/worn.webp', imagePath: '' }] }] };
+    const onAddToCart = vi.fn().mockResolvedValue(true);
+    const { container } = render(<HomepageSpotlight products={[item]} onSelect={vi.fn()} onAddToCart={onAddToCart} />);
+    const desktop = within(container.querySelector<HTMLElement>('[data-spotlight-desktop]')!);
+    const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
+    for (const view of [mobile, desktop]) {
+      expect(view.getByText('A handmade flower.')).toBeTruthy();
+      expect(view.getByText('Handmade')).toBeTruthy();
+      expect(view.getByText('73 by 3 inches')).toBeTruthy();
+      expect(view.getByText('Acrylic yarn')).toBeTruthy();
+      expect(view.getByRole('list', { name: 'Product details' }).children).toHaveLength(3);
+      expect(view.getByRole('link', { name: 'Explore this piece' }).getAttribute('href')).toContain('/p/crochet-flower/');
+      expect(view.getByRole('button', { name: 'Add to cart — Crochet flower' })).toBeTruthy();
+    }
+    fireEvent.click(desktop.getByRole('button', { name: 'Show photo 2 of Crochet flower' }));
+    expect(desktop.getByRole('img', { name: 'Crochet flower' }).getAttribute('src')).toBe('/worn.webp');
+    fireEvent.click(desktop.getByRole('button', { name: 'Add to cart — Crochet flower' }));
+    await waitFor(() => expect(onAddToCart).toHaveBeenCalledWith(item, item.variants[0]));
+    expect(await desktop.findByRole('button', { name: 'Added! — Crochet flower' })).toBeTruthy();
+  });
+
+  it('asks customers to choose among variants instead of adding one silently', () => {
+    const item = { ...product, variants: [product.variants[0], { ...product.variants[0], id: 'blue' }] };
+    const onSelect = vi.fn();
+    const onAddToCart = vi.fn();
+    const { container } = render(<HomepageSpotlight products={[item]} onSelect={onSelect} onAddToCart={onAddToCart} />);
+    const desktop = within(container.querySelector<HTMLElement>('[data-spotlight-desktop]')!);
+    fireEvent.click(desktop.getByRole('button', { name: 'Choose options' }));
+    expect(onSelect).toHaveBeenCalledWith(item);
+    const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
+    fireEvent.click(mobile.getByRole('button', { name: 'Choose options' }));
+    expect(onSelect).toHaveBeenCalledTimes(2);
+    expect(onAddToCart).not.toHaveBeenCalled();
+  });
+
+  it('adds the single variant on mobile and reports a failed cart update', async () => {
+    const onAddToCart = vi.fn().mockResolvedValue(false);
+    const { container } = render(<HomepageSpotlight products={[product]} onSelect={vi.fn()} onAddToCart={onAddToCart} />);
+    const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
+    fireEvent.click(mobile.getByRole('button', { name: 'Add to cart — Crochet flower' }));
+    expect((await mobile.findByRole('alert')).textContent).toContain('Unable to add this product to the cart');
+    expect(onAddToCart).toHaveBeenCalledWith(product, product.variants[0]);
+  });
+
+  it('cycles all distinct product and variant photos on mobile', () => {
+    const item = { ...product, variants: [
+      { ...product.variants[0], gallery: [{ id: 'one', image: '/angle-one.webp', imagePath: '' }] },
+      { ...product.variants[0], id: 'blue', image: '/blue.webp', gallery: [{ id: 'two', image: '/angle-two.webp', imagePath: '' }] },
+    ] };
+    const { container } = render(<HomepageSpotlight products={[item]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
+    const photo = mobile.getByRole('img', { name: 'Crochet flower' });
+    const next = mobile.getByRole('button', { name: 'Next spotlight photo' });
+    const expected = ['/angle-one.webp', '/flower.webp', '/blue.webp', '/angle-two.webp', '/red.webp'];
+    for (const url of expected) {
+      fireEvent.click(next);
+      expect(photo.getAttribute('src')).toBe(url);
+    }
+    fireEvent.click(mobile.getByRole('button', { name: 'Previous spotlight photo' }));
+    expect(photo.getAttribute('src')).toBe('/angle-two.webp');
+    const imageLink = mobile.getByRole('link', { name: 'View Crochet flower' });
+    fireEvent.touchStart(imageLink, { touches: [{ clientX: 90, clientY: 40 }] });
+    fireEvent.touchEnd(imageLink, { changedTouches: [{ clientX: 30, clientY: 42 }] });
+    expect(photo.getAttribute('src')).toBe('/red.webp');
   });
 });
