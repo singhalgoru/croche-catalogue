@@ -220,6 +220,26 @@ jobs:
             exit 1
           fi
           echo "Live Merchant feed is accessible and contains product items only."
+          curl -fsS --connect-timeout 10 --max-time 30 "${PAGE_URL%/}/chatgpt-products.jsonl?deploy-check=${GITHUB_RUN_ID}" -o "$feed_file"
+          node -e '
+            const fs = require("node:fs");
+            const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n");
+            const ids = new Set();
+            if (!lines[0]) throw new Error("ChatGPT feed is empty");
+            for (const line of lines) {
+              const row = JSON.parse(line);
+              for (const field of ["item_id", "title", "description", "url", "brand", "seller_name", "image_url"]) {
+                if (typeof row[field] !== "string" || !row[field].trim()) throw new Error(`Missing ${field}`);
+              }
+              if (ids.has(row.item_id)) throw new Error("Duplicate item_id");
+              ids.add(row.item_id);
+              if (!/^https:\/\//.test(row.url) || !/^https:\/\//.test(row.image_url)) throw new Error("Invalid URL");
+              if (!["in_stock", "out_of_stock"].includes(row.availability) || !/^\d+\.\d{2} INR$/.test(row.price)) throw new Error("Invalid offer");
+              if (row.store_country !== "IN" || JSON.stringify(row.target_countries) !== "[\"IN\"]") throw new Error("Invalid market");
+              if (row.group_id && (!row.listing_has_variations || !row.variant_dict?.Option)) throw new Error("Invalid variant");
+            }
+            console.log(`Live ChatGPT feed contains ${lines.length} valid records.`);
+          ' "$feed_file"
           curl -fsS --connect-timeout 10 --max-time 30 "${PAGE_URL%/}/meta-catalog-feed.xml?deploy-check=${GITHUB_RUN_ID}" -o "$feed_file"
           grep -Fq '<rss version="2.0"' "$feed_file"
           grep -Fq '<g:id>' "$feed_file"

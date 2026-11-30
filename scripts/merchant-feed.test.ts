@@ -5,7 +5,7 @@ import sharp from 'sharp';
 import { JSDOM } from 'jsdom';
 import { describe, expect, it, vi } from 'vitest';
 import { toProduct } from './prerender.mjs';
-import { cleanImageKey, fetchPinterestImages, googleProductCategory, merchantItems, renderMerchantFeed, renderMetaCatalogFeed, renderPinterestCatalogFeed, writeMerchantCatalogue } from './merchant-feed.mjs';
+import { cleanImageKey, fetchPinterestImages, googleProductCategory, merchantItems, renderChatGPTProductFeed, renderMerchantFeed, renderMetaCatalogFeed, renderPinterestCatalogFeed, writeMerchantCatalogue } from './merchant-feed.mjs';
 
 const product = toProduct({
   id: 'p1', public_slug: 'rose-coaster', name: 'Rose & Coaster', category: 'Decor', description: 'Handmade <rose> & leaves.',
@@ -17,6 +17,36 @@ const product = toProduct({
 });
 
 describe('Merchant Center feed', () => {
+  it('creates ChatGPT discovery records with accurate variants, prices and India availability', () => {
+    const items = merchantItems([{ ...product, variants: product.variants.map((variant, index) => ({
+      ...variant, ...(index === 0 ? { price: 360, regularPrice: 450 } : {}),
+    })) }]).map(item => ({ ...item, metaImage: 'https://luviacreations.com/meta-catalog-images/clean.jpg' }));
+    const rows = renderChatGPTProductFeed(items).trimEnd().split('\n').map(line => JSON.parse(line));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]).toMatchObject({
+      item_id: 'v1', group_id: 'p1', listing_has_variations: true, variant_dict: { Option: 'Red' },
+      title: 'Rose & Coaster - Red', description: 'Handmade <rose> & leaves.',
+      url: 'https://luviacreations.com/shopping/rose-coaster/red/', brand: 'Luvia Creations',
+      seller_name: 'Luvia Creations', image_url: 'https://luviacreations.com/meta-catalog-images/clean.jpg',
+      price: '450.00 INR', sale_price: '360.00 INR', availability: 'in_stock',
+      target_countries: ['IN'], store_country: 'IN',
+    });
+    expect(rows[1]).toMatchObject({ item_id: 'v2', variant_dict: { Option: 'Blue' },
+      price: '500.00 INR', availability: 'out_of_stock' });
+    expect(rows[1]).not.toHaveProperty('sale_price');
+    expect(rows[0]).not.toHaveProperty('star_rating');
+    expect(rows[0]).not.toHaveProperty('is_eligible_checkout');
+  });
+
+  it('rejects invalid IDs, duplicate options and prices that cannot be represented accurately', () => {
+    const items = merchantItems([product]).map(item => ({ ...item, metaImage: 'https://example.test/clean.jpg' }));
+    expect(() => renderChatGPTProductFeed([])).toThrow('empty');
+    expect(() => renderChatGPTProductFeed([items[0], items[0]])).toThrow('duplicate');
+    expect(() => renderChatGPTProductFeed([items[0], { ...items[1], variantName: 'Red' }])).toThrow('variant option');
+    expect(() => renderChatGPTProductFeed([{ ...items[0], price: 1.001 }])).toThrow('precision');
+    expect(() => renderChatGPTProductFeed([{ ...items[0], metaImage: 'http://example.test/image.jpg' }])).toThrow('URL');
+  });
+
   it.each([
     ['Wearables', 'Woollen Headband', '', '1662'],
     ['Hair Accessories', 'Scalloped Headband', '', '1662'],
@@ -263,6 +293,10 @@ describe('Merchant Center feed', () => {
       await writeMerchantCatalogue(items, dir, getImage, '911234567890');
       expect(getImage).toHaveBeenCalledTimes(1);
       const feed = await readFile(path.join(dir, 'meta-catalog-feed.xml'), 'utf8');
+      const chatgpt = (await readFile(path.join(dir, 'chatgpt-products.jsonl'), 'utf8'))
+        .trimEnd().split('\n').map(line => JSON.parse(line));
+      expect(chatgpt).toHaveLength(2);
+      expect(chatgpt[0].image_url).toMatch(/^https:\/\/luviacreations\.com\/meta-catalog-images\/[a-f0-9]{64}\.jpg$/);
       const feedDoc = new JSDOM(feed, { contentType: 'text/xml' }).window.document;
       const imageUrl = feedDoc.getElementsByTagNameNS('http://base.google.com/ns/1.0', 'image_link')[0].textContent!;
       expect(imageUrl).toMatch(/^https:\/\/luviacreations\.com\/meta-catalog-images\/[a-f0-9]{64}\.jpg$/);

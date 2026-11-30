@@ -160,6 +160,63 @@ ${items.map((item) => `<item>${[
 `;
 };
 
+export const renderChatGPTProductFeed = (items) => {
+  if (!items.length) throw new Error('Refusing to publish an empty ChatGPT product feed');
+  const ids = new Set();
+  const groups = new Map();
+  const rows = items.map((item) => {
+    if (typeof item.merchantId !== 'string' || !item.merchantId.trim() || ids.has(item.merchantId)) {
+      throw new Error('Invalid or duplicate ChatGPT product ID');
+    }
+    ids.add(item.merchantId);
+    if (typeof item.name !== 'string' || !item.name.trim()
+      || typeof item.description !== 'string' || !item.description.trim()
+      || !Number.isFinite(item.price) || item.price <= 0
+      || typeof item.inStock !== 'boolean') {
+      throw new Error(`Invalid ChatGPT product data: ${item.merchantId}`);
+    }
+    for (const value of [item.url, item.metaImage]) {
+      if (typeof value !== 'string' || new URL(value).protocol !== 'https:') {
+        throw new Error(`Invalid ChatGPT product URL: ${item.merchantId}`);
+      }
+    }
+    let variant = {};
+    if (item.groupId) {
+      if (typeof item.groupId !== 'string' || item.groupId === item.merchantId
+        || typeof item.variantName !== 'string' || !item.variantName.trim()) {
+        throw new Error(`Invalid ChatGPT variant: ${item.merchantId}`);
+      }
+      const options = groups.get(item.groupId) ?? new Set();
+      const option = item.variantName.trim();
+      if (options.has(option)) throw new Error(`Duplicate ChatGPT variant option: ${item.groupId}`);
+      options.add(option);
+      groups.set(item.groupId, options);
+      variant = { group_id: item.groupId, listing_has_variations: true, variant_dict: { Option: option } };
+    }
+    const regularPrice = item.regularPrice > item.price ? item.regularPrice : item.price;
+    if (!Number.isFinite(regularPrice) || [item.price, regularPrice].some(price =>
+      Math.abs(price * 100 - Math.round(price * 100)) > 1e-7 || price < 0.01)) {
+      throw new Error(`Invalid ChatGPT price precision: ${item.merchantId}`);
+    }
+    return {
+      item_id: item.merchantId,
+      ...variant,
+      title: item.name.trim().slice(0, 150),
+      description: item.description.trim().slice(0, 5000),
+      url: item.url,
+      brand: 'Luvia Creations',
+      seller_name: 'Luvia Creations',
+      image_url: item.metaImage,
+      availability: item.inStock ? 'in_stock' : 'out_of_stock',
+      price: `${regularPrice.toFixed(2)} INR`,
+      ...(regularPrice > item.price ? { sale_price: `${item.price.toFixed(2)} INR` } : {}),
+      target_countries: ['IN'],
+      store_country: 'IN',
+    };
+  });
+  return `${rows.map(row => JSON.stringify(row)).join('\n')}\n`;
+};
+
 export const renderPinterestCatalogFeed = (items) => {
   const field = (name, value) => `<g:${name}>${escapeHtml(value)}</g:${name}>`;
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -303,6 +360,7 @@ export const writeMerchantCatalogue = async (items, dist, getImage, whatsappNumb
   }
   await writeFile(path.join(dist, 'merchant-feed.xml'), renderMerchantFeed(published));
   await writeFile(path.join(dist, 'meta-catalog-feed.xml'), renderMetaCatalogFeed(published));
+  await writeFile(path.join(dist, 'chatgpt-products.jsonl'), renderChatGPTProductFeed(published));
   await writeFile(path.join(dist, 'pinterest-catalog-feed.xml'), renderPinterestCatalogFeed(
     published.filter(item => item.pinterestImage),
   ));
