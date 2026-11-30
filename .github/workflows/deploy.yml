@@ -220,10 +220,10 @@ jobs:
             exit 1
           fi
           echo "Live Merchant feed is accessible and contains product items only."
-          curl -fsS --connect-timeout 10 --max-time 30 "${PAGE_URL%/}/chatgpt-products.jsonl?deploy-check=${GITHUB_RUN_ID}" -o "$feed_file"
+          curl -fsS --connect-timeout 10 --max-time 30 "${PAGE_URL%/}/chatgpt-products.jsonl.gz?deploy-check=${GITHUB_RUN_ID}" -o "$feed_file"
           node -e '
             const fs = require("node:fs");
-            const lines = fs.readFileSync(process.argv[1], "utf8").trim().split("\n");
+            const lines = require("node:zlib").gunzipSync(fs.readFileSync(process.argv[1])).toString("utf8").trim().split("\n");
             const ids = new Set();
             if (!lines[0]) throw new Error("ChatGPT feed is empty");
             for (const line of lines) {

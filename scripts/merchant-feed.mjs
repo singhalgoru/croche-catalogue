@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { gzipSync } from 'node:zlib';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -360,7 +361,7 @@ export const writeMerchantCatalogue = async (items, dist, getImage, whatsappNumb
   }
   await writeFile(path.join(dist, 'merchant-feed.xml'), renderMerchantFeed(published));
   await writeFile(path.join(dist, 'meta-catalog-feed.xml'), renderMetaCatalogFeed(published));
-  await writeFile(path.join(dist, 'chatgpt-products.jsonl'), renderChatGPTProductFeed(published));
+  await writeFile(path.join(dist, 'chatgpt-products.jsonl.gz'), gzipSync(renderChatGPTProductFeed(published)));
   await writeFile(path.join(dist, 'pinterest-catalog-feed.xml'), renderPinterestCatalogFeed(
     published.filter(item => item.pinterestImage),
   ));

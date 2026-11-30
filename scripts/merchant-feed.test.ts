@@ -1,5 +1,6 @@
 import { mkdtemp, readFile, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { gunzipSync } from 'node:zlib';
 import path from 'node:path';
 import sharp from 'sharp';
 import { JSDOM } from 'jsdom';
@@ -293,7 +294,7 @@ describe('Merchant Center feed', () => {
       await writeMerchantCatalogue(items, dir, getImage, '911234567890');
       expect(getImage).toHaveBeenCalledTimes(1);
       const feed = await readFile(path.join(dir, 'meta-catalog-feed.xml'), 'utf8');
-      const chatgpt = (await readFile(path.join(dir, 'chatgpt-products.jsonl'), 'utf8'))
+      const chatgpt = gunzipSync(await readFile(path.join(dir, 'chatgpt-products.jsonl.gz'))).toString('utf8')
         .trimEnd().split('\n').map(line => JSON.parse(line));
       expect(chatgpt).toHaveLength(2);
       expect(chatgpt[0].image_url).toMatch(/^https:\/\/luviacreations\.com\/meta-catalog-images\/[a-f0-9]{64}\.jpg$/);
