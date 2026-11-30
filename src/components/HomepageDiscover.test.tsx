@@ -112,14 +112,14 @@ describe('HomepageDiscover', () => {
     const { container } = render(<HomepageSpotlight products={[item]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
     const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
     const photo = mobile.getByRole('img', { name: 'Crochet flower' });
-    const next = mobile.getByRole('button', { name: 'Next spotlight photo' });
-    const expected = ['/angle-one.webp', '/flower.webp', '/blue.webp', '/angle-two.webp', '/red.webp'];
-    for (const url of expected) {
-      fireEvent.click(next);
+    expect(mobile.queryByRole('button', { name: /spotlight photo/ })).toBeNull();
+    const expected = ['/red.webp', '/angle-one.webp', '/flower.webp', '/blue.webp', '/angle-two.webp'];
+    for (const [index, url] of expected.entries()) {
+      const dot = mobile.getByRole('button', { name: `Show photo ${index + 1} of Crochet flower` });
+      fireEvent.click(dot);
       expect(photo.getAttribute('src')).toBe(url);
+      expect(dot.getAttribute('aria-pressed')).toBe('true');
     }
-    fireEvent.click(mobile.getByRole('button', { name: 'Previous spotlight photo' }));
-    expect(photo.getAttribute('src')).toBe('/angle-two.webp');
     const imageLink = mobile.getByRole('link', { name: 'View Crochet flower' });
     fireEvent.touchStart(imageLink, { touches: [{ clientX: 90, clientY: 40 }] });
     fireEvent.touchEnd(imageLink, { changedTouches: [{ clientX: 30, clientY: 42 }] });

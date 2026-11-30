@@ -101,22 +101,22 @@ function SpotlightCarousel({ product, variant, image, onSelect, compact = false 
         <button type="button" aria-label="Next spotlight photo" onClick={() => movePhoto(1)}
           className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-cocoa shadow hover:bg-white">›</button>
       </>}
+      {compact && images.length > 1 && <div role="group" aria-label={`${product.name} photos`}
+        className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center rounded-b-xl bg-gradient-to-t from-black/50 to-transparent px-2 pt-2">
+        {images.map((url, index) => <button key={url} type="button" onClick={() => { setChosenPhoto(true); setImageIndex(index); }}
+          aria-label={`Show photo ${index + 1} of ${product.name}`} aria-pressed={imageIndex === index}
+          className="flex h-11 w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-white">
+          <span aria-hidden="true" className={`h-2 w-2 rounded-full border border-white ${imageIndex === index ? 'bg-white' : 'bg-white/40'}`} />
+        </button>)}
+      </div>}
     </div>
-    {images.length > 1 && (compact
-      ? <div className="mt-2 flex items-center justify-between" aria-label="Photo navigation">
-          <button type="button" aria-label="Previous spotlight photo" onClick={() => movePhoto(-1)}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-cocoa/30 bg-cream text-3xl text-cocoa">‹</button>
-          <span className="flex min-h-12 items-center px-3 text-base font-bold text-cocoa">{imageIndex + 1}/{images.length}</span>
-          <button type="button" aria-label="Next spotlight photo" onClick={() => movePhoto(1)}
-            className="flex h-12 w-12 items-center justify-center rounded-full border border-cocoa/30 bg-cream text-3xl text-cocoa">›</button>
-        </div>
-      : <div role="group" aria-label={`${product.name} photos`} className="mt-2 flex flex-wrap gap-2">
+    {!compact && images.length > 1 && <div role="group" aria-label={`${product.name} photos`} className="mt-2 flex flex-wrap gap-2">
           {images.map((url, index) => <button key={url} type="button" onClick={() => { setChosenPhoto(true); setImageIndex(index); }}
             aria-label={`Show photo ${index + 1} of ${product.name}`} aria-pressed={imageIndex === index}
             className={`h-11 w-11 overflow-hidden rounded-lg border-2 ${imageIndex === index ? 'border-cocoa' : 'border-transparent'}`}>
             <img src={getProductImageUrl(url, 96)} alt="" loading="lazy" className="h-full w-full object-cover" {...productImageProtection} />
           </button>)}
-        </div>)}
+        </div>}
   </div>;
 }
 
@@ -148,13 +148,13 @@ function SpotlightCartAction({ product, variant, onSelect, onAddToCart, isCartBu
   </div>;
 }
 
-function SpotlightFacts({ product, mobile = false }: { product: Product; mobile?: boolean }) {
+function SpotlightFacts({ product }: { product: Product }) {
   const facts = [...new Set([product.dimensions, product.materials]
     .map(value => value && richTextToPlainText(value).trim())
     .filter((value): value is string => Boolean(value && value.length <= 60 && !value.includes('\n'))))];
-  return <ul aria-label="Product details" tabIndex={mobile ? 0 : undefined} className="flex flex-nowrap gap-1 overflow-x-auto text-xs lg:flex-wrap lg:gap-2 lg:overflow-visible">
-    <li className="shrink-0 whitespace-nowrap rounded-full bg-cream-dark px-1.5 py-1.5 lg:px-3">Handmade</li>
-    {facts.map(fact => <li key={fact} className="shrink-0 whitespace-nowrap rounded-full bg-cream-dark px-1.5 py-1.5 lg:px-3">{fact}</li>)}
+  return <ul aria-label="Product details" className="flex flex-wrap gap-1 text-xs lg:gap-2">
+    <li className="max-w-full break-words rounded-full bg-cream-dark px-1.5 py-1.5 lg:px-3">Handmade</li>
+    {facts.map(fact => <li key={fact} className="max-w-full break-words rounded-full bg-cream-dark px-1.5 py-1.5 lg:px-3">{fact}</li>)}
   </ul>;
 }
 
@@ -238,7 +238,7 @@ export function HomepageSpotlight({ products, onSelect, onAddToCart, isCartBusy 
           <h3 className="break-words font-heading text-2xl font-bold">{product.name}</h3>
           {price !== null && <span className="block text-base font-bold">{formatINR(price)}</span>}
         </a>
-        <SpotlightFacts product={product} mobile />
+        <SpotlightFacts product={product} />
         <SpotlightDescription product={product} settings={effectiveSettings} />
         <SpotlightActions product={product} variant={variant} onSelect={onSelect} onAddToCart={onAddToCart} isCartBusy={isCartBusy} settings={effectiveSettings} />
       </div>

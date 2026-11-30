@@ -4,7 +4,7 @@ import { installMockSupabase } from './mockSupabase';
 test('spotlight carousel works on mobile and uses a square desktop image', async ({ page }) => {
   const state = await installMockSupabase(page);
   Object.assign(state.products[2], {
-    dimensions: '73 by 3 inches', materials: 'Premium Acrylic Yarn',
+    dimensions: '73 by 3 inches', materials: 'Premium Acrylic Yarn with a Soft Handmade Finish',
   });
   state.products[2].product_variants[0].product_variant_images.push({
     id: 'heart-angle', variant_id: 'variant-4', image_path: 'seed/heart-angle.jpg',
@@ -20,8 +20,19 @@ test('spotlight carousel works on mobile and uses a square desktop image', async
   const tags = mobile.getByRole('list', { name: 'Product details' }).locator('li');
   await expect(tags).toHaveCount(3);
   await expect(mobile.getByText('73 by 3 inches')).toBeVisible();
-  const tagPositions = await tags.evaluateAll(items => items.map(item => item.getBoundingClientRect().top));
-  expect(new Set(tagPositions).size).toBe(1);
+  const tagLayout = await tags.evaluateAll(items => {
+    const list = items[0].parentElement!;
+    const bounds = list.getBoundingClientRect();
+    return {
+      rows: new Set(items.map(item => item.getBoundingClientRect().top)).size,
+      fits: list.scrollWidth <= list.clientWidth && items.every(item => {
+        const tag = item.getBoundingClientRect();
+        return tag.left >= bounds.left && tag.right <= bounds.right;
+      }),
+    };
+  });
+  expect(tagLayout.rows).toBeGreaterThan(1);
+  expect(tagLayout.fits).toBe(true);
   const mobileExplore = mobile.getByRole('link', { name: 'Explore this piece' });
   await expect(mobileExplore).toBeVisible();
   const mobileButtonColor = await mobileExplore.evaluate(element => getComputedStyle(element).backgroundColor);
@@ -39,26 +50,29 @@ test('spotlight carousel works on mobile and uses a square desktop image', async
   await expect(page.getByRole('navigation', { name: 'Mobile navigation' })
     .getByRole('button', { name: 'Open cart with 1 item' })).toBeVisible();
   const mobileImage = mobile.getByRole('img', { name: 'New Heart Charm' });
-  const nextButton = mobile.getByRole('button', { name: 'Next spotlight photo' });
-  const nextBox = await nextButton.boundingBox();
-  expect(nextBox).not.toBeNull();
-  expect(nextBox!.width).toBeGreaterThanOrEqual(44);
-  expect(nextBox!.height).toBeGreaterThanOrEqual(44);
+  const firstDot = mobile.getByRole('button', { name: 'Show photo 1 of New Heart Charm' });
+  const secondDot = mobile.getByRole('button', { name: 'Show photo 2 of New Heart Charm' });
+  await expect(mobile.getByRole('button', { name: /spotlight photo/ })).toHaveCount(0);
   const mobileBox = await mobileImage.boundingBox();
   expect(mobileBox).not.toBeNull();
   expect(mobileBox!.width).toBeGreaterThan(300);
   expect(Math.abs(mobileBox!.width - mobileBox!.height)).toBeLessThan(1);
+  const dotBox = await firstDot.boundingBox();
+  expect(dotBox).not.toBeNull();
+  expect(dotBox!.x).toBeGreaterThanOrEqual(mobileBox!.x);
+  expect(dotBox!.y + dotBox!.height).toBeLessThanOrEqual(mobileBox!.y + mobileBox!.height);
   const initialImage = await mobileImage.getAttribute('src');
-  await expect(mobile.getByText('1/2')).toBeVisible();
+  await expect(firstDot).toHaveAttribute('aria-pressed', 'true');
   await mobileImage.scrollIntoViewIfNeeded();
   await expect.poll(() => mobileImage.getAttribute('src'), { timeout: 8000 }).not.toBe(initialImage);
   const secondImage = await mobileImage.getAttribute('src');
-  await expect(mobile.getByText('2/2')).toBeVisible();
-  await nextButton.click();
+  await expect(secondDot).toHaveAttribute('aria-pressed', 'true');
+  await firstDot.click();
   await expect(mobileImage).toHaveAttribute('src', initialImage!);
-  await mobile.getByRole('button', { name: 'Previous spotlight photo' }).click();
+  await secondDot.click();
   await expect(mobileImage).toHaveAttribute('src', secondImage!);
   await page.setViewportSize({ width: 1280, height: 800 });
+  await page.mouse.move(0, 0);
   await expect(mobile).toBeHidden();
   const desktop = spotlight.locator('[data-spotlight-desktop]');
   await expect(desktop).toBeVisible();
