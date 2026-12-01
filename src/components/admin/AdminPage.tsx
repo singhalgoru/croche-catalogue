@@ -27,6 +27,7 @@ import MarketingDashboard from './MarketingDashboard';
 import IntegrationSettings from './IntegrationSettings';
 import SpotlightSettings from './SpotlightSettings';
 import MaterialsPanel from './MaterialsPanel';
+import PayUAdminTest from './PayUAdminTest';
 
 const ADMIN_MANIFEST_HREF = `${import.meta.env.BASE_URL}admin-manifest.webmanifest`;
 
@@ -303,7 +304,7 @@ export default function AdminPage({ onProductPublished }: Props) {
         )}
         {activityError && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{activityError}</p>}
 
-        <AdminWorkspace onSectionChange={section => {
+        <AdminWorkspace initialSection={new URLSearchParams(window.location.search).has('payu_test_return') ? 'Settings' : 'Products'} onSectionChange={section => {
           if (section === 'Financial snapshots') setSnapshotRefreshKey(current => current + 1);
           if (section === 'Artisans') setArtisansOpened(true);
           if (section === 'Customer Love') setCustomerLoveOpened(true);
@@ -327,6 +328,7 @@ export default function AdminPage({ onProductPublished }: Props) {
           Settings: <>
             <SpotlightSettings />
             <IntegrationSettings />
+            {import.meta.env.VITE_ENABLE_PAYU_TEST_CHECKOUT === 'true' && <PayUAdminTest />}
             <AdminUsers />
             <WelcomeOfferManager />
             <CouponGenerator />

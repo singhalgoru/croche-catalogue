@@ -145,6 +145,7 @@ jobs:
           VITE_TURNSTILE_SITE_KEY: ${{ vars.VITE_TURNSTILE_SITE_KEY }}
           VITE_CSP_EXTRA_CONNECT_SRC: ""
           VITE_ENABLE_RAZORPAY_TEST_CHECKOUT: ${{ vars.VITE_ENABLE_RAZORPAY_TEST_CHECKOUT }}
+          VITE_ENABLE_PAYU_TEST_CHECKOUT: ${{ vars.VITE_ENABLE_PAYU_TEST_CHECKOUT }}
 
       - name: Record the entry script name
         id: entry

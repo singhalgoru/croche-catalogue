@@ -41,6 +41,18 @@ verify_jwt = true
 [functions.verify-payment]
 verify_jwt = true
 
+[functions.create-payu-test-order]
+verify_jwt = true
+
+[functions.verify-payu-test-payment]
+verify_jwt = true
+
+[functions.recover-payu-test-checkout]
+verify_jwt = true
+
+[functions.payu-test-return]
+verify_jwt = false
+
 [functions.create-live-order]
 verify_jwt = true
 

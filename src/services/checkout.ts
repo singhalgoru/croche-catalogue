@@ -181,3 +181,47 @@ export function readCheckoutRecovery(cartId: string, live = false): CheckoutReco
 export function saveCheckoutRecovery(cartId: string, value: CheckoutRecovery, live = false) {
   sessionStorage.setItem(`luvia-checkout-${live ? 'live-' : ''}${cartId}`, JSON.stringify(value));
 }
+
+export interface PayUTestRecovery { requestKey: string; reference: string; verified: boolean }
+export async function recoverPayUTestCheckout(cartId: string): Promise<PayUTestRecovery | null> {
+  const data = await invoke('recover-payu-test-checkout', { cartId });
+  if (!data || typeof data !== 'object' || !('checkout' in data)) throw new Error('Invalid test checkout recovery.');
+  if (data.checkout === null) return null;
+  const checkout = data.checkout;
+  if (!checkout || typeof checkout !== 'object' || !('requestKey' in checkout) || typeof checkout.requestKey !== 'string'
+    || !('reference' in checkout) || typeof checkout.reference !== 'string'
+    || !('verified' in checkout) || typeof checkout.verified !== 'boolean') {
+    throw new Error('Invalid test checkout recovery.');
+  }
+  return { requestKey: checkout.requestKey, reference: checkout.reference, verified: checkout.verified };
+}
+
+export async function createPayUTestCheckout(body: {
+  cartId: string; requestKey: string; customerName: string; customerPhone: string; customerEmail: string;
+}): Promise<{ fields: Record<string, string>; reference: string }> {
+  const data = await invoke('create-payu-test-order', body);
+  if (!data || typeof data !== 'object' || !('url' in data) || data.url !== 'https://test.payu.in/_payment'
+    || !('reference' in data) || typeof data.reference !== 'string' || !('fields' in data)
+    || !data.fields || typeof data.fields !== 'object') throw new Error('Invalid PayU test checkout response.');
+  const fields: Record<string, string> = {};
+  const entries = Object.entries(data.fields);
+  for (const name of ['key', 'txnid', 'amount', 'productinfo', 'firstname', 'email', 'phone', 'surl', 'furl', 'hash']) {
+    const value: unknown = entries.find(([key]) => key === name)?.[1];
+    if (typeof value !== 'string') throw new Error('Invalid PayU test checkout fields.');
+    fields[name] = value;
+  }
+  if (!/^[a-f0-9]{128}$/.test(fields.hash) || !/^[A-Za-z0-9]{1,25}$/.test(fields.txnid)) {
+    throw new Error('Invalid PayU test checkout fields.');
+  }
+  return { fields, reference: data.reference };
+}
+
+export async function verifyPayUTestCheckout(cartId: string, requestKey: string): Promise<string> {
+  const data = await invoke('verify-payu-test-payment', { cartId, requestKey });
+  if (!data || typeof data !== 'object' || !('success' in data) || data.success !== true
+    || !('test_mode' in data) || data.test_mode !== true
+    || !('reference' in data) || typeof data.reference !== 'string') {
+    throw new Error('Test payment could not be verified. Retry verification; do not pay again.');
+  }
+  return data.reference;
+}
