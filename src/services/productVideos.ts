@@ -116,6 +116,21 @@ export async function removeProductVideo(productId: string) {
   if (data.removed !== true) throw new Error('Video removal was not confirmed. Reload the status before retrying.');
 }
 
+export async function downloadProductVideo(productId: string): Promise<void> {
+  const { data, error } = await (await client()).functions.invoke('product-videos', {
+    body: { action: 'download', productId },
+  });
+  if (error) throw new Error(await getImageStorageErrorMessage(error));
+  if (!(data instanceof Blob) || data.size < 1 || data.size > 40 * 1024 * 1024) {
+    throw new Error('Invalid published video download. Please try again.');
+  }
+  const url = URL.createObjectURL(data);
+  const anchor = document.createElement('a');
+  anchor.href = url; anchor.download = 'making-video.mp4';
+  document.body.append(anchor); anchor.click(); anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 export async function renameProductVideo(productId: string, title: string): Promise<void> {
   const trimmed = title.trim();
   if ([...trimmed].length > 120) throw new Error('Video title must be at most 120 characters.');

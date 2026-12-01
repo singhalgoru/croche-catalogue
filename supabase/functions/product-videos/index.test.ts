@@ -96,6 +96,40 @@ it('rejects unauthenticated and non-admin access before any storage operation', 
   expect((await handler(request({ action: 'preview', jobId: id }))).status).toBe(403);
   expect(sign).not.toHaveBeenCalled(); expect(storageFetch).not.toHaveBeenCalled();
 });
+it('downloads only the current published video after admin authorization', async () => {
+  const query = { select: () => query, eq: () => query, maybeSingle: async () => ({
+    data: { job_id: id, video_url: `https://videos.example.test/making-videos/${id}/rose.mp4` },
+  }) };
+  from.mockReturnValue(query);
+  env.R2_VIDEO_PUBLIC_URL = 'https://videos.example.test';
+  const fetchVideo = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+    new Response('video bytes', { headers: { 'Content-Type': 'video/mp4' } }));
+  try {
+    const response = await handler(request({ action: 'download', productId: id }));
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toBe('application/octet-stream');
+    expect(await response.text()).toBe('video bytes');
+    expect(fetchVideo).toHaveBeenCalledWith(`https://videos.example.test/making-videos/${id}/rose.mp4`,
+      expect.objectContaining({ redirect: 'error' }));
+    rpc.mockResolvedValueOnce({ data: false });
+    expect((await handler(request({ action: 'download', productId: id }))).status).toBe(403);
+    expect(fetchVideo).toHaveBeenCalledOnce();
+  } finally { fetchVideo.mockRestore(); }
+});
+it('rejects absent, untrusted, or unavailable published videos', async () => {
+  let video: unknown = null;
+  const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: video }) };
+  from.mockReturnValue(query);
+  const fetchVideo = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(null, { status: 404 }));
+  try {
+    expect((await handler(request({ action: 'download', productId: id }))).status).toBe(404);
+    video = { job_id: id, video_url: `https://untrusted.example/making-videos/${id}/video.mp4` };
+    expect((await handler(request({ action: 'download', productId: id }))).status).toBe(400);
+    expect(fetchVideo).not.toHaveBeenCalled();
+    video = { job_id: id, video_url: `https://images.example.test/making-videos/${id}/video.mp4` };
+    expect((await handler(request({ action: 'download', productId: id }))).status).toBe(400);
+  } finally { fetchVideo.mockRestore(); }
+});
 it('validates MIME, exact bounds and IDs before reserving jobs, and requires separate private storage', async () => {
   for (const patch of [{ size: 524288001 }, { size: 0 }, { size: 1.5 }, { type: 'video/quicktime' }, { productId: '../../public' }]) {
     expect((await handler(request({ action: 'prepare', productId: id, size: 1000, type: 'video/mp4', ...patch }))).status).toBe(400);

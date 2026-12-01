@@ -1,10 +1,38 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { discardProductVideo, getProductVideoJob, previewProductVideo, publishProductVideo,
+import { discardProductVideo, downloadProductVideo, getProductVideoJob, previewProductVideo, publishProductVideo,
   removeProductVideo, renameProductVideo, reprocessProductVideo, uploadProductVideo, validateVideoFile, validateMusicFile } from './productVideos';
 const { invoke, from, rpc } = vi.hoisted(() => ({ invoke: vi.fn(), from: vi.fn(), rpc: vi.fn() }));
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: async () => ({ functions: { invoke }, from, rpc }) }));
 const id = '11111111-1111-4111-8111-111111111111';
 beforeEach(() => vi.clearAllMocks());
+it('downloads a published MP4 and rejects invalid or failed responses', async () => {
+  vi.useFakeTimers();
+  const create = vi.fn(() => 'blob:video');
+  const revoke = vi.fn();
+  Object.defineProperty(URL, 'createObjectURL', { configurable: true, value: create });
+  Object.defineProperty(URL, 'revokeObjectURL', { configurable: true, value: revoke });
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  const video = new Blob(['video'], { type: 'application/octet-stream' });
+  try {
+    invoke.mockResolvedValueOnce({ data: video });
+    await downloadProductVideo(id);
+    expect(invoke).toHaveBeenCalledWith('product-videos', { body: { action: 'download', productId: id } });
+    expect(create).toHaveBeenCalledWith(video);
+    expect(click).toHaveBeenCalledOnce();
+    vi.runAllTimers();
+    expect(revoke).toHaveBeenCalledWith('blob:video');
+    invoke.mockResolvedValueOnce({ data: new Blob([]) });
+    await expect(downloadProductVideo(id)).rejects.toThrow('Invalid published video');
+    invoke.mockResolvedValueOnce({ error: { message: 'Download failed',
+      context: new Response(JSON.stringify({ error: 'No published making video found' })) } });
+    await expect(downloadProductVideo(id)).rejects.toThrow('No published making video found');
+  } finally {
+    click.mockRestore();
+    Reflect.deleteProperty(URL, 'createObjectURL');
+    Reflect.deleteProperty(URL, 'revokeObjectURL');
+    vi.useRealTimers();
+  }
+});
 it('renames video metadata through the admin RPC and supports resetting the title', async () => {
   rpc.mockResolvedValue({ error: null });
   await renameProductVideo(id, '  Handcrafting a rose  ');

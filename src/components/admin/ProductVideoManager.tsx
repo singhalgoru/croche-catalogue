@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Product } from '../../types/product';
 import { compressProductVideo, supportsVideoCompression } from '../../services/videoCompression';
-import { discardProductVideo, getProductVideoJob, previewProductVideo, publishProductVideo, removeProductVideo,
+import { discardProductVideo, downloadProductVideo, getProductVideoJob, previewProductVideo, publishProductVideo, removeProductVideo,
   renameProductVideo, reprocessProductVideo, uploadProductVideo, validateMusicFile, type VideoJob, type VideoMusic,
   type VideoPreview, type VideoUploadProgress } from '../../services/productVideos';
 
@@ -14,6 +14,7 @@ export default function ProductVideoManager({ product }: { product: Product }) {
   const [hasPublished, setHasPublished] = useState(Boolean(product.makingVideo));
   const [videoTitle, setVideoTitle] = useState(product.makingVideo?.title ?? '');
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [uploadProgress, setUploadProgress] = useState<VideoUploadProgress | null>(null);
   const [optimize, setOptimize] = useState(false);
   const [compressionProgress, setCompressionProgress] = useState<number | null>(null);
@@ -83,7 +84,7 @@ export default function ProductVideoManager({ product }: { product: Product }) {
           uploadProgress.stage === 'music' ? 'Video transferred. Uploading the selected music…' :
           uploadProgress.stage === 'finalizing' ? 'Video transferred. Finalizing upload before background processing…' :
           `Uploading video: ${Math.floor(uploadProgress.uploadedBytes / uploadProgress.totalBytes * 100)}% confirmed. Keep this tab open and connected.` :
-          busy ? 'Saving video action…' : checking ? 'Checking video status…' :
+          downloading ? 'Downloading published video…' : busy ? 'Saving video action…' : checking ? 'Checking video status…' :
           job?.status === 'review' ? 'Ready for private review. This draft is not public.' :
           job?.status === 'discarding' ? 'Discard pending. Waiting for active writers and confirmed R2 deletion.' :
           job?.status === 'failed' ? `Video processing failed: ${job.error || 'Discard this draft and retry.'}` :
@@ -237,6 +238,14 @@ export default function ProductVideoManager({ product }: { product: Product }) {
           This branded video and its poster are exactly what publication will use; the uploaded original is deleted only after publication succeeds.</p>
       </div>}
       <div className="my-2 flex flex-wrap gap-2">
+        {hasPublished && <button type="button" disabled={busy || checking}
+          className="rounded-full border border-cocoa/30 px-4 py-2 text-sm disabled:opacity-50"
+          onClick={() => {
+            setDownloading(true);
+            void action(async () => { await downloadProductVideo(product.id); }).finally(() => setDownloading(false));
+          }}>
+          Download published video
+        </button>}
         {draft && <button type="button" disabled={busy || checking}
           className="rounded-full border border-red-500 px-4 py-2 text-sm text-red-700 disabled:opacity-50"
           onClick={() => void action(async () => {
@@ -254,6 +263,7 @@ export default function ProductVideoManager({ product }: { product: Product }) {
           })}>Remove published video</button>
       </div>
       <p className="mt-2 text-xs text-cocoa/65">Video changes save independently of the product form.
+        Downloads contain the published, watermarked MP4, not the uploaded original or a private draft.
         No automatic file-retention/deletion policy is enabled. Discard explicitly deletes only the draft’s
         original, supplied music and processed assets, never the current published video. Watermarking is a deterrent, not DRM.</p>
       {delayed && <p role="alert" className="mt-2 text-sm text-red-700">

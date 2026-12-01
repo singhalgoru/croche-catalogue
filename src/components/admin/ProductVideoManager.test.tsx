@@ -4,9 +4,9 @@ import ProductVideoManager from './ProductVideoManager';
 import AdminDialog from './AdminDialog';
 import { mockNativeDialog } from './dialogTestSupport';
 import type { Product } from '../../types/product';
-const { getJob, upload, remove, discard, preview, publish, reprocess, rename } = vi.hoisted(() => ({
+const { getJob, upload, remove, discard, preview, publish, reprocess, rename, download } = vi.hoisted(() => ({
   getJob: vi.fn(), upload: vi.fn(), remove: vi.fn(), discard: vi.fn(), preview: vi.fn(), publish: vi.fn(),
-  reprocess: vi.fn(), rename: vi.fn(),
+  reprocess: vi.fn(), rename: vi.fn(), download: vi.fn(),
 }));
 const { compress, compressionSupported } = vi.hoisted(() => ({
   compress: vi.fn(), compressionSupported: vi.fn(),
@@ -17,7 +17,7 @@ vi.mock('../../services/videoCompression', () => ({
 vi.mock('../../services/productVideos', () => ({
   getProductVideoJob: getJob, uploadProductVideo: upload, removeProductVideo: remove,
   discardProductVideo: discard, previewProductVideo: preview, publishProductVideo: publish,
-  reprocessProductVideo: reprocess, renameProductVideo: rename, validateMusicFile: vi.fn(),
+  reprocessProductVideo: reprocess, renameProductVideo: rename, downloadProductVideo: download, validateMusicFile: vi.fn(),
 }));
 const product: Product = {
   id: 'p1', name: 'Rose', category: 'Flowers', price: 200, description: 'Rose',
@@ -139,6 +139,34 @@ it('does not offer renaming before a video is published', async () => {
   render(<ProductVideoManager product={{ ...product, makingVideo: undefined }} />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Browse video' })).toHaveProperty('disabled', false));
   expect(screen.queryByLabelText('Video title')).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Download published video' })).toBeNull();
+});
+it('downloads the current published video by product ID and surfaces failures', async () => {
+  let reject!: (error: Error) => void;
+  download.mockReturnValueOnce(new Promise<void>((_resolve, fail) => { reject = fail; }));
+  render(<ProductVideoManager product={product} />);
+  const button = screen.getByRole('button', { name: 'Download published video' });
+  await waitFor(() => expect(button).toHaveProperty('disabled', false));
+  fireEvent.click(button);
+  expect(screen.getByRole('status').textContent).toContain('Downloading published video');
+  expect(button).toHaveProperty('disabled', true);
+  reject(new Error('Video unavailable'));
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Video unavailable');
+  expect(download).toHaveBeenCalledWith('p1');
+});
+it('offers a download immediately after publishing even when the product prop is stale', async () => {
+  getJob.mockResolvedValue({ id: 'j1', status: 'review', error: null });
+  download.mockResolvedValue(undefined);
+  render(<ProductVideoManager product={{ ...product, makingVideo: undefined }} />);
+  await screen.findByRole('button', { name: 'Preview processed video' });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview processed video' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Publish video' })).toHaveProperty('disabled', false));
+  getJob.mockResolvedValue({ id: 'j1', status: 'ready', error: null });
+  fireEvent.click(screen.getByRole('button', { name: 'Publish video' }));
+  const button = await screen.findByRole('button', { name: 'Download published video' });
+  await waitFor(() => expect(button).toHaveProperty('disabled', false));
+  fireEvent.click(button);
+  await waitFor(() => expect(download).toHaveBeenCalledWith('p1'));
 });
 it('opens the video picker from the Browse video control', async () => {
   render(<ProductVideoManager product={product} />);

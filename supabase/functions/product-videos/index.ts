@@ -162,6 +162,28 @@ Deno.serve(async (request) => {
       await rpc('remove_product_video', { p_product_id: body.productId });
       return json({ removed: true });
     }
+    if (body.action === 'download') {
+      if (!uuid.test(body.productId)) return json({ error: 'Invalid product ID.' }, 400);
+      const { data: video, error } = await db.from('product_making_videos')
+        .select('job_id,video_url').eq('product_id', body.productId).maybeSingle();
+      if (error) throw error;
+      if (!video) return json({ error: 'No published making video found. Refresh the product and try again.' }, 404);
+      const bases = [Deno.env.get('R2_VIDEO_PUBLIC_URL'), Deno.env.get('R2_PUBLIC_URL')]
+        .filter((base): base is string => Boolean(base)).map(base => base.replace(/\/+$/, ''));
+      const base = bases.find(value => video.video_url.startsWith(`${value}/making-videos/${video.job_id}/`));
+      const filename = base && video.video_url.slice(`${base}/making-videos/${video.job_id}/`.length);
+      if (!uuid.test(video.job_id) || !base || !filename || !/^[a-z0-9]+(?:-[a-z0-9]+)*\.mp4$/.test(filename)) {
+        throw new Error('Published video URL is invalid or its storage is not configured.');
+      }
+      const response = await fetch(video.video_url, { redirect: 'error', signal: AbortSignal.timeout(60_000) });
+      if (!response.ok || !response.body || response.headers.get('content-type')?.split(';')[0] !== 'video/mp4') {
+        await response.body?.cancel();
+        throw new Error(`Published video is unavailable (HTTP ${response.status}). Try again later.`);
+      }
+      return new Response(response.body, {
+        headers: { ...cors, 'Content-Type': 'application/octet-stream', 'Cache-Control': 'private, no-store' },
+      });
+    }
     const account = Deno.env.get('R2_ACCOUNT_ID') || Deno.env.get('CLOUDFLARE_ACCOUNT_ID');
     const bucket = Deno.env.get('R2_ORIGINALS_BUCKET');
     const publicBucket = Deno.env.get('R2_VIDEO_BUCKET') || Deno.env.get('R2_BUCKET');
