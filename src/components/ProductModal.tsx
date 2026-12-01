@@ -786,7 +786,7 @@ export default function ProductModal({
             <ProductDetails product={product} collapsible />
             <ProductDeliveryInfo productId={product.id} />
           </div>}
-          {desktopPage && <div className="md:order-2">
+          {desktopPage && <div className="grid grid-cols-2 gap-x-4 md:order-2">
             <ProductDetails product={product} individual />
             <ProductDeliveryInfo productId={product.id} accordion />
             {product.category.toLowerCase() === 'toys' && <details className="border-b border-cocoa/15 py-2 text-sm text-cocoa">
