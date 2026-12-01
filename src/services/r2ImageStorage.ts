@@ -65,10 +65,13 @@ export async function deleteImagesFromR2(imagePaths: string[]): Promise<void> {
   if (paths.length === 0) return;
   if (!supabase) throw new Error('Supabase is not configured.');
 
-  const { error } = await supabase.functions.invoke(FUNCTION_NAME, {
+  const { data, error } = await supabase.functions.invoke(FUNCTION_NAME, {
     body: { action: 'delete', paths },
   });
   if (error) {
     throw new Error(`Unable to remove a product image: ${await getImageStorageErrorMessage(error)}`);
+  }
+  if (!data || data.deleted !== paths.length) {
+    throw new Error('Image storage did not confirm removal of every requested image.');
   }
 }

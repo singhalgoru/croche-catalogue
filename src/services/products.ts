@@ -819,6 +819,7 @@ export async function deleteVariantGalleryImage(
     .from('product_variant_images')
     .delete()
     .eq('id', image.id)
+    .eq('image_path', image.imagePath)
     .select('id');
   if (error) throw new Error(`Unable to remove the gallery image: ${error.message}`);
   // A blocked row-level-security policy reports success with zero rows
@@ -827,10 +828,14 @@ export async function deleteVariantGalleryImage(
   // real error instead of silently doing nothing.
   if (!data || data.length === 0) {
     throw new Error(
-      'Unable to remove the gallery image: it may have already been removed or you may not have permission.',
+      'Unable to remove the gallery image: it may have changed, already been removed, or you may not have permission. Refresh and try again.',
     );
   }
-  await removeManagedImage(image.imagePath);
+  try {
+    await removeManagedImage(image.imagePath);
+  } catch (reason) {
+    throw new Error(`The photo was removed from the product, but its storage cleanup failed. Contact an administrator to retry cleanup for ${image.imagePath}. ${reason instanceof Error ? reason.message : 'Storage cleanup failed.'}`);
+  }
   return fetchProductById(product.id);
 }
 

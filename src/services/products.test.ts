@@ -331,11 +331,30 @@ describe('product detail persistence', () => {
   it('cleans up another admin photo after deleting its shared gallery row', async () => {
     queueQuery([row]);
     const [product] = await fetchManagedProducts();
-    queueQuery([{ id: 'gallery-1' }]);
+    const deletion = queueQuery([{ id: 'gallery-1' }]);
     queueQuery(row);
     const imagePath = 'r2:products/original-admin/gallery-photo';
     await deleteVariantGalleryImage(product, { id: 'gallery-1', image: '/gallery.png', imagePath });
+    expect(deletion.eq).toHaveBeenCalledWith('image_path', imagePath);
     expect(deleteImages).toHaveBeenCalledWith([imagePath]);
+  });
+  it('does not delete storage for an angle photo that changed or was already removed', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    queueQuery([]);
+    await expect(deleteVariantGalleryImage(product, {
+      id: 'gallery-1', image: '/gallery.png', imagePath: 'r2:products/admin/old',
+    })).rejects.toThrow('may have changed');
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+  it('reports the partial removal and exact cleanup path if storage deletion fails', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    queueQuery([{ id: 'gallery-1' }]);
+    deleteImages.mockRejectedValueOnce(new Error('R2 unavailable'));
+    await expect(deleteVariantGalleryImage(product, {
+      id: 'gallery-1', image: '/gallery.png', imagePath: 'r2:products/admin/old',
+    })).rejects.toThrow('storage cleanup failed. Contact an administrator to retry cleanup for r2:products/admin/old');
   });
   it('confirms a price change from 100 to 120 before reloading the product', async () => {
     queueQuery([{ ...row, price: 100 }]);

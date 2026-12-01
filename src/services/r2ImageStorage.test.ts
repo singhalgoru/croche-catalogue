@@ -100,6 +100,13 @@ describe('r2ImageStorage', () => {
     });
   });
 
+  it('rejects an unconfirmed or incomplete deletion instead of reporting success', async () => {
+    for (const data of [null, { deleted: 0 }]) {
+      mockInvoke.mockResolvedValueOnce({ data, error: null });
+      await expect(deleteImagesFromR2(['r2:products/user-1/abc'])).rejects.toThrow('did not confirm');
+    }
+  });
+
   it('skips the function call when there is nothing in R2 to delete', async () => {
     await deleteImagesFromR2(['user-1/old.webp']);
 
