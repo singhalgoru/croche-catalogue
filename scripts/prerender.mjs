@@ -140,7 +140,7 @@ export const escapeHtml = (value) =>
     .replace(/'/g, '&#39;');
 
 export const renderGoogleReviewLink = (review = googleReviews) =>
-  `<a href="${escapeHtml(review.writeReviewUrl)}" target="_blank" rel="noopener noreferrer">Review us on Google</a>`;
+  `<a href="${escapeHtml(review.writeReviewUrl)}" target="_blank" rel="noopener noreferrer"><img src="/images/google-g.png" alt="" width="48" height="48" loading="lazy" style="width:48px;height:48px;background:#fff;border-radius:8px;vertical-align:middle"> Review us on Google</a>`;
 
 /** Keeps meta descriptions within the ~160 characters search engines show. */
 export const truncate = (value, limit) => {

@@ -61,7 +61,8 @@ afterEach(() => vi.unstubAllGlobals());
 describe('Google review link', () => {
   it('keeps the review link without displaying a store rating', () => {
     expect(renderGoogleReviewLink()).toContain('Review us on Google');
-    expect(renderGoogleReviewLink()).toContain('ludocid=68165989643481981');
+    expect(renderGoogleReviewLink()).toContain('https://g.page/r/CX1zdj6bLPIAEAE/review');
+    expect(renderGoogleReviewLink()).toContain('/images/google-g.png');
     expect(renderShell([product])).not.toContain('Luvia store rating:');
     expect(renderProductPage(product)).not.toContain('Luvia store rating:');
   });
@@ -427,7 +428,7 @@ describe('renderShell', () => {
   });
 
   it('does not add image requests for every catalogue item', () => {
-    expect(shell.match(/<img\b/g)).toHaveLength(4);
+    expect(shell.match(/<img\b/g)).toHaveLength(5);
     expect(shell).toContain('src="/images/luvia-logo-320.webp"');
     expect(shell).toContain('src="/tanushree-mithal-small.webp"');
   });

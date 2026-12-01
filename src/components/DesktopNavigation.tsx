@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type MouseEvent } from 'react';
 import { collectionPath } from '../utils/collectionLink.js';
 import { getGeneralWhatsAppLink } from '../utils/whatsapp';
 import SocialFollowLinks from './SocialFollowLinks';
+import googleReviews from '../content/googleReviews.json';
 
 interface Props {
   id: string;
@@ -111,6 +112,10 @@ export default function DesktopNavigation({
           <section aria-label="Information" className="mt-4 border-t border-cocoa/10 pt-3">
             <a href="/collections/" className={linkClass}>Explore collection pages</a>
             <a href="/customer-love/" className={linkClass}>Customer Love</a>
+            <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer" className={`${linkClass} gap-2`}>
+              <img src="/images/google-g.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
+              Review us on Google
+            </a>
             <a href="/about/" className={linkClass}>Our Story &amp; Contact</a>
             <a href="/faq/#india-shipping" className={linkClass}>Shipping</a>
             <a href="/return-policy/" className={linkClass}>Returns</a>

@@ -79,8 +79,6 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
           <a href="/featured/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Featured products</a>
           <a href="/crochet-gift-guide/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Crochet gift guide</a>
           <a href="/customer-love/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Customer Love</a>
-          <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Review us on Google</a>
           <a href="/about/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">About &amp; contact</a>
           <a href="/faq/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Ordering FAQ</a>
           <a href="/bulk-orders/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Bulk orders &amp; corporate gifting</a>
@@ -158,6 +156,14 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
             <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
               <path d="M5 12h14m-6-6 6 6-6 6" />
             </svg>
+          </a>
+        </section>
+        <section aria-label="Google review" className="flex flex-wrap items-center justify-between gap-x-4 border-t border-cream/20 py-2">
+          <p>Luvia Creations would love your feedback.</p>
+          <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer"
+            className="inline-flex min-h-11 items-center gap-2 font-semibold text-mustard underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mustard">
+            <img src="/images/google-g.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
+            Review us on Google
           </a>
         </section>
         <section aria-label="Payment methods" className="border-t border-cream/20 py-3 text-center">

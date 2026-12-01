@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 
-test('keeps the Google review link without showing a store rating', async ({ page, isMobile }) => {
+test('makes the Google review link accessible without showing a store rating', async ({ page }) => {
   await installMockSupabase(page);
   await page.route('**/rest/v1/rpc/list_customer_love', route => route.fulfill({ json: [{
     id: 'story-1', display_name: 'Customer', quote: 'Beautiful handmade gifts.', product_ids: [],
@@ -10,10 +10,17 @@ test('keeps the Google review link without showing a store rating', async ({ pag
   await page.goto('/');
   await expect(page.locator('a[aria-label^="Luvia store rating:"]')).toHaveCount(0);
   await expect(page.getByRole('region', { name: 'Customer Love' })).toBeVisible();
-  if (isMobile) await page.getByRole('button', { name: 'Help & information' }).click();
   const reviewLink = page.getByRole('contentinfo').getByRole('link', { name: 'Review us on Google' });
   await expect(reviewLink).toBeVisible();
-  await expect(reviewLink).toHaveAttribute('href', /ludocid=68165989643481981#lrd=.*?,3/);
+  await expect(reviewLink).toHaveAttribute('href', 'https://g.page/r/CX1zdj6bLPIAEAE/review');
+  await expect(reviewLink).toHaveAttribute('target', '_blank');
+  await expect(reviewLink.locator('img')).toBeVisible();
+  await expect(reviewLink.locator('img')).toHaveAttribute('src', '/images/google-g.png');
+  await page.getByRole('button', { name: 'Open navigation' }).click();
+  const menuReviewLink = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Review us on Google' });
+  await expect(menuReviewLink).toBeVisible();
+  await expect(menuReviewLink).toHaveAttribute('href', 'https://g.page/r/CX1zdj6bLPIAEAE/review');
+  await expect(menuReviewLink.locator('img')).toBeVisible();
   await page.goto('/p/rose-charm/');
   await expect(page.locator('a[aria-label^="Luvia store rating:"]')).toHaveCount(0);
   await page.goto('/customer-love/');

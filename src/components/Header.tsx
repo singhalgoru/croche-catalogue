@@ -8,6 +8,7 @@ import DesktopNavigation from './DesktopNavigation';
 import { getGeneralWhatsAppLink } from '../utils/whatsapp';
 import { trackContactClick } from '../services/analytics';
 import storeContent from '../content/storeContent.json';
+import googleReviews from '../content/googleReviews.json';
 
 const DEFAULT_TICKER_MESSAGES = [storeContent.international.announcement];
 
@@ -262,6 +263,10 @@ export default function Header({
               <div className="grid grid-cols-2 gap-1">
                 <a href={`${import.meta.env.BASE_URL}crochet-gift-guide/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Crochet gift guide</a>
                 <a href={`${import.meta.env.BASE_URL}customer-love/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Customer Love</a>
+                <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-1 rounded-lg bg-cream/60 px-2 py-1 text-sm hover:bg-cream">
+                  <img src="/images/google-g.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
+                  Review us on Google
+                </a>
                 <a href={`${import.meta.env.BASE_URL}about/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">About &amp; contact</a>
               </div>
               <details className="group mt-2 border-t border-mustard/20 pt-1" onToggle={event => {
