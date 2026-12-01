@@ -240,10 +240,12 @@ export default function Header({
               id={menuId}
               aria-label="Main navigation"
               onClick={(event) => {
-                if (event.target instanceof Element && event.target.closest('a')) setIsMenuOpen(false);
+                const link = event.target instanceof Element ? event.target.closest('a') : null;
+                if (link && link.target !== '_blank' && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) setIsMenuOpen(false);
               }}
               onBlur={(event) => {
-                if (!event.currentTarget.parentElement?.contains(event.relatedTarget) && !mobileNavRef.current?.contains(event.relatedTarget)) setIsMenuOpen(false);
+                if (event.relatedTarget && !event.currentTarget.parentElement?.contains(event.relatedTarget)
+                  && !mobileNavRef.current?.contains(event.relatedTarget)) setIsMenuOpen(false);
               }}
               className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-h-[72vh] overflow-y-auto rounded-2xl border border-mustard/40 bg-white p-3 text-cocoa shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-6 sm:top-16 sm:max-h-[70vh] sm:w-80"
             >

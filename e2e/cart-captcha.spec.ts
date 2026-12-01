@@ -31,9 +31,13 @@ async function mockChallenge(page: Page, prepareAutomatically = false) {
 test('prepares a single-use token before the first add without creating a cart early', async ({ page }) => {
   const state = await installMockSupabase(page);
   await mockChallenge(page, true);
-  await page.goto('/');
-  await expect(page.getByLabel('Background bot verification')).toHaveCount(1);
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  const widget = page.locator('[aria-label="Background bot verification"]');
+  await expect(widget).toHaveCount(1);
+  await expect(widget).toBeHidden();
+  await page.keyboard.press('Tab');
   await expect(page.locator('[data-prepared="true"]')).toHaveCount(1);
+  await expect(widget).toBeHidden();
   expect(state.carts).toHaveLength(0);
   const signup = page.waitForRequest(request => request.url().endsWith('/auth/v1/signup'));
   await page.getByRole('button', { name: 'Add to cart — Rose Charm' }).click();
@@ -51,7 +55,7 @@ test('CAPTCHA gates anonymous cart creation, allows retry and skips restored ses
   page.on('request', request => {
     if (request.url().endsWith('/auth/v1/signup')) signupBody = request.postDataJSON();
   });
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   const add = page.getByRole('button', { name: 'Add to cart — Rose Charm' });
   await add.click();
   const dialog = page.getByRole('dialog', { name: 'Quick bot check' });
@@ -75,7 +79,7 @@ test('CAPTCHA gates anonymous cart creation, allows retry and skips restored ses
 test('CAPTCHA cancellation leaves no cart and admin login also forwards verification', async ({ page }) => {
   const state = await installMockSupabase(page);
   await mockChallenge(page);
-  await page.goto('/');
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Add to cart — Rose Charm' }).click();
   await page.getByRole('dialog', { name: 'Quick bot check' }).getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByText(/Bot verification cancelled/)).toBeVisible();

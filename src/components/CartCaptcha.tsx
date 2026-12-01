@@ -123,7 +123,13 @@ function PreparedChallenge() {
       widgetId = api.render(containerRef.current, {
         sitekey: cartCaptchaSiteKey, action: 'authentication', size: 'flexible',
         appearance: 'interaction-only',
-        callback: token => { if (active) finishCartCaptcha(token); },
+        callback: token => {
+          if (active) {
+            setInteractive(false);
+            setError(null);
+            finishCartCaptcha(token);
+          }
+        },
         'before-interactive-callback': () => { if (active) setInteractive(true); },
         'after-interactive-callback': () => { if (active) setInteractive(false); },
         'expired-callback': invalidate,
@@ -141,7 +147,8 @@ function PreparedChallenge() {
   // The hidden widget still occupies the corner, so let taps reach the
   // controls beneath it (e.g. Go to top) until Cloudflare needs the visitor.
   return <div className={`fixed bottom-4 right-4 z-[90] max-w-[calc(100vw-2rem)] ${isInteractive ? '' : 'pointer-events-none'}`}>
-    <div ref={containerRef} role="group" aria-label="Background bot verification" />
+    <div ref={containerRef} role="group" aria-label="Background bot verification"
+      aria-hidden={!isInteractive} className={isInteractive ? '' : 'invisible'} />
     {error && <p role="status" className="rounded-lg bg-cream p-2 text-xs text-cocoa">{error}</p>}
   </div>;
 }

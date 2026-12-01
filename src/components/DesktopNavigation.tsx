@@ -68,7 +68,7 @@ export default function DesktopNavigation({
       className="desktop-navigation-drawer flex h-[100dvh] w-[min(380px,100vw)] flex-col bg-cream text-cocoa shadow-2xl">
       <nav aria-label="Main navigation" className="flex min-h-0 flex-1 flex-col" onClick={event => {
         const link = event.target instanceof Element ? event.target.closest('a') : null;
-        if (link) onClose(link.target === '_blank' || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey);
+        if (link && link.target !== '_blank' && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) onClose(false);
       }}>
         <div className="flex shrink-0 items-center justify-between border-b border-cocoa/10 px-5 py-3">
           <a href={import.meta.env.BASE_URL} onClick={onNavigateCatalogue} aria-label="Luvia Creations — home"

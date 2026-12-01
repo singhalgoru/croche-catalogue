@@ -228,6 +228,20 @@ test('mobile menu reveals more links and reverses the arrow when expanded', asyn
   }
 });
 
+test('mobile menu social links open their profiles in a new tab', async ({ page, context, isMobile }) => {
+  test.skip(!isMobile, 'Mobile navigation layout');
+  await context.route(/^https:\/\/www\.(instagram|facebook)\.com\//, route => route.fulfill({ contentType: 'text/html', body: 'Social profile' }));
+  await page.getByRole('navigation', { name: 'Mobile navigation' }).getByRole('button', { name: 'Open navigation' }).click();
+  const menu = page.getByRole('navigation', { name: 'Main navigation' });
+  for (const [name, host] of [['Instagram', 'www.instagram.com'], ['Facebook', 'www.facebook.com']]) {
+    const popupPromise = page.waitForEvent('popup');
+    await menu.getByRole('link', { name, exact: true }).click();
+    const popup = await popupPromise;
+    await popup.waitForURL(url => url.hostname === host);
+    await popup.close();
+  }
+});
+
 test('mobile menu prioritizes collections and keeps a single active bottom-bar item', async ({ page, isMobile }) => {
   test.skip(!isMobile, 'Mobile navigation layout');
   await page.setViewportSize({ width: 375, height: 812 });

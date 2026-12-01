@@ -61,6 +61,8 @@ describe('Header', () => {
     link.addEventListener('click', event => event.preventDefault());
     fireEvent.click(link);
     expect(track).toHaveBeenCalledWith('pinterest', 'desktop_menu');
+    expect(link.isConnected).toBe(true);
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Main menu' })).getByRole('button', { name: 'Close menu' }));
     expect(document.activeElement).toBe(trigger);
     track.mockRestore();
   });
@@ -111,6 +113,23 @@ describe('Header', () => {
     expect(screen.queryByRole('group', { name: 'Follow Luvia on social media' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
     expect(screen.queryByRole('group', { name: 'Follow Luvia on social media' })).toBeNull();
+  });
+  it('keeps new-tab links mounted while closing the mobile menu for same-tab links', () => {
+    render(<Header showInstallPrompt={false} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    const menu = screen.getByRole('navigation', { name: 'Main navigation' });
+    fireEvent.blur(within(menu).getByRole('link', { name: 'Customer Love' }), { relatedTarget: null });
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeTruthy();
+    for (const name of ['Instagram', 'Facebook']) {
+      const link = within(menu).getByRole('link', { name });
+      link.addEventListener('click', event => event.preventDefault());
+      fireEvent.click(link);
+      expect(link.isConnected).toBe(true);
+    }
+    const link = within(menu).getByRole('link', { name: 'Customer Love' });
+    link.addEventListener('click', event => event.preventDefault());
+    fireEvent.click(link);
+    expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
   });
   it('opens My orders from the main menu for signed-in customers', () => {
     const orders = vi.fn();
@@ -223,7 +242,7 @@ describe('Header', () => {
     expect(collection.getAttribute('href')).toBe('/collections/toys/');
     fireEvent.click(collection, { ctrlKey: true });
     expect(onNavigateCatalogue).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
+    expect(screen.getByRole('navigation', { name: 'Main navigation' })).toBeTruthy();
     fireEvent.click(screen.getByRole('link', { name: 'Toys' }));
     expect(onNavigateCatalogue).not.toHaveBeenCalled();
     expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
