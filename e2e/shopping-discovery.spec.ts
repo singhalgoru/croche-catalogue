@@ -1,7 +1,8 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 
-test('makes the Google review link accessible without showing a store rating', async ({ page }) => {
+test('makes the Google review link accessible without showing a store rating', async ({ page, isMobile }) => {
+  if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
   await installMockSupabase(page);
   await page.route('**/rest/v1/rpc/list_customer_love', route => route.fulfill({ json: [{
     id: 'story-1', display_name: 'Customer', quote: 'Beautiful handmade gifts.', product_ids: [],
@@ -16,6 +17,14 @@ test('makes the Google review link accessible without showing a store rating', a
   await expect(reviewLink).toHaveAttribute('target', '_blank');
   await expect(reviewLink.locator('img')).toBeVisible();
   await expect(reviewLink.locator('img')).toHaveAttribute('src', '/images/google-g.png');
+  if (isMobile) {
+    const imageBox = await reviewLink.locator('img').boundingBox();
+    const messageBox = await reviewLink.getByText('Luvia Creations would love your feedback.').boundingBox();
+    expect(imageBox).not.toBeNull();
+    expect(messageBox).not.toBeNull();
+    expect(imageBox!.x + imageBox!.width).toBeLessThan(messageBox!.x);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
+  }
   await page.getByRole('button', { name: 'Open navigation' }).click();
   const menuReviewLink = page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Review us on Google' });
   await expect(menuReviewLink).toBeVisible();

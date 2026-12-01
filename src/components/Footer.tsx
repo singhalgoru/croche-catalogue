@@ -158,12 +158,15 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
             </svg>
           </a>
         </section>
-        <section aria-label="Google review" className="flex flex-wrap items-center justify-between gap-x-4 border-t border-cream/20 py-2">
-          <p>Luvia Creations would love your feedback.</p>
+        <section aria-label="Google review" className="border-t border-cream/20 py-3">
           <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center gap-2 font-semibold text-mustard underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mustard">
+            aria-label="Review us on Google"
+            className="flex min-h-11 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mustard">
             <img src="/images/google-g.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
-            Review us on Google
+            <span className="min-w-0">
+              <span className="block text-cream/85">Luvia Creations would love your feedback.</span>
+              <span className="mt-1 block font-semibold text-mustard underline underline-offset-4">Review us on Google</span>
+            </span>
           </a>
         </section>
         <section aria-label="Payment methods" className="border-t border-cream/20 py-3 text-center">
