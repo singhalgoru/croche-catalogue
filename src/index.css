@@ -38,7 +38,7 @@ img, video {
   }
   body:has(.mobile-navigation) [aria-label="Product purchase actions"].fixed {
     bottom: calc(4rem + env(safe-area-inset-bottom));
-    padding-bottom: 0.75rem;
+    padding-bottom: 0.5rem;
   }
   body:has(.mobile-navigation) [aria-label="Go to top"] {
     margin-bottom: calc(4rem + env(safe-area-inset-bottom));

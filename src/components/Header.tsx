@@ -32,6 +32,7 @@ interface Props {
   showCollaborationLink?: boolean;
   showSocialLinks?: boolean;
   mobileSearchAction?: ReactNode;
+  compactProduct?: boolean;
 }
 
 export default function Header({
@@ -54,6 +55,7 @@ export default function Header({
   showCollaborationLink = true,
   showSocialLinks = true,
   mobileSearchAction,
+  compactProduct = false,
 }: Props) {
   const checkoutStep = new URLSearchParams(window.location.search).get('checkout');
   const isCheckout = Boolean(checkoutStep && checkoutStep !== 'cart');
@@ -337,7 +339,7 @@ export default function Header({
       <div
         className={`max-w-6xl mx-auto px-4 flex items-center text-center ${
           compact
-            ? `flex-row justify-start gap-3 py-3 text-left sm:pl-20 sm:pr-44 ${alignLogoLeft ? 'sm:justify-start' : 'sm:justify-center sm:text-center'}`
+            ? `flex-row justify-start gap-3 ${compactProduct ? 'py-2 sm:py-3' : 'py-3'} text-left sm:pl-20 sm:pr-44 ${alignLogoLeft ? 'sm:justify-start' : 'sm:justify-center sm:text-center'}`
             : 'flex-col gap-3 py-3 sm:py-8'
         }`}
       >
@@ -360,7 +362,7 @@ export default function Header({
                 alt="Luvia — Crochet, Accessories & More, made with love"
                 className={`rounded-full object-cover shadow-lg ring-white ${
                   compact
-                    ? 'h-12 w-12 ring-2 ring-inset'
+                    ? `${compactProduct ? 'h-9 w-9 sm:h-12 sm:w-12' : 'h-12 w-12'} ring-2 ring-inset`
                     : 'h-20 w-20 shrink-0 ring-2 ring-inset sm:h-36 sm:w-36 sm:ring-4 sm:ring-outset md:h-44 md:w-44'
                 }`}
               />

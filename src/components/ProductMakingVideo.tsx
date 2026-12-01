@@ -4,22 +4,29 @@ import { trackEvent } from '../services/analytics';
 import { toProductPageUrl, toPublicProductSlug } from '../utils/productLink';
 import { ShareIcon } from './SocialIcons';
 import { productImageProtection } from '../utils/imageProtection';
+import MakingVideoBadge from './MakingVideoBadge';
 
 export const MAKING_VIDEO_ID = 'making-video';
 const isVideoLink = () => window.location.hash === `#${MAKING_VIDEO_ID}`
   || new URLSearchParams(window.location.search).get('watch') === MAKING_VIDEO_ID;
 
-export function WatchMakingVideoLink({ product }: { product: Product }) {
+function openMakingVideo() {
+  const section = document.getElementById(MAKING_VIDEO_ID);
+  section?.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  section?.querySelector<HTMLButtonElement>('button[data-making-play]')?.click();
+}
+
+export function WatchMakingVideoLink({ product, badge = false }: { product: Product; badge?: boolean }) {
   if (!product.makingVideo) return null;
+  if (badge) return <MakingVideoBadge product={product}
+    onClick={event => { event.preventDefault(); openMakingVideo(); }} />;
   return (
     <a
       href={`#${MAKING_VIDEO_ID}`}
       className="mt-2 inline-flex items-center gap-2 rounded-full border border-cocoa/30 px-4 py-2 text-sm font-semibold text-cocoa underline"
       onClick={(event) => {
         event.preventDefault();
-        const section = document.getElementById(MAKING_VIDEO_ID);
-        section?.scrollIntoView({ block: 'center', behavior: 'smooth' });
-        section?.querySelector<HTMLButtonElement>('button[data-making-play]')?.click();
+        openMakingVideo();
       }}
     >
       ▶ Watch how it’s made
@@ -27,7 +34,9 @@ export function WatchMakingVideoLink({ product }: { product: Product }) {
   );
 }
 
-export default function ProductMakingVideo({ product }: { product: Product }) {
+export default function ProductMakingVideo({ product, wide = false, hidePageLinkOnMobile = false }: {
+  product: Product; wide?: boolean; hidePageLinkOnMobile?: boolean;
+}) {
   const [requested, setRequested] = useState(isVideoLink);
   const [muted, setMuted] = useState(isVideoLink);
   const [error, setError] = useState(false);
@@ -101,8 +110,9 @@ export default function ProductMakingVideo({ product }: { product: Product }) {
       setSharing(false);
     }
   };
-  const frameClass = 'block h-auto w-full rounded-lg bg-cocoa/10 object-contain';
-  const frameStyle = { ...productImageProtection.style, aspectRatio: `${video.width} / ${video.height}` };
+  const frameClass = `block h-auto w-full rounded-lg bg-cocoa/10 object-contain ${wide ? 'aspect-video' : ''}`;
+  const frameStyle = wide ? productImageProtection.style
+    : { ...productImageProtection.style, aspectRatio: `${video.width} / ${video.height}` };
   return (
     <section ref={sectionRef} id={MAKING_VIDEO_ID} aria-label="Making video" className="my-5 scroll-mt-24 rounded-xl border border-cocoa/15 p-3">
       <h3 className="mb-2 font-heading text-lg font-semibold text-cocoa">{video.title || 'See how it’s made'}</h3>
@@ -164,7 +174,7 @@ export default function ProductMakingVideo({ product }: { product: Product }) {
       )}
       </div>
       <a href={`/watch/${toPublicProductSlug(product)}/`}
-        className="mt-2 inline-block text-sm text-cocoa underline">Open making video page</a>
+        className={`mt-2 text-sm text-cocoa underline ${hidePageLinkOnMobile ? 'hidden sm:inline-block' : 'inline-block'}`}>Open making video page</a>
       <button type="button" aria-label="Share making video" title="Share making video" disabled={sharing} onClick={() => void share()}
         className="mt-3 flex h-11 w-11 items-center justify-center rounded-full border border-cocoa/30 text-cocoa disabled:opacity-50">
         <ShareIcon className="h-5 w-5" />

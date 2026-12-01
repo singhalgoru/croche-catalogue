@@ -1,7 +1,19 @@
 import storeContent from '../content/storeContent.json';
 import internationalQuote from '../content/internationalQuote.json';
 
-export default function ProductDeliveryInfo({ productId }: { productId?: string }) {
+export default function ProductDeliveryInfo({ productId, accordion = false }: { productId?: string; accordion?: boolean }) {
+  if (accordion) return <details className="border-b border-cocoa/15 py-2 text-sm text-cocoa">
+    <summary className="cursor-pointer font-semibold">Delivery and returns</summary>
+    <div className="mt-3 space-y-2 text-cocoa/80">
+      <p>{storeContent.dispatch}</p><p>{storeContent.shipping}</p>
+      <p>{storeContent.international.invitation} <a href={`${internationalQuote.path}${productId ? `?product=${encodeURIComponent(productId)}` : ''}`} className="underline">Request an international quote</a></p>
+      <p>{storeContent.international.details}</p><p>{storeContent.international.customs}</p>
+      <p>{storeContent.international.returns}</p>
+      <p>Returns are accepted for defective, damaged or incorrect items only, not change of mind. Customised items remain eligible for remedies if defective, damaged or incorrectly fulfilled.</p>
+      <p><a href="/faq/#packaging" className="underline">{storeContent.packaging.label}</a> {storeContent.packaging.note}</p>
+      <p><a href="/faq/#faq-delivery" className="underline">Delivery FAQ</a> · <a href="/return-policy/" className="underline">Full return and refund policy</a></p>
+    </div>
+  </details>;
   return <section aria-label="Delivery and returns" className="mt-4 rounded-xl border border-mustard/30 bg-cream/40 p-3 text-sm text-cocoa">
     <p className="flex flex-wrap items-center gap-x-2">
       <a href="/faq/#packaging" className="inline-flex min-h-11 items-center gap-2 font-semibold underline underline-offset-4">

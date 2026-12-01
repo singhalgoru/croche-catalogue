@@ -686,9 +686,9 @@ test('home page opens a product page with current purchase actions', async ({ pa
   await expect(page.getByRole('heading', { name: 'Rose Charm', level: 1 })).toBeVisible();
   const purchase = page.getByLabel('Product purchase actions', { exact: true });
   await expect(purchase).toBeVisible();
-  await expect(purchase.getByRole('button', { name: 'Share this product' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Share this product' })).toBeVisible();
   await expect(purchase.getByRole('link', { name: 'Ask on WhatsApp' })).toBeVisible();
-  await expect(page.getByRole('region', { name: 'Delivery and returns' })).toBeVisible();
+  await page.locator('summary').filter({ hasText: 'Delivery and returns' }).click();
   await expect(page.getByRole('link', { name: 'Request an international quote' })).toBeVisible();
   await expect(page.getByRole('region', { name: 'Making video', exact: true })).toHaveCount(0);
 });

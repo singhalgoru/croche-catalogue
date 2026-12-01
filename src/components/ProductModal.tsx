@@ -80,6 +80,15 @@ export default function ProductModal({
   onOpenFullDetails,
 }: Props) {
   const isPage = presentation === 'page';
+  const [desktopPage, setDesktopPage] = useState(false);
+  useEffect(() => {
+    if (!isPage || typeof window.matchMedia !== 'function') return;
+    const query = window.matchMedia('(min-width: 768px)');
+    const update = () => setDesktopPage(query.matches);
+    update();
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, [isPage]);
   const minimumOrderQuantity = normalizeMinimumOrderQuantity(product.minimumOrderQuantity);
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -152,6 +161,7 @@ export default function ProductModal({
       ]
     : [], [selectedVariant]);
   const activeThumbnailId = galleryImages[activeImageIndex]?.id;
+  const displayedThumbnails = desktopPage ? galleryImages : angleThumbnails;
   const whatsappOrderLink = getProductWhatsAppLink(product, selectedVariant);
   const isNew = isProductNew(product);
   const openWhatsAppOrder = () => trackWhatsAppEnquiry(product, selectedVariant);
@@ -403,9 +413,105 @@ export default function ProductModal({
     </button>
   );
 
+  const orderingDisclosure = (
+    <details className={desktopPage ? 'border-b border-cocoa/15 py-2 text-sm text-cocoa' : `mt-4 rounded-xl border border-mustard/40 p-3 text-sm text-cocoa ${isPage ? 'md:order-2' : ''}`}>
+      <summary className="cursor-pointer font-semibold">{storeContent.orderingDisclosure.title}</summary>
+      <p className="mt-2">{storeContent.orderingDisclosure.request}</p>
+      <p className="mt-2">{storeContent.orderingDisclosure.price}</p>
+      <p className="mt-2">{storeContent.orderingDisclosure.payment}</p>
+      <div className="mt-2 flex flex-wrap gap-4">
+        <a href="/faq/#faq-delivery" className="inline-block py-2 underline">Shipping information</a>
+        <a href="/faq/#payment-options" className="inline-block py-2 underline">Payment information</a>
+        <a href="/return-policy/" className="inline-block py-2 underline">Return and refund policy</a>
+        <a href="/about/" className="inline-block py-2 underline">About &amp; contact</a>
+      </div>
+    </details>
+  );
+
+  const purchaseActions = (
+    <div className={`${isPage ? 'md:contents' : 'sticky bottom-0 z-30 backdrop-blur-sm'} -mx-4 mt-4 flex flex-col gap-2 border-t border-mustard/25 bg-white/95 px-4 py-3 sm:-mx-6 sm:px-6`}>
+      <div className={`flex items-center justify-between gap-2 ${isPage ? 'md:mt-3' : ''}`}>
+        <span className={selectedVariant?.inStock ? 'font-medium text-green-700' : 'font-medium text-cocoa/60'}>
+          {selectedVariant?.inStock ? 'In stock' : 'Out of stock'}
+        </span>
+        {!isPage && shareButton}
+      </div>
+      <div aria-label="Product purchase actions" className={`grid items-center gap-2 ${isPage ? 'fixed inset-x-0 bottom-0 z-40 mx-auto max-w-6xl border-t border-mustard/30 bg-white px-4 py-2 shadow-lg sm:px-6 md:static md:my-2 md:w-full md:border-0 md:bg-transparent md:p-0 md:shadow-none' : ''} ${
+        isPage ? 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'
+      }`}>
+        {!isPage && <div className="col-span-full"><ProductPurchaseAssurance /></div>}
+        {selectedCartItem && !selectedVariant?.inStock && (
+          <p className="col-span-full justify-self-start rounded-full border border-cocoa/40 bg-cream px-3 py-1 text-xs font-bold text-cocoa">
+            Out of stock
+          </p>
+        )}
+        {selectedCartItem && onUpdateCartItem && onRemoveCartItem ? (
+          <ProductQuantityControl
+            productName={product.name}
+            variantName={product.variants.length > 1 ? selectedVariant.name : undefined}
+            quantity={selectedCartItem.quantity}
+            minimumQuantity={minimumOrderQuantity}
+            maximumQuantity={selectedVariant.inStock ? selectedVariant.availableQuantity : 0}
+            disabled={isCartBusy}
+            onDecrease={() => {
+              void onUpdateCartItem(
+                selectedCartItem.id,
+                Math.min(selectedCartItem.quantity - 1, Math.max(minimumOrderQuantity, selectedVariant.availableQuantity)),
+                minimumOrderQuantity,
+              );
+            }}
+            onIncrease={() => {
+              if (!onAddToCart) return;
+              void onAddToCart(product, selectedVariant);
+            }}
+            onRemove={() => { void onRemoveCartItem(selectedCartItem.id); }}
+            overlay={false}
+          />
+        ) : onAddToCart && selectedVariant?.inStock ? (
+          <CartIconButton
+            productName={product.name}
+            status={cartStatus}
+            onClick={() => {
+              setCartStatus('busy');
+              void onAddToCart(product, selectedVariant).then((added) => {
+                setCartStatus(added ? 'added' : 'error');
+                window.setTimeout(() => setCartStatus('idle'), 1800);
+              });
+            }}
+            disabled={isCartBusy}
+            quantity={getCartQuantity?.(product.id, selectedVariant.id) ?? 0}
+            overlay={false}
+            showLabel
+            className="w-full min-w-0"
+          />
+        ) : !selectedVariant?.inStock ? (
+          <p className="justify-self-start rounded-full border border-cocoa/40 bg-cream px-3 py-2 text-xs font-bold text-cocoa">
+            Out of stock
+          </p>
+        ) : null}
+        <a
+          href={whatsappOrderLink}
+          target="_blank"
+          rel="noopener noreferrer"
+          onClick={openWhatsAppOrder}
+          className={`flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-[#25D366] px-3 text-white transition-colors hover:bg-[#1ebe5d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] ${isPage ? 'h-11 min-w-11' : ''}`}
+          aria-label="Ask on WhatsApp"
+          title="Ask on WhatsApp"
+        >
+          <WhatsAppIcon />
+          <span className={`${isPage ? 'sr-only md:not-sr-only' : ''} text-xs font-semibold leading-tight`}>Ask on WhatsApp</span>
+        </a>
+        {desktopPage && shareButton}
+      </div>
+      {isPage && <p className="hidden text-sm font-medium text-cocoa md:block">
+        India dispatch within 5 days · Free shipping on items ₹500+ after discounts
+      </p>}
+    </div>
+  );
+
   return (
     <div
-      className={isPage ? 'w-full' : 'fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[100]'}
+      className={isPage ? '-mx-4 w-[calc(100%+2rem)] sm:mx-0 sm:w-full' : 'fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-[100]'}
       onClick={isPage ? undefined : onClose}
       onTouchStartCapture={revealTouchControls}
       role={isPage ? undefined : 'dialog'}
@@ -424,7 +530,7 @@ export default function ProductModal({
       </button>}
       <div
         className={isPage
-          ? 'touch-pan-y grid grid-cols-1 min-w-0 w-full overflow-hidden rounded-2xl bg-white shadow-sm md:grid-cols-2 md:items-start'
+          ? 'touch-pan-y grid grid-cols-1 min-w-0 w-full overflow-hidden rounded-2xl bg-white shadow-sm md:grid-cols-[minmax(0,min(70vh,55%))_minmax(0,1fr)] md:items-start md:overflow-visible'
           : 'touch-pan-y bg-white rounded-2xl max-w-lg w-full max-h-[90vh] overflow-x-hidden overflow-y-auto shadow-xl'}
         onClick={(event) => event.stopPropagation()}
         onTouchStart={handleTouchStart}
@@ -461,6 +567,7 @@ export default function ProductModal({
                 {...productImageProtection}
               />
             </button>
+            {isPage && <WatchMakingVideoLink product={product} badge />}
             {/* Bottom-left keeps the bottom-right photo watermark visible. */}
             <div className="absolute bottom-3 left-3 flex gap-2">
               <button
@@ -531,37 +638,41 @@ export default function ProductModal({
             )}
           </div>
         </div>
-        {hasAngleThumbnails && angleThumbnails.length > 1 && (
+        {(desktopPage ? displayedThumbnails.length > 1 : hasAngleThumbnails && displayedThumbnails.length > 1) && (
           <div
             data-swipe-ignore
-            className="flex gap-2 overflow-x-auto border-b border-mustard/20 bg-cream/40 p-3"
+            className={`flex gap-2 overflow-x-auto border-b border-mustard/20 bg-cream/40 ${isPage ? 'justify-center p-0 md:justify-start md:p-3' : 'p-3'}`}
             aria-label="Product image angles"
           >
-            {angleThumbnails.map((item, index) => (
+            {displayedThumbnails.map((item, index) => {
+              const thumbnailVariant = product.variants.find(variant => variant.id === item.variantId);
+              const description = `${product.name}${thumbnailVariant ? ` — ${thumbnailVariant.name}` : ''}`;
+              return (
               <button
                 key={item.id}
                 type="button"
                 onClick={() => selectGalleryImage(item)}
                 aria-pressed={item.id === activeThumbnailId}
                 aria-label={index === 0 ? 'Show main product image' : `Show product image ${index + 1}`}
-                aria-description={`${product.name}${selectedVariant ? ` — ${selectedVariant.name}` : ''}`}
-                className={`h-14 w-14 shrink-0 overflow-hidden rounded-lg border-2 transition-colors ${
+                aria-description={description}
+                className={`flex shrink-0 items-center justify-center overflow-hidden transition-colors ${isPage ? 'h-9 w-9 rounded-full md:h-14 md:w-14 md:rounded-lg md:border-2' : 'h-14 w-14 rounded-lg border-2'} ${
                   item.id === activeThumbnailId
                     ? 'border-cocoa'
                     : 'border-mustard/30 hover:border-mustard'
                 }`}
               >
+                {isPage && <span aria-hidden="true" className={`h-2 w-2 rounded-full md:hidden ${item.id === activeThumbnailId ? 'bg-cocoa' : 'bg-cocoa/30'}`} />}
                 <img src={getProductImageUrl(item.image, 160)}
-                  alt={`${product.name}${selectedVariant ? ` — ${selectedVariant.name}` : ''}, ${index === 0 ? 'main photo' : `additional photo ${index + 1}`}`}
-                  className="h-full w-full object-cover" {...productImageProtection} />
+                  alt={`${description}, ${index === 0 ? 'main photo' : `additional photo ${index + 1}`}`}
+                  className={`h-full w-full object-cover ${isPage ? 'hidden md:block' : ''}`} {...productImageProtection} />
               </button>
-            ))}
+            ); })}
           </div>
         )}
         </div>
-        <div className="p-4 sm:p-6">
+        <div className={`p-4 sm:p-6 ${isPage ? 'flex flex-col md:px-8 md:py-4' : ''}`}>
           {product.variants.length > 1 && (
-            <section className="mb-5" aria-label="Product variants">
+            <section className={`mb-5 ${isPage ? 'mt-4 md:order-first md:mb-3 md:mt-0' : ''}`} aria-label="Product variants">
               <div className="flex items-center justify-between gap-3">
                 <h3 className="text-sm font-bold text-cocoa">Choose a variant</h3>
                 <span
@@ -572,7 +683,7 @@ export default function ProductModal({
                   {selectedVariant?.inStock ? 'In stock' : 'Out of stock'}
                 </span>
               </div>
-              <div data-swipe-ignore className="mt-3 flex gap-3 overflow-x-auto pb-2">
+              <div data-swipe-ignore className={`mt-3 flex gap-3 overflow-x-auto pb-2 ${isPage ? 'md:mt-2' : ''}`}>
                 {product.variants.map((variant) => {
                   const isSelected = variant.id === selectedVariant?.id;
                   const cartQuantity = getCartQuantity?.(product.id, variant.id) ?? 0;
@@ -590,7 +701,7 @@ export default function ProductModal({
                         selectVariant(variant.id);
                       }}
                       aria-pressed={isSelected}
-                      className={`relative min-w-[5.5rem] rounded-xl border-2 p-1.5 text-left transition-colors ${
+                      className={`relative min-w-[5.5rem] rounded-xl border-2 p-1.5 text-left transition-colors ${isPage ? 'w-28 shrink-0 md:min-w-0' : ''} ${
                         isSelected
                           ? 'border-cocoa bg-mustard/20'
                           : 'border-mustard/30 bg-white hover:border-mustard'
@@ -600,7 +711,7 @@ export default function ProductModal({
                         src={getProductImageUrl(variant.image, 160)}
                         alt=""
                         aria-hidden="true"
-                        className="aspect-square w-full rounded-lg bg-cream object-cover"
+                        className={`aspect-square w-full rounded-lg bg-cream object-cover ${isPage ? 'md:h-10 md:w-10' : ''}`}
                         {...productImageProtection}
                       />
                       {cartQuantity > 0 && (
@@ -616,7 +727,7 @@ export default function ProductModal({
                           className="h-3 w-3 shrink-0 rounded-full border border-cocoa/20"
                           style={{ backgroundColor: variant.color }}
                         />
-                        <span className="truncate">{variant.name}</span>
+                        <span className={isPage ? 'min-w-0 break-words leading-tight' : 'truncate'}>{variant.name}</span>
                       </span>
                     </button>
                   );
@@ -624,6 +735,7 @@ export default function ProductModal({
               </div>
             </section>
           )}
+          <div className={isPage ? 'order-first md:order-none' : ''}>
           <div className="flex items-start justify-between gap-3">
             <p className="text-xs uppercase tracking-wide text-cocoa/60 font-semibold">
               {product.category}
@@ -647,40 +759,44 @@ export default function ProductModal({
               <p className="mt-2 text-xs">Shipping calculated at checkout</p>
             </div>
           )}
+          {isPage && !desktopPage && <div className="mt-2"><ProductPurchaseAssurance /></div>}
+          </div>
           {minimumOrderQuantity > 1 && (
             <p className="mt-1 text-sm font-semibold text-cocoa">
               Minimum order: {minimumOrderQuantity} pieces
             </p>
           )}
-          <WatchMakingVideoLink product={product} />
+          <div className={isPage ? 'md:hidden' : ''}><WatchMakingVideoLink product={product} /></div>
+          {isPage && !desktopPage && <div className="mt-2">{shareButton}</div>}
           <RichTextContent value={product.description} className="mt-3 space-y-2 text-cocoa/80" />
-          {product.category.toLowerCase() === 'toys' && (
-            <aside aria-labelledby="toy-suitability-title" className="mt-4 rounded-xl border border-mustard/40 bg-cream/70 p-3 text-sm">
+          {desktopPage && purchaseActions}
+          {!desktopPage && product.category.toLowerCase() === 'toys' && (
+            <aside aria-labelledby="toy-suitability-title" className={`mt-4 rounded-xl border border-mustard/40 bg-cream/70 p-3 text-sm ${isPage ? 'md:hidden' : ''}`}>
               <h2 id="toy-suitability-title" className="font-semibold">Toy suitability</h2>
               <p className="mt-1">{storeContent.toySafetyNotice}</p>
             </aside>
           )}
           {product.category.toLowerCase() === 'hair accessories' && (
-            <a href="/how-to-style-crochet-gajra/" className="mt-3 inline-flex min-h-11 items-center underline underline-offset-4">
+            <a href="/how-to-style-crochet-gajra/" className={`mt-3 inline-flex min-h-11 items-center underline underline-offset-4 ${isPage ? 'md:order-2' : ''}`}>
               Read our guide to styling a crochet gajra
             </a>
           )}
-          <ProductMakingVideo key={`${product.id}:${product.makingVideo?.videoUrl ?? ''}`} product={product} />
-          <ProductDetails product={product} collapsible={!isPage} />
-          <ProductDeliveryInfo productId={product.id} />
-          <details className="mt-4 rounded-xl border border-mustard/40 p-3 text-sm text-cocoa">
-            <summary className="cursor-pointer font-semibold">{storeContent.orderingDisclosure.title}</summary>
-            <p className="mt-2">{storeContent.orderingDisclosure.request}</p>
-            <p className="mt-2">{storeContent.orderingDisclosure.price}</p>
-            <p className="mt-2">{storeContent.orderingDisclosure.payment}</p>
-            <div className="mt-2 flex flex-wrap gap-4">
-              <a href="/faq/#faq-delivery" className="inline-block py-2 underline">Shipping information</a>
-              <a href="/faq/#payment-options" className="inline-block py-2 underline">Payment information</a>
-              <a href="/return-policy/" className="inline-block py-2 underline">Return and refund policy</a>
-              <a href="/about/" className="inline-block py-2 underline">About &amp; contact</a>
-            </div>
-          </details>
-          <div className="mt-4 rounded-xl border border-mustard/40 bg-mustard/15 p-3 text-sm">
+          {!desktopPage && <ProductMakingVideo key={`${product.id}:${product.makingVideo?.videoUrl ?? ''}`} product={product} hidePageLinkOnMobile={isPage} />}
+          {!desktopPage && <div>
+            <ProductDetails product={product} collapsible />
+            <ProductDeliveryInfo productId={product.id} />
+          </div>}
+          {desktopPage && <div className="md:order-2">
+            <ProductDetails product={product} individual />
+            <ProductDeliveryInfo productId={product.id} accordion />
+            {product.category.toLowerCase() === 'toys' && <details className="border-b border-cocoa/15 py-2 text-sm text-cocoa">
+              <summary className="cursor-pointer font-semibold">Toy suitability</summary>
+              <p className="mt-3 text-cocoa/80">{storeContent.toySafetyNotice}</p>
+            </details>}
+            {orderingDisclosure}
+          </div>}
+          {!desktopPage && orderingDisclosure}
+          <div className={`mt-4 rounded-xl border border-mustard/40 bg-mustard/15 p-3 text-sm ${isPage ? 'md:order-2' : ''}`}>
             <a href={getCustomisationWhatsAppLink(product, selectedVariant)} target="_blank" rel="noopener noreferrer"
               onClick={() => {
                 trackWhatsAppEnquiry(product, selectedVariant);
@@ -704,85 +820,7 @@ export default function ProductModal({
               View full details
             </a>
           )}
-          <div className={`${isPage ? '' : 'sticky bottom-0 z-30 backdrop-blur-sm'} -mx-4 mt-4 flex flex-col gap-2 border-t border-mustard/25 bg-white/95 px-4 py-3 sm:-mx-6 sm:px-6`}>
-            <div className="flex items-center justify-between gap-2">
-            <span className={selectedVariant?.inStock ? 'font-medium text-green-700' : 'font-medium text-cocoa/60'}>
-              {selectedVariant?.inStock ? 'In stock' : 'Out of stock'}
-            </span>
-              {!isPage && shareButton}
-            </div>
-            <div aria-label="Product purchase actions" className={`grid items-center gap-2 ${isPage ? 'fixed inset-x-0 bottom-0 z-40 mx-auto max-w-6xl border-t border-mustard/30 bg-white px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-lg sm:px-6' : ''} ${
-              isPage ? 'grid-cols-[minmax(0,1fr)_auto_auto]' : 'grid-cols-[minmax(0,1fr)_auto]'
-            }`}>
-              <ProductPurchaseAssurance />
-              {selectedCartItem && !selectedVariant?.inStock && (
-                <p className="col-span-full justify-self-start rounded-full border border-cocoa/40 bg-cream px-3 py-1 text-xs font-bold text-cocoa">
-                  Out of stock
-                </p>
-              )}
-              {selectedCartItem && onUpdateCartItem && onRemoveCartItem ? (
-                <ProductQuantityControl
-                  productName={product.name}
-                  variantName={
-                    product.variants.length > 1 ? selectedVariant.name : undefined
-                  }
-                  quantity={selectedCartItem.quantity}
-                  minimumQuantity={minimumOrderQuantity}
-                  maximumQuantity={selectedVariant.inStock ? selectedVariant.availableQuantity : 0}
-                  disabled={isCartBusy}
-                  onDecrease={() => {
-                    void onUpdateCartItem(
-                      selectedCartItem.id,
-                      Math.min(selectedCartItem.quantity - 1, Math.max(minimumOrderQuantity, selectedVariant.availableQuantity)),
-                      minimumOrderQuantity,
-                    );
-                  }}
-                  onIncrease={() => {
-                    if (!onAddToCart) return;
-                    void onAddToCart(product, selectedVariant);
-                  }}
-                  onRemove={() => {
-                    void onRemoveCartItem(selectedCartItem.id);
-                  }}
-                  overlay={false}
-                />
-              ) : onAddToCart && selectedVariant?.inStock ? (
-                <CartIconButton
-                  productName={product.name}
-                  status={cartStatus}
-                  onClick={() => {
-                    setCartStatus('busy');
-                    void onAddToCart(product, selectedVariant).then((added) => {
-                      setCartStatus(added ? 'added' : 'error');
-                      window.setTimeout(() => setCartStatus('idle'), 1800);
-                    });
-                  }}
-                  disabled={isCartBusy}
-                  quantity={getCartQuantity?.(product.id, selectedVariant.id) ?? 0}
-                  overlay={false}
-                  showLabel
-                  className="w-full min-w-0"
-                />
-              ) : !selectedVariant?.inStock ? (
-                <p className="justify-self-start rounded-full border border-cocoa/40 bg-cream px-3 py-2 text-xs font-bold text-cocoa">
-                  Out of stock
-                </p>
-              ) : null}
-              <a
-                href={whatsappOrderLink}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={openWhatsAppOrder}
-                className="flex h-12 min-w-12 items-center justify-center gap-2 rounded-full bg-[#25D366] px-3 text-white transition-colors hover:bg-[#1ebe5d] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366]"
-                aria-label="Ask on WhatsApp"
-                title="Ask on WhatsApp"
-              >
-                <WhatsAppIcon />
-                <span className={`${isPage ? 'sr-only sm:not-sr-only' : ''} text-xs font-semibold leading-tight`}>Ask on WhatsApp</span>
-              </a>
-              {isPage && shareButton}
-            </div>
-          </div>
+          {!desktopPage && purchaseActions}
           {isShareOpen && (
             <div
               data-swipe-ignore
@@ -930,6 +968,20 @@ export default function ProductModal({
           )}
         </div>
       </div>
+      {desktopPage && <div className="mt-6">
+        <div aria-label="Shopping benefits" className="grid grid-cols-2 gap-3 rounded-xl border border-mustard/30 bg-white px-5 py-4 text-sm font-semibold text-cocoa lg:grid-cols-4">
+          {[
+            ['Handmade', 'M12 21s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.6-7 10-7 10Z'],
+            ['India dispatch within 5 days', 'M3 6h12v10H3z M15 10h3l3 3v3h-6z M6 18h.01 M18 18h.01'],
+            ['Secure payment', 'M12 3 4 6v5c0 5 3.4 8.2 8 10 4.6-1.8 8-5 8-10V6l-8-3Z M9 12l2 2 4-4'],
+            ['WhatsApp support', 'M5 19l1-3a8 8 0 1 1 3 3l-4 0Z M9 9c1 3 3 5 6 6'],
+          ].map(([label, path]) => <div key={label} className="flex items-center gap-3">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" className="h-6 w-6 shrink-0"><path d={path} /></svg>
+            <span>{label}</span>
+          </div>)}
+        </div>
+        <ProductMakingVideo key={`${product.id}:${product.makingVideo?.videoUrl ?? ''}`} product={product} wide />
+      </div>}
       {isZoomOpen && (
         <ImageZoomViewer
           image={getProductImageUrl(activeImage, 1600)}

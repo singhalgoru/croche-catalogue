@@ -104,6 +104,42 @@ it('shows age-suitability guidance for toys and links hair accessories to their 
     .toBe('/how-to-style-crochet-gajra/');
 });
 
+it('places desktop purchase actions before closed details and one wide making video', () => {
+  cleanup();
+  vi.stubGlobal('matchMedia', vi.fn(() => ({
+    matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
+  })));
+  try {
+    const toy = { ...product, category: 'Toys', materials: 'Cotton', dimensions: '12 cm',
+      careInstructions: 'Hand wash', makingVideo: { videoUrl: '/video.mp4', posterUrl: '/poster.webp',
+        width: 1280, height: 720, durationSeconds: 20 } };
+    const { container } = render(<ProductModal presentation="page" product={toy} currentIndex={0} totalProducts={1}
+      onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} onAddToCart={vi.fn()} />);
+    const actions = screen.getByLabelText('Product purchase actions');
+    expect(actions.className.split(' ')).toContain('fixed');
+    expect(actions.className.split(' ')).toContain('md:static');
+    expect(actions.contains(screen.getByRole('button', { name: /Add to cart/ }))).toBe(true);
+    expect(actions.contains(screen.getByRole('link', { name: 'Ask on WhatsApp' }))).toBe(true);
+    expect(actions.contains(screen.getByRole('button', { name: 'Share this product' }))).toBe(true);
+    const summaries = Array.from(container.querySelectorAll('summary'));
+    expect(summaries.map(item => item.textContent)).toEqual(expect.arrayContaining([
+      'Materials', 'Size', 'Care', 'Delivery and returns', 'Toy suitability',
+    ]));
+    expect(summaries.every(item => !item.parentElement?.hasAttribute('open'))).toBe(true);
+    expect(actions.compareDocumentPosition(summaries[0]) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(container.querySelectorAll('#making-video')).toHaveLength(1);
+    expect(container.querySelector('#making-video video')?.className).toContain('aspect-video');
+    const videoSection = container.querySelector<HTMLElement>('#making-video')!;
+    videoSection.scrollIntoView = vi.fn();
+    const play = vi.spyOn(HTMLMediaElement.prototype, 'play').mockResolvedValue();
+    fireEvent.click(screen.getByRole('link', { name: 'Watch making video for Crochet Rose' }));
+    expect(videoSection.scrollIntoView).toHaveBeenCalled();
+    expect(play).toHaveBeenCalled();
+    play.mockRestore();
+    expect(screen.getByLabelText('Shopping benefits')).toBeTruthy();
+  } finally { cleanup(); vi.unstubAllGlobals(); }
+});
+
 it('counts one product view per open, not per rotated or selected image', () => {
   vi.useFakeTimers();
   trackProductViewed.mockClear();
@@ -175,13 +211,14 @@ const renderModalWithCart = () => {
 const touch = (clientX: number, clientY: number) => ({ clientX, clientY });
 
 describe('ProductModal touch controls', () => {
-  it('shows dispatch and shipping expectations beside the purchase actions', () => {
+  it('shows dispatch and shipping expectations in the page, outside purchase actions', () => {
     render(<ProductModal product={product} presentation="page" currentIndex={0} totalProducts={1}
       onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} />);
     const actions = screen.getAllByLabelText('Product purchase actions');
     const summaries = screen.getAllByRole('region', { name: 'Delivery summary' });
-    expect(summaries).toHaveLength(actions.length);
-    actions.forEach((action, index) => expect(action.contains(summaries[index])).toBe(true));
+    expect(summaries).toHaveLength(1);
+    expect(actions[0].contains(summaries[0])).toBe(false);
+    expect(actions[0].textContent).not.toContain('₹0');
     const assurance = summaries[0];
     expect(assurance.textContent).toContain('Within 5 days');
     expect(assurance.textContent).toContain('transit varies by destination');
@@ -259,22 +296,21 @@ describe('ProductModal touch controls', () => {
     expect(screen.getByText('Cotton yarn').closest('details')?.open).toBe(false);
   });
 
-  it('keeps specifications and care visible upfront on the full product page', () => {
+  it('collapses specifications and care on the mobile product page', () => {
     const { container } = render(
       <ProductModal presentation="page" product={{ ...product, materials: 'Cotton yarn',
         dimensions: 'Approx. 10 cm', includedItems: 'One rose', careInstructions: 'Spot clean gently.' }}
         currentIndex={0} totalProducts={1} onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} />,
     );
-    expect(container.querySelectorAll('details')).toHaveLength(2);
-    expect(Array.from(container.querySelectorAll('summary'), node => node.textContent)).toEqual(['Delivery and returns', 'Before you order']);
+    expect(Array.from(container.querySelectorAll('summary'), node => node.textContent)).toEqual(['Product details', 'Care instructions', 'Delivery and returns', 'Before you order']);
     expect(screen.getByText(/does not take payment or confirm an order/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Shipping information' }).getAttribute('href')).toBe('/faq/#faq-delivery');
     expect(screen.getByRole('link', { name: 'Payment information' }).getAttribute('href')).toBe('/faq/#payment-options');
-    expect(screen.getByRole('heading', { name: 'Product details', level: 2 })).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Care instructions', level: 2 })).toBeTruthy();
-    expect(screen.getByText('Cotton yarn').closest('details')).toBeNull();
+    expect(screen.getByText('Cotton yarn').closest('details')?.open).toBe(false);
+    fireEvent.click(screen.getByText('Product details'));
+    expect(screen.getByText('Cotton yarn').closest('details')?.open).toBe(true);
     const share = screen.getByRole('button', { name: 'Share this product' });
-    expect(share.parentElement?.getAttribute('aria-label')).toBe('Product purchase actions');
+    expect(screen.getByLabelText('Product purchase actions').contains(share)).toBe(false);
     fireEvent.click(share);
     expect(share.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getByRole('dialog', { name: 'Share product' })).toBeTruthy();

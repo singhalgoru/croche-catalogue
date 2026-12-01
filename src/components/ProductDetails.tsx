@@ -1,8 +1,18 @@
 import { PRODUCT_DETAIL_FIELDS, type ProductDetailValues } from '../utils/productDetails';
 
 export default function ProductDetails({
-  product, collapsible = true,
-}: { product: ProductDetailValues; collapsible?: boolean }) {
+  product, collapsible = true, individual = false,
+}: { product: ProductDetailValues; collapsible?: boolean; individual?: boolean }) {
+  if (individual) {
+    const fields = PRODUCT_DETAIL_FIELDS.filter(field => product[field.key]?.trim());
+    if (!fields.length) return null;
+    return <>
+      {fields.map(({ key, label }) => <details key={key} className="border-b border-cocoa/15 py-2 text-sm text-cocoa">
+        <summary className="cursor-pointer font-semibold">{key === 'dimensions' ? 'Size' : key === 'careInstructions' ? 'Care' : label}</summary>
+        <p className="mt-3 whitespace-pre-line break-words text-cocoa/80">{product[key]?.trim()}</p>
+      </details>)}
+    </>;
+  }
   const specifications = PRODUCT_DETAIL_FIELDS.filter(
     (field) => field.key !== 'careInstructions' && product[field.key]?.trim(),
   );

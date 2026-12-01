@@ -761,6 +761,7 @@ function App() {
       {cartNotifications}
       <Header
         compact={Boolean(pageReference || watchReference)}
+        compactProduct={Boolean(pageReference)}
         alignLogoLeft={Boolean(pageReference || watchReference)}
         showHeading={!pageReference && !watchReference}
         showInstallPrompt={!pageReference && !watchReference}
@@ -812,7 +813,7 @@ function App() {
           })()}
         </main>
       ) : pageReference ? (
-        <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 sm:py-8">
+        <main className="mx-auto w-full max-w-6xl flex-1 space-y-4 px-4 py-4 sm:py-8 lg:max-w-[1280px] lg:space-y-8">
           <a
             href={import.meta.env.BASE_URL}
             onClick={(event) => {
@@ -821,7 +822,7 @@ function App() {
               const depth = window.history.state?.catalogueDepth;
               window.history.go(-(typeof depth === 'number' ? depth : 1));
             }}
-            className="inline-block py-2 text-sm font-semibold text-cocoa underline underline-offset-4"
+            className={`${selectedProduct && !window.history.state?.returnToCheckout ? 'hidden sm:inline-block' : 'inline-block'} py-2 text-sm font-semibold text-cocoa underline underline-offset-4`}
           >
             {window.history.state?.returnToCheckout ? 'Back to cart' : 'Back to collection'}
           </a>
