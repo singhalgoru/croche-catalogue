@@ -109,6 +109,29 @@ it('normalizes and validates required contact and address fields', () => {
   for (const invalid of [{ phone: '123' }, { email: 'invalid' }, { pincode: '000000' },
     { addressLine1: 'a' }, { city: '' }, { state: '' }]) expect(validateDeliveryDetails({ ...details, ...invalid })).not.toBeNull();
 });
+it('rejects repeated placeholder phone and street text without rejecting normal addresses', () => {
+  expect(validateDeliveryDetails({ ...details, phone: '9999999999' })).toContain('mobile');
+  expect(validateDeliveryDetails({ ...details, addressLine1: 'testtesttesttesttesttest street' })).toContain('repeated');
+  expect(validateDeliveryDetails({ ...details, addressLine1: '11 Test Street, Block A' })).toBeNull();
+});
+it('keeps obvious placeholder details from being saved', async () => {
+  const save = vi.fn();
+  render(<CustomerFunnel cart={cart} busy={false} onSave={save} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Continue with delivery details' }));
+  fireEvent.change(await screen.findByLabelText('Recipient name'), { target: { value: details.name } });
+  fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: '9999999999' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to address' }));
+  expect(screen.getByRole('alert').textContent).toContain('mobile');
+  fireEvent.change(screen.getByLabelText('Mobile number'), { target: { value: details.phone } });
+  fireEvent.click(screen.getByRole('button', { name: 'Continue to address' }));
+  for (const [label, value] of [['House / building and street', 'testtesttesttesttesttest street'],
+    ['City', details.city], ['State', details.state], ['Pincode', details.pincode]]) {
+    fireEvent.change(screen.getByLabelText(label), { target: { value } });
+  }
+  fireEvent.click(screen.getByRole('button', { name: 'Save and review' }));
+  expect(screen.getByRole('alert').textContent).toContain('repeated');
+  expect(save).not.toHaveBeenCalled();
+});
 it('includes saved details and requested coupon in both enquiry channels when its terms are unknown', () => {
   const order = { ...cart, deliveryDetails: details, deliveryPinCode: details.pincode, welcomeCouponCode: 'WELCOME-TEST' };
   for (const message of [buildWhatsAppCartMessage(order), buildEmailCartBody(order)]) {

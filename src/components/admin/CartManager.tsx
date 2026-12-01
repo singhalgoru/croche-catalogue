@@ -4,6 +4,7 @@ import type { AdminCart, CartSessionBlock } from '../../types/cart';
 import { formatINR } from '../../utils/currency';
 import { formatDeliveryDays } from '../../utils/deliveryEstimate';
 import { deliveryAddressText } from '../../utils/customer';
+import { cartQualityFlags } from '../../utils/cartQuality';
 
 export default function CartManager() {
   const [carts, setCarts] = useState<AdminCart[]>([]);
@@ -15,6 +16,7 @@ export default function CartManager() {
   const [blocks, setBlocks] = useState<CartSessionBlock[]>([]);
   const [blockId, setBlockId] = useState<string | null>(null);
   const [couponConfirmId, setCouponConfirmId] = useState<string | null>(null);
+  const [reviewOnly, setReviewOnly] = useState(false);
 
   const loadCarts = useCallback(async () => {
     setIsLoading(true);
@@ -108,6 +110,10 @@ export default function CartManager() {
           These are customer product interests, not completed orders. Saved contact and delivery
           details are shopper-provided.
         </p>
+        <label className="mt-3 flex items-center gap-2 text-sm">
+          <input type="checkbox" checked={reviewOnly} onChange={event => setReviewOnly(event.target.checked)} />
+          Show only carts needing review
+        </label>
         {error && (
           <p className="mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700">
             {error}
@@ -118,8 +124,12 @@ export default function CartManager() {
             No active customer carts yet.
           </p>
         )}
+        {!isLoading && !error && reviewOnly && carts.length > 0 && !carts.some(cart => cartQualityFlags(cart).length > 0) && (
+          <p className="mt-5 text-sm text-cocoa/65">No carts currently have review flags.</p>
+        )}
         <div className="mt-5 space-y-4">
-          {carts.map((cart) => {
+          {carts.filter(cart => !reviewOnly || cartQualityFlags(cart).length > 0).map((cart) => {
+            const flags = cartQualityFlags(cart);
             const total = cart.items.reduce(
               (sum, item) => sum + (item.unitPrice ?? 0) * item.quantity,
               0,
@@ -130,6 +140,11 @@ export default function CartManager() {
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div className="min-w-0">
                     <h3 className="font-heading text-lg font-bold text-cocoa">{cart.reference}</h3>
+                    {flags.length > 0 && <div className="mt-2 rounded-lg border border-amber-300 bg-amber-50 p-2 text-xs text-cocoa">
+                      <p className="font-semibold">Check details before follow-up or fulfilment</p>
+                      <ul className="mt-1 list-inside list-disc">{flags.map(flag => <li key={flag}>{flag}</li>)}</ul>
+                      <p className="mt-1">These are review signals, not proof of fraud.</p>
+                    </div>}
                     <p className="text-xs text-cocoa/55">
                       Last activity {new Date(cart.updatedAt).toLocaleString()}
                     </p>

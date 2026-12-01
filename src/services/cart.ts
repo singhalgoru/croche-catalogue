@@ -6,6 +6,7 @@ import type { AdminCart, Cart, CartCoupon, CartItem, CartSessionBlock } from '..
 import type { DeliveryDetails, ReorderResult } from '../types/customer';
 import { normalizeDeliveryPin } from '../utils/deliveryPin';
 import { isDeliveryEstimateOutdated } from '../utils/deliveryEstimate';
+import { validateDeliveryDetails } from '../utils/customer';
 import { requestCartCaptcha } from './cartCaptcha';
 import {
   clampCartQuantity,
@@ -499,6 +500,8 @@ export async function fetchAdminCarts(): Promise<AdminCart[]> {
 }
 
 export async function saveCartDeliveryDetails(details: DeliveryDetails): Promise<Cart> {
+  const validation = validateDeliveryDetails(details);
+  if (validation) throw new Error(validation);
   const client = await loadSupabase();
   if (!client) throw new Error('Delivery details require an online cart.');
   const cart = await loadRemoteCart();
