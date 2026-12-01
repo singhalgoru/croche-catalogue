@@ -4,9 +4,9 @@ import { payuRequestHash, payuVerifyPaymentHash } from './payu.ts';
 
 const paymentUrl = 'https://test.payu.in/_payment';
 const verifyUrl = 'https://test.payu.in/merchant/postservice.php?form=2';
-const productinfo = 'Luvia test checkout';
+export const payuTestProductInfo = 'Luvia test checkout';
 
-function config() {
+export function payuTestConfig() {
   const key = Deno.env.get('PAYU_TEST_KEY');
   const salt = Deno.env.get('PAYU_TEST_SALT');
   const url = Deno.env.get('SUPABASE_URL');
@@ -16,12 +16,31 @@ function config() {
   return { key, salt, url, anon, service };
 }
 
-function paise(value: unknown): number | null {
+export function payuAmountPaise(value: unknown): number | null {
   if (typeof value !== 'string' && typeof value !== 'number') return null;
   const match = /^(\d{1,8})(?:\.(\d{1,2}))?$/.exec(String(value));
   if (!match) return null;
   const result = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
   return Number.isSafeInteger(result) ? result : null;
+}
+
+export async function fetchVerifiedPayUTestPayment(
+  key: string, salt: string, transactionId: string, amountPaise: number,
+): Promise<string | null> {
+  const params = new URLSearchParams({
+    key, command: 'verify_payment', var1: transactionId,
+    hash: await payuVerifyPaymentHash(key, transactionId, salt),
+  });
+  const response = await fetch(verifyUrl, { method: 'POST', body: params, signal: AbortSignal.timeout(15000) });
+  if (!response.ok) throw new Error(`PayU test verification returned HTTP ${response.status}.`);
+  const result = await response.json();
+  const payment = result?.transaction_details?.[transactionId];
+  if (result?.status !== 1 || !payment || payment.status !== 'success'
+    || (payment.unmappedstatus && payment.unmappedstatus !== 'captured')
+    || payment.txnid !== transactionId || typeof payment.mihpayid !== 'string'
+    || !/^[1-9]\d{0,39}$/.test(payment.mihpayid)
+    || payuAmountPaise(payment.transaction_amount ?? payment.amt) !== amountPaise) return null;
+  return payment.mihpayid;
 }
 
 interface SavedCheckout {
@@ -65,7 +84,7 @@ export async function handlePayUTestCheckout(request: Request, action: 'create' 
     return json({ error: 'A name, email and valid Indian mobile number are required.' }, 400);
   }
   try {
-    const { key, salt, url, anon, service } = config();
+    const { key, salt, url, anon, service } = payuTestConfig();
     const client = createClient(url, anon, { global: { headers: { Authorization: authorization } }, auth: { persistSession: false } });
     const { data: auth, error: authError } = await client.auth.getUser();
     if (authError || !auth.user?.email_confirmed_at || auth.user.is_anonymous) {
@@ -101,7 +120,7 @@ export async function handlePayUTestCheckout(request: Request, action: 'create' 
       if (data.verified) return json({ error: 'This test payment is already verified.' }, 409);
       const callback = `${url.replace(/\/$/, '')}/functions/v1/payu-test-return`;
       const fields = {
-        key, txnid: data.transaction_id, amount: (data.amount_paise / 100).toFixed(2), productinfo,
+        key, txnid: data.transaction_id, amount: (data.amount_paise / 100).toFixed(2), productinfo: payuTestProductInfo,
         firstname: data.customer_name, email: data.email, phone: data.customer_phone.slice(3),
         surl: callback, furl: callback,
       };
@@ -119,26 +138,15 @@ export async function handlePayUTestCheckout(request: Request, action: 'create' 
     if (!checkout || typeof checkout.transaction_id !== 'string') return json({ error: 'PayU test checkout not found.' }, 404);
     if (checkout.payment_id) return json({ success: true, payment_id: checkout.payment_id, reference: order.reference, test_mode: true });
 
-    const params = new URLSearchParams({
-      key, command: 'verify_payment', var1: checkout.transaction_id,
-      hash: await payuVerifyPaymentHash(key, checkout.transaction_id, salt),
-    });
-    const response = await fetch(verifyUrl, { method: 'POST', body: params, signal: AbortSignal.timeout(15000) });
-    if (!response.ok) throw new Error(`PayU test verification returned HTTP ${response.status}.`);
-    const result = await response.json();
-    const payment = result?.transaction_details?.[checkout.transaction_id];
-    if (result?.status !== 1 || !payment || payment.status !== 'success'
-      || (payment.unmappedstatus && payment.unmappedstatus !== 'captured')
-      || payment.txnid !== checkout.transaction_id || typeof payment.mihpayid !== 'string'
-      || !/^[1-9]\d{0,39}$/.test(payment.mihpayid)
-      || paise(payment.transaction_amount ?? payment.amt) !== order.total_paise) {
+    const paymentId = await fetchVerifiedPayUTestPayment(key, salt, checkout.transaction_id, order.total_paise);
+    if (!paymentId) {
       return json({ error: 'Test payment is not confirmed. Retry verification; do not pay again.' }, 409);
     }
     const { error: saveError } = await admin.rpc('verify_payu_test_checkout', {
-      target_order_id: order.id, owner_id: auth.user.id, provider_payment_id: payment.mihpayid, amount_paise: order.total_paise,
+      target_order_id: order.id, owner_id: auth.user.id, provider_payment_id: paymentId, amount_paise: order.total_paise,
     });
     if (saveError) throw new Error(`Unable to record test payment: ${saveError.message}`);
-    return json({ success: true, payment_id: payment.mihpayid, reference: order.reference, test_mode: true });
+    return json({ success: true, payment_id: paymentId, reference: order.reference, test_mode: true });
   } catch (error) {
     console.error('PayU test checkout failed:', error instanceof Error ? error.message : 'Provider error');
     return json({ error: action === 'verify'

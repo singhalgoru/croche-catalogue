@@ -53,6 +53,9 @@ verify_jwt = true
 [functions.payu-test-return]
 verify_jwt = false
 
+[functions.payu-test-webhook]
+verify_jwt = false
+
 [functions.create-live-order]
 verify_jwt = true
 

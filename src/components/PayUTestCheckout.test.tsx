@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import PayUTestCheckout from './PayUTestCheckout';
 import type { Cart } from '../types/cart';
 
@@ -38,4 +38,18 @@ it('recovers an earlier test and does not claim success when verification fails'
   mocks.verify.mockResolvedValueOnce('TEST-1');
   fireEvent.click(screen.getByRole('button', { name: 'Verify PayU test payment' }));
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Test payment verified'));
+});
+
+it('refreshes an unresolved test when the webhook records its payment', async () => {
+  const interval = vi.spyOn(window, 'setInterval');
+  mocks.recover.mockResolvedValueOnce({ requestKey: 'saved', reference: 'TEST-1', verified: false });
+  render(<PayUTestCheckout cart={cart} disabled={false} />);
+  await screen.findByRole('button', { name: 'Verify PayU test payment' });
+  await waitFor(() => expect(interval.mock.calls.some(([, delay]) => delay === 5000)).toBe(true));
+  const refresh = interval.mock.calls.find(([, delay]) => delay === 5000)?.[0];
+  mocks.recover.mockResolvedValueOnce({ requestKey: 'saved', reference: 'TEST-1', verified: true });
+  if (typeof refresh !== 'function') throw new Error('Status refresh was not scheduled.');
+  await act(async () => { refresh(); });
+  expect(screen.getByRole('status').textContent).toContain('Test payment verified');
+  expect(mocks.verify).not.toHaveBeenCalled();
 });

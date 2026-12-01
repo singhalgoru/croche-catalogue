@@ -32,6 +32,24 @@ export default function PayUTestCheckout({ cart, disabled }: { cart: Cart; disab
     return () => { active = false; };
   }, [cart.id, attempt]);
 
+  useEffect(() => {
+    if (!checkout || checkout.verified || busy) return;
+    const requestKey = checkout.requestKey;
+    let active = true;
+    const timer = window.setInterval(() => {
+      void recoverPayUTestCheckout(cart.id).then(saved => {
+        if (!active || !saved?.verified || saved.requestKey !== requestKey) return;
+        setCheckout(saved);
+        setMessage(`Test payment verified (${saved.reference}). No real order was placed; your cart is unchanged.`);
+      }).catch(error => {
+        if (!active) return;
+        console.error('Unable to refresh PayU test status:', error);
+        setMessage('Automatic test status refresh failed. Use Verify PayU test payment to retry.');
+      });
+    }, 5000);
+    return () => { active = false; window.clearInterval(timer); };
+  }, [cart.id, checkout, busy]);
+
   const start = async () => {
     if (busy || disabled || failed || locked.current) return;
     locked.current = true;
