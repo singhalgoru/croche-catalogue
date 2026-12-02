@@ -46,6 +46,8 @@ export default function PaymentSettings() {
         </label>
         <p className="text-sm text-cocoa/70">PayU: sandbox only. Live customer payments are not available yet.</p>
         <p className="text-sm text-cocoa/70">CCAvenue: sandbox only. Live customer payments are not available yet.</p>
+        <p className="text-sm text-cocoa/70">PhonePe: sandbox only. Live customer payments are not available yet.</p>
+        <p className="text-sm text-cocoa/70">Cashfree: sandbox only. Live customer payments are not available yet.</p>
         <p className="text-sm text-cocoa/70">When no live gateway is enabled, customers can contact us on WhatsApp for payment and order confirmation.</p>
         <button type="submit" disabled={busy} className="min-h-11 justify-self-start rounded-full bg-cocoa px-5 py-2 font-semibold text-cream disabled:opacity-60">
           {busy ? 'Saving…' : 'Save payment settings'}

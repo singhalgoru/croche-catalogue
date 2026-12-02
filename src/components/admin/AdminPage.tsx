@@ -29,6 +29,8 @@ import SpotlightSettings from './SpotlightSettings';
 import MaterialsPanel from './MaterialsPanel';
 import PayUAdminTest from './PayUAdminTest';
 import CCAvenueAdminTest from './CCAvenueAdminTest';
+import PhonePeAdminTest from './PhonePeAdminTest';
+import CashfreeAdminTest from './CashfreeAdminTest';
 import PaymentSettings from './PaymentSettings';
 
 const ADMIN_MANIFEST_HREF = `${import.meta.env.BASE_URL}admin-manifest.webmanifest`;
@@ -306,7 +308,7 @@ export default function AdminPage({ onProductPublished }: Props) {
         )}
         {activityError && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{activityError}</p>}
 
-        <AdminWorkspace initialSection={['payu_test_return', 'ccavenue_test_return'].some(key => new URLSearchParams(window.location.search).has(key)) ? 'Settings' : 'Products'} onSectionChange={section => {
+        <AdminWorkspace initialSection={['payu_test_return', 'ccavenue_test_return', 'phonepe_test_return', 'cashfree_test_return'].some(key => new URLSearchParams(window.location.search).has(key)) ? 'Settings' : 'Products'} onSectionChange={section => {
           if (section === 'Financial snapshots') setSnapshotRefreshKey(current => current + 1);
           if (section === 'Artisans') setArtisansOpened(true);
           if (section === 'Customer Love') setCustomerLoveOpened(true);
@@ -333,6 +335,8 @@ export default function AdminPage({ onProductPublished }: Props) {
             <IntegrationSettings />
             {import.meta.env.VITE_ENABLE_PAYU_TEST_CHECKOUT === 'true' && <PayUAdminTest />}
             {import.meta.env.VITE_ENABLE_CCAVENUE_TEST_CHECKOUT === 'true' && <CCAvenueAdminTest />}
+            {import.meta.env.VITE_ENABLE_PHONEPE_TEST_CHECKOUT === 'true' && <PhonePeAdminTest />}
+            {import.meta.env.VITE_ENABLE_CASHFREE_TEST_CHECKOUT === 'true' && <CashfreeAdminTest />}
             <AdminUsers />
             <WelcomeOfferManager />
             <CouponGenerator />

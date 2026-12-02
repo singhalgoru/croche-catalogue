@@ -65,6 +65,12 @@ verify_jwt = true
 [functions.ccavenue-test-return]
 verify_jwt = false
 
+[functions.phonepe-test-checkout]
+verify_jwt = true
+
+[functions.cashfree-test-checkout]
+verify_jwt = true
+
 [functions.create-live-order]
 verify_jwt = true
 

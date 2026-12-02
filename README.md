@@ -9,7 +9,7 @@ an India-based handmade crochet brand.
 - Shop online within India or enquire about customised and international orders.
 - Manage products, orders, business records and artisan collaborations.
 - Manage live payment availability and offer WhatsApp ordering when online payments are unavailable.
-- Test CCAvenue hosted checkout separately in the admin sandbox.
+- Test CCAvenue, PhonePe and Cashfree hosted checkouts separately in admin sandboxes.
 - Choose a homepage spotlight product and wording, or show the latest available product automatically.
 - Reuse saved material and supplier names when recording purchases.
 - Discover Luvia products on Pinterest.
