@@ -4,6 +4,7 @@ import { fetchLiveCheckoutRecovery, fetchLiveCheckoutStatus, type LiveCheckoutRe
   type LiveGatewaySettings, type LivePaymentProvider } from '../services/checkout';
 import RazorpayCheckout from './RazorpayCheckout';
 import CashfreeCheckout from './CashfreeCheckout';
+import { getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
 
 interface Props {
   cart: Cart;
@@ -63,6 +64,8 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
   if (error) return <div className="mt-2">
     <p role="alert" className="text-sm text-red-700">{error}</p>
     <button type="button" className="min-h-11 underline" onClick={() => setAttempt(value => value + 1)}>Retry payment status check</button>
+    <a href={getCheckoutSupportWhatsAppLink(cart)} target="_blank" rel="noopener noreferrer"
+      className="mt-2 block text-sm underline">Get payment help on WhatsApp</a>
   </div>;
   if (!locked && !confirmationOnly && !settings.razorpay && !settings.cashfree) return null;
   const activeProvider = !locked && !confirmationOnly && !settings[provider]

@@ -6,7 +6,7 @@ import { formatINR } from '../utils/currency';
 import { getPublicVariantPrice } from '../utils/productPrice';
 import { getProductImageUrl } from '../utils/productImageUrl';
 import { productImageProtection } from '../utils/imageProtection';
-import { getCartWhatsAppLink } from '../utils/whatsapp';
+import { getCartWhatsAppLink, getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
 import { getCartEmailLink, getCartEmailText, getCartGmailLink, ORDERS_EMAIL } from '../utils/email';
 import { MailIcon, WhatsAppIcon } from './SocialIcons';
 import CartDeliveryPin from './CartDeliveryPin';
@@ -559,6 +559,8 @@ export default function CartDrawer({
               <p role="alert" className="text-xs text-red-700">{checkoutError}</p>
               <button type="button" onClick={() => { setCheckoutError(''); setCheckoutAttempt(attempt => attempt + 1); }}
                 className="min-h-11 text-sm font-semibold underline">Retry checkout options</button>
+              <a href={getCheckoutSupportWhatsAppLink(checkoutCart ?? undefined)} target="_blank" rel="noopener noreferrer"
+                className="block text-sm underline">Get payment help on WhatsApp</a>
             </div>}
             {liveCheckout === null && !checkoutError && <p role="status" className="mt-2 text-xs text-cocoa/70">Loading checkout options…</p>}
             <div hidden={isPage && pageStep !== 'review' && pageStep !== 'confirmation'}>

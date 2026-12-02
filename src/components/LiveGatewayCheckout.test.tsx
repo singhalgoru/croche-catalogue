@@ -45,6 +45,7 @@ it('fails closed when the earlier payment lookup fails', async () => {
   mocks.recovery.mockRejectedValue(new Error('Payment status unavailable'));
   render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
   expect((await screen.findByRole('alert')).textContent).toContain('Payment status unavailable');
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Open Cashfree' })).toBeNull();
 });

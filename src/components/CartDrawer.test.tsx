@@ -29,6 +29,7 @@ it('does not show assisted ordering while checkout settings are loading or faile
   expect(screen.queryByLabelText('Send cart to Luvia on WhatsApp')).toBeNull();
   await act(async () => { rejectSettings(new Error('Checkout options are unavailable.')); });
   expect(screen.getByRole('alert').textContent).toContain('Checkout options are unavailable');
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
   expect(screen.queryByLabelText('Send cart to Luvia on WhatsApp')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Retry checkout options' }));
   expect(await screen.findByLabelText('Send cart to Luvia on WhatsApp')).toBeTruthy();
