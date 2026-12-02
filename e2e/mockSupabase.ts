@@ -469,6 +469,10 @@ export async function installMockSupabase(
       await json(route, { id: true, live_enabled: false });
       return;
     }
+    if (pathname === '/rest/v1/rpc/get_live_checkout_recovery' || pathname === '/rest/v1/rpc/get_live_checkout_status') {
+      await json(route, null);
+      return;
+    }
     if (pathname === '/rest/v1/rpc/get_admin_customer_summary') {
       await json(route, { total: 0, verified: 0, pendingActivation: 0, welcomeEmailsSent: 0, totalPurchases: 0, customers: [] });
       return;

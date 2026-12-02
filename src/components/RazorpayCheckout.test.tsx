@@ -136,6 +136,29 @@ it('syncs a paid live checkout from another device before another payment can st
   expect(screen.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeTruthy();
   expect(createOrder).not.toHaveBeenCalled();
 });
+it('continues recovering and confirming an earlier payment when new payments are disabled', async () => {
+  let confirmStatus!: (result: { status: string; reference: string }) => void;
+  status.mockReturnValue(new Promise(resolve => { confirmStatus = resolve; }));
+  recovery.mockResolvedValue({ requestKey: 'remote-request', status: 'link_created', reference: 'LUV-REMOTE', cartMatches: true });
+  render(<RazorpayCheckout cart={cart} disabled={false} live allowNewPayments={false} />);
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('unconfirmed payment (LUV-REMOTE)'));
+  expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
+  confirmStatus({ status: 'paid', reference: 'LUV-REMOTE' });
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeTruthy());
+  expect(createOrder).not.toHaveBeenCalled();
+});
+it('still retries an existing payment verification when new payments are disabled', async () => {
+  sessionStorage.setItem(`luvia-checkout-live-${cart.id}`, JSON.stringify({
+    request: { fingerprint: 'saved-cart', key: 'saved-request' },
+    pending: { razorpay_order_id: 'order_test', razorpay_payment_id: 'pay_test', razorpay_signature: 'signature' },
+    verified: false,
+  }));
+  render(<RazorpayCheckout cart={cart} disabled={false} live allowNewPayments={false} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Retry payment verification' }));
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeTruthy());
+  expect(createOrder).not.toHaveBeenCalled();
+});
 it('replaces a browser request left behind by a previously blocked attempt with the real server checkout', async () => {
   sessionStorage.setItem(`luvia-checkout-live-${cart.id}`, JSON.stringify({
     request: { fingerprint: 'rejected-browser-request', key: 'not-created-on-server' }, pending: null, verified: false,
@@ -178,7 +201,7 @@ it('rechecks a paid order on confirmation refresh even after the server clears t
   render(<RazorpayCheckout cart={cart} disabled live confirmationOnly onConfirmed={confirmed} />);
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Order confirmed — LUV-REFRESHED'));
   expect(status).toHaveBeenCalledWith('paid-request');
-  expect(confirmed).toHaveBeenCalledTimes(1);
+  await waitFor(() => expect(confirmed).toHaveBeenCalledTimes(1));
   expect(createOrder).not.toHaveBeenCalled();
   expect(purchase).toHaveBeenCalledWith('paid-request');
   expect(screen.queryByRole('button', { name: 'Proceed to payment' })).toBeNull();
@@ -353,6 +376,16 @@ it('offers generic support when the payment order cannot be created', async () =
   await proceed();
   await waitFor(() => expect(screen.getByRole('heading', { name: 'We could not complete your payment.' })).toBeTruthy());
   expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
+});
+
+it('offers support and no retry if the gateway was disabled after checkout loaded', async () => {
+  createOrder.mockRejectedValueOnce(new Error('Online payments are not enabled yet.'));
+  render(<RazorpayCheckout cart={cart} disabled={false} live />);
+  await proceed();
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Online payments are temporarily unavailable.' })).toBeTruthy());
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
+  expect(open).not.toHaveBeenCalled();
 });
 
 it('treats dismissal during a UPI handoff as unconfirmed, then accepts a delayed successful callback', async () => {

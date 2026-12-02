@@ -100,6 +100,35 @@ test('cart uses a full-width page with products before the summary on short scre
   await expect(cart.getByRole('region', { name: 'Free delivery' })).toContainText('Add ₹151 more in items for free delivery!');
 });
 
+test('offers WhatsApp help when online payment is disabled', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  await page.route('**/rest/v1/rpc/save_cart_delivery_details', async route => {
+    const body = route.request().postDataJSON();
+    const cart = state.carts.find(item => item.id === body.target_cart_id);
+    if (!cart) throw new Error('Missing cart');
+    Object.assign(cart, { cart_delivery_details: { details: body.delivery, welcome_coupons: null } });
+    await route.fulfill({ json: body.delivery });
+  });
+  await page.goto('./');
+  await page.getByRole('article', { name: 'Product: Rose Charm' })
+    .getByRole('button', { name: 'Add to cart — Rose Charm' }).click();
+  await page.getByRole('button', { name: 'Open cart with 1 item', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue with delivery details' }).click();
+  await page.getByLabel('Recipient name').fill('Guest Buyer');
+  await page.getByLabel('Mobile number', { exact: true }).fill('9876543210');
+  await page.getByRole('button', { name: 'Continue to address' }).click();
+  await page.getByLabel('House / building and street').fill('12 Guest Street');
+  await page.getByLabel('City', { exact: true }).fill('New Delhi');
+  await page.getByLabel('State', { exact: true }).fill('Delhi');
+  await page.getByRole('region', { name: 'Order details' }).getByLabel('Pincode', { exact: true }).fill('110001');
+  await page.getByRole('button', { name: 'Save and review' }).click();
+  await expect(page.getByText(/Online payments are temporarily unavailable/)).toContainText('before paying again');
+  const whatsapp = page.getByRole('link', { name: 'Send cart to Luvia on WhatsApp' });
+  await expect(whatsapp).toBeVisible();
+  expect(decodeURIComponent((await whatsapp.getAttribute('href'))!)).toContain('check any earlier payment');
+  await expect(page.getByRole('button', { name: 'Proceed to payment' })).toHaveCount(0);
+});
+
 test('guest address is saved, reviewed, shared and restored without showing payment', async ({ page }) => {
   const analytics: unknown[][] = [];
   await page.exposeFunction('capturePurchaseIntent', (args: unknown[]) => analytics.push(args));

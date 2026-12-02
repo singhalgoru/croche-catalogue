@@ -9,8 +9,8 @@ vi.mock('../services/customer', () => ({ fetchWelcomeOffer: vi.fn() }));
 
 vi.mock('../services/checkout', () => ({ fetchLiveCheckoutEnabled: vi.fn().mockResolvedValue(false) }));
 vi.mock('./RazorpayCheckout', () => ({
-  default: ({ cart, live, onConfirmed }: { cart: Cart; live?: boolean; onConfirmed?: (request: string, cart: Cart) => void }) =>
-    live ? <button onClick={() => onConfirmed?.('verified-request', cart)}>Simulate verified payment</button> : null,
+  default: ({ cart, live, allowNewPayments, onConfirmed }: { cart: Cart; live?: boolean; allowNewPayments?: boolean; onConfirmed?: (request: string, cart: Cart) => void }) =>
+    live && allowNewPayments !== false ? <button onClick={() => onConfirmed?.('verified-request', cart)}>Simulate verified payment</button> : null,
 }));
 const cart: Cart = {
   id: 'cart', reference: 'CRT-TEST', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null,
@@ -32,6 +32,7 @@ it('does not show assisted ordering while checkout settings are loading or faile
   expect(screen.queryByLabelText('Send cart to Luvia on WhatsApp')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Retry checkout options' }));
   expect(await screen.findByLabelText('Send cart to Luvia on WhatsApp')).toBeTruthy();
+  expect(screen.getByText(/Online payments are temporarily unavailable/).textContent).toContain('before paying again');
 });
 
 it('does not offer assisted-order submission before the review step', async () => {

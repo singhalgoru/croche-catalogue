@@ -56,6 +56,15 @@ verify_jwt = false
 [functions.payu-test-webhook]
 verify_jwt = false
 
+[functions.create-ccavenue-test-order]
+verify_jwt = true
+
+[functions.recover-ccavenue-test-checkout]
+verify_jwt = true
+
+[functions.ccavenue-test-return]
+verify_jwt = false
+
 [functions.create-live-order]
 verify_jwt = true
 

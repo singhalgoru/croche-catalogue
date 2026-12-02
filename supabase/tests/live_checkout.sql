@@ -2,6 +2,7 @@ begin;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 create temporary table live_fixture as
 select gen_random_uuid() as owner_id,gen_random_uuid() as other_id,gen_random_uuid() as cart_id,
+  gen_random_uuid() as admin_factor_id,gen_random_uuid() as admin_session_id,
   gen_random_uuid() as other_cart_id,gen_random_uuid() as request_id,p.id as product_id,v.id as variant_id
 from public.products p join public.product_variants v on v.product_id=p.id limit 1;
 grant all on live_fixture to authenticated,service_role;
@@ -184,7 +185,16 @@ do $$ begin
 end $$;
 reset role;
 insert into public.catalogue_admins(user_id) select owner_id from live_fixture;
-select set_config('request.jwt.claims',json_build_object('sub',(select owner_id from live_fixture),'role','authenticated')::text,true);
+insert into auth.mfa_factors(id,user_id,factor_type,status,created_at,updated_at,secret)
+select admin_factor_id,owner_id,'totp','verified',now(),now(),'fixture' from live_fixture;
+insert into auth.sessions(id,user_id,factor_id,aal,created_at,updated_at)
+select admin_session_id,owner_id,admin_factor_id,'aal2',now(),now() from live_fixture;
+create function pg_temp.admin_claims() returns text language sql as $$
+  select jsonb_build_object('sub',owner_id,'role','authenticated','aal','aal2','session_id',admin_session_id,
+    'amr',jsonb_build_array(jsonb_build_object('method','totp','timestamp',floor(extract(epoch from now())))))::text
+  from live_fixture
+$$;
+select set_config('request.jwt.claims',pg_temp.admin_claims(),true);
 set local role authenticated;
 do $$ begin
   if not exists(select 1 from jsonb_array_elements(public.get_admin_live_orders()) o
@@ -202,7 +212,7 @@ grant select on hidden_order to authenticated;
 update public.payment_orders set status='link_created',razorpay_order_id='order_hiddenfixture'
 where id=(select (record).id from hidden_order);
 reset role;
-select set_config('request.jwt.claims',json_build_object('sub',(select owner_id from live_fixture),'role','authenticated')::text,true);
+select set_config('request.jwt.claims',pg_temp.admin_claims(),true);
 set local role authenticated;
 do $$
 declare rejected boolean:=false;
@@ -219,7 +229,7 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 update public.payment_orders set status='expired' where id=(select (record).id from hidden_order);
 reset role;
-select set_config('request.jwt.claims',json_build_object('sub',(select owner_id from live_fixture),'role','authenticated')::text,true);
+select set_config('request.jwt.claims',pg_temp.admin_claims(),true);
 set local role authenticated;
 do $$
 begin
@@ -237,7 +247,7 @@ select set_config('request.jwt.claims','{"role":"service_role"}',true);
 set local role service_role;
 update public.payment_orders set status='cancelled',admin_hidden_at=null where id=(select (record).id from hidden_order);
 reset role;
-select set_config('request.jwt.claims',json_build_object('sub',(select owner_id from live_fixture),'role','authenticated')::text,true);
+select set_config('request.jwt.claims',pg_temp.admin_claims(),true);
 set local role authenticated;
 select public.hide_cancelled_live_order((select (record).id from hidden_order));
 reset role;
@@ -256,7 +266,7 @@ begin
 end;
 $$;
 reset role;
-select set_config('request.jwt.claims',json_build_object('sub',(select owner_id from live_fixture),'role','authenticated')::text,true);
+select set_config('request.jwt.claims',pg_temp.admin_claims(),true);
 set local role authenticated;
 do $$
 begin

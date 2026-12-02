@@ -50,6 +50,15 @@ it('does not include a cart identifier in checkout support messages', async () =
   expect(text).not.toMatch(/CRT-|Cart reference|cart id/i);
 });
 
+it('asks the seller to check earlier payments when online checkout is unavailable', async () => {
+  const { getCartWhatsAppLink } = await import('./whatsapp');
+  const message = new URL(getCartWhatsAppLink({
+    id: 'cart', reference: 'CRT-TEST', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null, items: [],
+  }, true)).searchParams.get('text');
+  expect(message).toContain('Cart reference: CRT-TEST');
+  expect(message).toContain('check any earlier payment');
+});
+
 it('creates a buyer-sent WhatsApp message for an already verified order without exposing delivery details', async () => {
   const { getConfirmedOrderWhatsAppLink } = await import('./whatsapp');
   const link = new URL(getConfirmedOrderWhatsAppLink({

@@ -170,7 +170,7 @@ export default function CartDrawer({
   }, [pageStep, isLoading, checkoutCart]);
   const whatsappLink =
     checkoutCart && checkoutCart.items.length > 0
-      ? getCartWhatsAppLink(checkoutCart)
+      ? getCartWhatsAppLink(checkoutCart, liveCheckout === false)
       : '#';
   const emailLink =
     checkoutCart && checkoutCart.items.length > 0
@@ -549,7 +549,8 @@ export default function CartDrawer({
             </div>}
             {liveCheckout === null && !checkoutError && <p role="status" className="mt-2 text-xs text-cocoa/70">Loading checkout options…</p>}
             <div hidden={isPage && pageStep !== 'review' && pageStep !== 'confirmation'}>
-            {liveCheckout && checkoutCart && <RazorpayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} live
+            {liveCheckout !== null && checkoutCart && <RazorpayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} live
+              allowNewPayments={liveCheckout}
               stickyActions={isPage && pageStep === 'review'}
               confirmationOnly={pageStep === 'confirmation'}
               confirmationRequest={confirmationRequest}
@@ -563,6 +564,10 @@ export default function CartDrawer({
               }}
               disabled={pageStep === 'confirmation' || isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
                 || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />}
+            {liveCheckout === false && pageStep !== 'confirmation' && <p role="status" className="mt-3 text-sm text-cocoa">
+              Online payments are temporarily unavailable. Contact us on WhatsApp for help with payment and order confirmation.
+              If money was debited for an earlier payment, contact us before paying again. Your order is not confirmed until we verify it.
+            </p>}
             {liveCheckout === false && pageStep !== 'confirmation' && <div className={isPage && pageStep === 'review' ? 'checkout-step-actions' : 'mt-2 grid grid-cols-2 gap-2'}>
               <a
                 href={unavailableItemIds.size === 0 && belowMinimumItemIds.size === 0 ? whatsappLink : undefined}

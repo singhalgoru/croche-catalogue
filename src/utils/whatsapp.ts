@@ -47,8 +47,10 @@ export const getProductWhatsAppLink = (product: Product, variant?: ProductVarian
   );
 };
 
-export const getCartWhatsAppLink = (cart: Cart) =>
-  whatsappLink(buildWhatsAppCartMessage(cart));
+export const getCartWhatsAppLink = (cart: Cart, paymentHelp = false) =>
+  whatsappLink(paymentHelp
+    ? `${buildWhatsAppCartMessage(cart)}\n\nCart reference: ${cart.reference}\nPlease check any earlier payment before arranging another payment or confirming the order.`
+    : buildWhatsAppCartMessage(cart));
 
 export const getConfirmedOrderWhatsAppLink = (cart: Cart, orderReference: string) => {
   const items = cart.items.map(item =>

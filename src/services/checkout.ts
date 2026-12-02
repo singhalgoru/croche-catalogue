@@ -79,7 +79,15 @@ export async function fetchLiveCheckoutEnabled(): Promise<boolean> {
   if (!client) return false;
   const { data, error } = await client.from('checkout_settings').select('live_enabled').eq('id', true).single();
   if (error) throw new Error(`Unable to check online payment availability: ${error.message}`);
-  return data.live_enabled === true;
+  if (!data || typeof data.live_enabled !== 'boolean') throw new Error('Invalid online payment availability.');
+  return data.live_enabled;
+}
+export async function saveLiveCheckoutEnabled(enabled: boolean): Promise<void> {
+  const client = await loadSupabase();
+  if (!client) throw new Error('Saving payment settings requires an online connection.');
+  const { data, error } = await client.rpc('update_live_checkout_enabled', { p_enabled: enabled });
+  if (error) throw new Error(`Unable to save payment settings: ${error.message}`);
+  if (data !== true) throw new Error('Invalid payment settings save confirmation.');
 }
 export async function fetchLiveCheckoutStatus(requestId: string): Promise<{ status: string; reference: string } | null> {
   const client = await loadSupabase();
@@ -183,6 +191,40 @@ export function saveCheckoutRecovery(cartId: string, value: CheckoutRecovery, li
 }
 
 export interface PayUTestRecovery { requestKey: string; reference: string; verified: boolean }
+
+export interface CCAvenueTestRecovery { requestKey: string; reference: string; transactionId: string; responseStatus: string | null }
+export async function recoverCCAvenueTestCheckout(cartId: string): Promise<CCAvenueTestRecovery | null> {
+  const data = await invoke('recover-ccavenue-test-checkout', { cartId });
+  if (!data || typeof data !== 'object' || !('checkout' in data)) throw new Error('Invalid test checkout recovery.');
+  if (data.checkout === null) return null;
+  const checkout = data.checkout;
+  if (!checkout || typeof checkout !== 'object' || !('requestKey' in checkout) || typeof checkout.requestKey !== 'string'
+    || !('reference' in checkout) || typeof checkout.reference !== 'string'
+    || !('transactionId' in checkout) || typeof checkout.transactionId !== 'string'
+    || !/^T[0-9a-f]{32}$/.test(checkout.transactionId) || !('responseStatus' in checkout)
+    || (checkout.responseStatus !== null && (typeof checkout.responseStatus !== 'string'
+      || !['Success', 'Failure', 'Aborted', 'Invalid'].includes(checkout.responseStatus)))) throw new Error('Invalid test checkout recovery.');
+  return { requestKey: checkout.requestKey, reference: checkout.reference, transactionId: checkout.transactionId, responseStatus: checkout.responseStatus };
+}
+
+export async function createCCAvenueTestCheckout(body: {
+  cartId: string; requestKey: string; customerName: string; customerPhone: string; customerEmail: string;
+}): Promise<{ fields: { encRequest: string; access_code: string }; reference: string; transactionId: string }> {
+  const data = await invoke('create-ccavenue-test-order', body);
+  if (!data || typeof data !== 'object' || !('url' in data)
+    || data.url !== 'https://test.ccavenue.com/transaction/transaction.do?command=initiateTransaction'
+    || !('reference' in data) || typeof data.reference !== 'string'
+    || !('transactionId' in data) || typeof data.transactionId !== 'string' || !/^T[0-9a-f]{32}$/.test(data.transactionId)
+    || !('fields' in data) || !data.fields || typeof data.fields !== 'object'
+    || !('encRequest' in data.fields) || typeof data.fields.encRequest !== 'string'
+    || !/^(?:[0-9a-f]{32})+$/.test(data.fields.encRequest)
+    || !('access_code' in data.fields) || typeof data.fields.access_code !== 'string' || !data.fields.access_code) {
+    throw new Error('Invalid CCAvenue sandbox response.');
+  }
+  return { fields: { encRequest: data.fields.encRequest, access_code: data.fields.access_code },
+    reference: data.reference, transactionId: data.transactionId };
+}
+
 export async function recoverPayUTestCheckout(cartId: string): Promise<PayUTestRecovery | null> {
   const data = await invoke('recover-payu-test-checkout', { cartId });
   if (!data || typeof data !== 'object' || !('checkout' in data)) throw new Error('Invalid test checkout recovery.');
