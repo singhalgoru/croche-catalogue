@@ -90,9 +90,26 @@ describe('HomepageDiscover', () => {
     fireEvent.click(desktop.getByRole('button', { name: 'Choose options' }));
     expect(onSelect).toHaveBeenCalledWith(item);
     const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
+    expect(mobile.getByText('₹300')).toBeTruthy();
     fireEvent.click(mobile.getByRole('button', { name: 'Choose options' }));
     expect(onSelect).toHaveBeenCalledTimes(2);
     expect(onAddToCart).not.toHaveBeenCalled();
+  });
+
+  it('shows the public variant price range on mobile and desktop', () => {
+    const item = { ...product, variants: [
+      product.variants[0], { ...product.variants[0], id: 'blue', price: 600 },
+      { ...product.variants[0], id: 'green', price: null, inStock: false, availableQuantity: 0 },
+    ] };
+    const { container, rerender } = render(<HomepageSpotlight products={[item]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    for (const selector of ['[data-spotlight-mobile]', '[data-spotlight-desktop]']) {
+      expect(within(container.querySelector<HTMLElement>(selector)!).getByText('₹250–₹600')).toBeTruthy();
+    }
+    rerender(<HomepageSpotlight products={[{ ...item, showPrice: false }]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    expect(screen.queryByText('₹250–₹600')).toBeNull();
+    rerender(<HomepageSpotlight products={[{ ...item, price: null }]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    expect(within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!)
+      .getByText('₹300–₹600 · Some options on request')).toBeTruthy();
   });
 
   it('adds the single variant on mobile and reports a failed cart update', async () => {
@@ -112,17 +129,17 @@ describe('HomepageDiscover', () => {
     const { container } = render(<HomepageSpotlight products={[item]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
     const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
     const photo = mobile.getByRole('img', { name: 'Crochet flower' });
-    expect(mobile.queryByRole('button', { name: /spotlight photo/ })).toBeNull();
     const expected = ['/red.webp', '/angle-one.webp', '/flower.webp', '/blue.webp', '/angle-two.webp'];
     for (const [index, url] of expected.entries()) {
-      const dot = mobile.getByRole('button', { name: `Show photo ${index + 1} of Crochet flower` });
-      fireEvent.click(dot);
       expect(photo.getAttribute('src')).toBe(url);
-      expect(dot.getAttribute('aria-pressed')).toBe('true');
+      expect(mobile.getByLabelText(`Photo ${index + 1} of ${expected.length}`).textContent).toBe(`${index + 1} / ${expected.length}`);
+      if (index < expected.length - 1) fireEvent.click(mobile.getByRole('button', { name: 'Next spotlight photo' }));
     }
     const imageLink = mobile.getByRole('link', { name: 'View Crochet flower' });
     fireEvent.touchStart(imageLink, { touches: [{ clientX: 90, clientY: 40 }] });
     fireEvent.touchEnd(imageLink, { changedTouches: [{ clientX: 30, clientY: 42 }] });
     expect(photo.getAttribute('src')).toBe('/red.webp');
+    fireEvent.click(mobile.getByRole('button', { name: 'Previous spotlight photo' }));
+    expect(photo.getAttribute('src')).toBe('/angle-two.webp');
   });
 });

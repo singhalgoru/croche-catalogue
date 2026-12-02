@@ -201,26 +201,25 @@ test('spotlight carousel works on mobile and uses a square desktop image', async
   await expect(page.getByRole('navigation', { name: 'Mobile navigation' })
     .getByRole('button', { name: 'Open cart with 1 item' })).toBeVisible();
   const mobileImage = mobile.getByRole('img', { name: 'New Heart Charm' });
-  const firstDot = mobile.getByRole('button', { name: 'Show photo 1 of New Heart Charm' });
-  const secondDot = mobile.getByRole('button', { name: 'Show photo 2 of New Heart Charm' });
-  await expect(mobile.getByRole('button', { name: /spotlight photo/ })).toHaveCount(0);
+  const previous = mobile.getByRole('button', { name: 'Previous spotlight photo' });
+  const next = mobile.getByRole('button', { name: 'Next spotlight photo' });
   const mobileBox = await mobileImage.boundingBox();
   expect(mobileBox).not.toBeNull();
   expect(mobileBox!.width).toBeGreaterThan(300);
   expect(Math.abs(mobileBox!.width - mobileBox!.height)).toBeLessThan(1);
-  const dotBox = await firstDot.boundingBox();
-  expect(dotBox).not.toBeNull();
-  expect(dotBox!.x).toBeGreaterThanOrEqual(mobileBox!.x);
-  expect(dotBox!.y + dotBox!.height).toBeLessThanOrEqual(mobileBox!.y + mobileBox!.height);
+  const controlsBox = await next.locator('..').boundingBox();
+  expect(controlsBox).not.toBeNull();
+  expect(controlsBox!.x).toBeGreaterThanOrEqual(mobileBox!.x);
+  expect(controlsBox!.y + controlsBox!.height).toBeLessThanOrEqual(mobileBox!.y + mobileBox!.height);
   const initialImage = await mobileImage.getAttribute('src');
-  await expect(firstDot).toHaveAttribute('aria-pressed', 'true');
+  await expect(mobile.getByLabel('Photo 1 of 2')).toBeVisible();
   await mobileImage.scrollIntoViewIfNeeded();
   await expect.poll(() => mobileImage.getAttribute('src'), { timeout: 8000 }).not.toBe(initialImage);
   const secondImage = await mobileImage.getAttribute('src');
-  await expect(secondDot).toHaveAttribute('aria-pressed', 'true');
-  await firstDot.click();
+  await expect(mobile.getByLabel('Photo 2 of 2')).toBeVisible();
+  await previous.click();
   await expect(mobileImage).toHaveAttribute('src', initialImage!);
-  await secondDot.click();
+  await next.click();
   await expect(mobileImage).toHaveAttribute('src', secondImage!);
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.mouse.move(0, 0);
@@ -239,6 +238,36 @@ test('spotlight carousel works on mobile and uses a square desktop image', async
   const firstDesktopImage = await image.getAttribute('src');
   await page.emulateMedia({ reducedMotion: 'no-preference' });
   await expect.poll(() => image.getAttribute('src'), { timeout: 8000 }).not.toBe(firstDesktopImage);
+});
+
+test('spotlight keeps many photos compact and shows the variant price range', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  const product = state.products[2];
+  product.show_price = true;
+  product.price = 250;
+  const variant = product.product_variants[0];
+  variant.price = 300;
+  variant.product_variant_images = Array.from({ length: 10 }, (_, index) => ({
+    id: `angle-${index}`, variant_id: variant.id, image_path: `seed/angle-${index}.jpg`,
+    image_url: `/images/favicon-96.png?photo=${index}`, sort_order: index,
+  }));
+  product.product_variants.push({ ...variant, id: 'variant-price-2', name: 'Large', price: 600, product_variant_images: [] });
+  await page.setViewportSize({ width: 320, height: 812 });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await page.goto('/');
+  const spotlight = page.getByRole('region', { name: 'Latest from Luvia' });
+  const mobile = spotlight.locator('[data-spotlight-mobile]');
+  await expect(mobile.getByText('₹300–₹600')).toBeVisible();
+  await expect(mobile.getByLabel('Photo 1 of 11')).toBeVisible();
+  const controls = mobile.getByRole('group', { name: 'New Heart Charm photos' });
+  const box = await controls.boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.height).toBeLessThanOrEqual(48);
+  expect(box!.width).toBeLessThan(160);
+  await mobile.getByRole('button', { name: 'Next spotlight photo' }).click();
+  await expect(mobile.getByLabel('Photo 2 of 11')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(spotlight.locator('[data-spotlight-desktop]').getByText('₹300–₹600')).toBeVisible();
 });
 
 test('admin can choose and customize the homepage spotlight', async ({ page, isMobile }) => {

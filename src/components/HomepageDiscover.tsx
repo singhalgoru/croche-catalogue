@@ -102,12 +102,14 @@ function SpotlightCarousel({ product, variant, image, onSelect, compact = false 
           className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-cocoa shadow hover:bg-white">›</button>
       </>}
       {compact && images.length > 1 && <div role="group" aria-label={`${product.name} photos`}
-        className="absolute inset-x-0 bottom-0 flex flex-wrap items-center justify-center rounded-b-xl bg-gradient-to-t from-black/50 to-transparent px-2 pt-2">
-        {images.map((url, index) => <button key={url} type="button" onClick={() => { setChosenPhoto(true); setImageIndex(index); }}
-          aria-label={`Show photo ${index + 1} of ${product.name}`} aria-pressed={imageIndex === index}
-          className="flex h-11 w-8 items-center justify-center rounded-full focus-visible:outline-2 focus-visible:outline-white">
-          <span aria-hidden="true" className={`h-2 w-2 rounded-full border border-white ${imageIndex === index ? 'bg-white' : 'bg-white/40'}`} />
-        </button>)}
+        className="absolute bottom-3 right-3 flex items-center rounded-full bg-cocoa/90 text-white shadow">
+        <button type="button" aria-label="Previous spotlight photo" onClick={() => movePhoto(-1)}
+          className="flex h-11 w-11 items-center justify-center rounded-full text-xl focus-visible:outline-2 focus-visible:outline-white">‹</button>
+        <span aria-label={`Photo ${imageIndex + 1} of ${images.length}`} className="min-w-10 text-center text-xs font-semibold tabular-nums">
+          {imageIndex + 1} / {images.length}
+        </span>
+        <button type="button" aria-label="Next spotlight photo" onClick={() => movePhoto(1)}
+          className="flex h-11 w-11 items-center justify-center rounded-full text-xl focus-visible:outline-2 focus-visible:outline-white">›</button>
       </div>}
     </div>
     {!compact && images.length > 1 && <div role="group" aria-label={`${product.name} photos`} className="mt-2 flex flex-wrap gap-2">
@@ -189,7 +191,7 @@ function SpotlightActions({ product, variant, onSelect, onAddToCart, isCartBusy,
 }
 
 function DesktopSpotlight({ product, variant, image, price, onSelect, onAddToCart, isCartBusy, settings }: {
-  product: Product; variant: ProductVariant; image: string; price: number | null;
+  product: Product; variant: ProductVariant; image: string; price: string | null;
   onSelect: (product: Product) => void;
   onAddToCart: (product: Product, variant: ProductVariant) => Promise<boolean>;
   isCartBusy: boolean; settings: SpotlightSettings;
@@ -202,7 +204,7 @@ function DesktopSpotlight({ product, variant, image, price, onSelect, onAddToCar
       </div>
       <div>
         <h3 className="break-words font-heading text-3xl font-bold">{product.name}</h3>
-        {price !== null && <p className="mt-2 text-base font-bold">{formatINR(price)}</p>}
+        {price !== null && <p className="mt-2 text-base font-bold">{price}</p>}
       </div>
       <SpotlightDescription product={product} settings={settings} />
       <SpotlightFacts product={product} />
@@ -220,7 +222,13 @@ export function HomepageSpotlight({ products, onSelect, onAddToCart, isCartBusy 
   const product = getSpotlightProduct(products, settings.productId);
   const effectiveSettings = settings.productId && product?.id !== settings.productId ? defaultSpotlightSettings : settings;
   const variant = product?.variants.find(item => item.inStock && item.availableQuantity > 0);
-  const price = product ? getPublicVariantPrice(product, variant) : null;
+  const variantPrices = product?.variants.map(item => getPublicVariantPrice(product, item)) ?? [];
+  const prices = variantPrices.filter((value): value is number => value !== null);
+  const minimum = prices.length ? Math.min(...prices) : null;
+  const maximum = prices.length ? Math.max(...prices) : null;
+  const price = minimum !== null && maximum !== null
+    ? `${formatINR(minimum)}${minimum !== maximum ? `–${formatINR(maximum)}` : ''}${variantPrices.includes(null) ? ' · Some options on request' : ''}`
+    : null;
   const image = variant?.image || product?.image;
   if (!product || !variant || !image) return null;
   const openProduct = (event: MouseEvent<HTMLAnchorElement>) => {
@@ -236,7 +244,7 @@ export function HomepageSpotlight({ products, onSelect, onAddToCart, isCartBusy 
         <SpotlightCarousel key={product.id} product={product} variant={variant} image={image} onSelect={onSelect} compact />
         <a href={toProductPageUrl(product)} onClick={openProduct} className="block space-y-1">
           <h3 className="break-words font-heading text-2xl font-bold">{product.name}</h3>
-          {price !== null && <span className="block text-base font-bold">{formatINR(price)}</span>}
+          {price !== null && <span className="block text-base font-bold">{price}</span>}
         </a>
         <SpotlightFacts product={product} />
         <SpotlightDescription product={product} settings={effectiveSettings} />
