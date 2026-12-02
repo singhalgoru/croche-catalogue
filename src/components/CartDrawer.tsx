@@ -566,12 +566,12 @@ export default function CartDrawer({
             <div hidden={isPage && pageStep !== 'review' && pageStep !== 'confirmation'}>
             {liveCheckout !== null && checkoutCart && gatewaySettings && (cashfreeLiveAvailable
               ? <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
-                stickyActions={isPage && pageStep === 'review'} confirmationOnly={pageStep === 'confirmation'}
+                stickyActions={isPage && (pageStep === 'review' || pageStep === 'confirmation')} confirmationOnly={pageStep === 'confirmation'}
                 confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
                 disabled={isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
                   || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />
               : <RazorpayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} live allowNewPayments={liveCheckout}
-                stickyActions={isPage && pageStep === 'review'} confirmationOnly={pageStep === 'confirmation'}
+                stickyActions={isPage && (pageStep === 'review' || pageStep === 'confirmation')} confirmationOnly={pageStep === 'confirmation'}
                 confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
                 disabled={pageStep === 'confirmation' || isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
                   || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />)}

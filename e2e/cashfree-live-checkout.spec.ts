@@ -71,9 +71,24 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
   const resume = page.getByRole('button', { name: 'Resume secure payment' });
   await expect(resume).toBeVisible();
   await expect(resume).toBeEnabled();
+  if ((await page.viewportSize())!.width < 640) {
+    await expect(resume.locator('..')).toHaveCSS('position', 'fixed');
+    await page.evaluate(() => window.scrollTo(0, 0));
+    await expect(resume).toBeInViewport({ ratio: 1 });
+    const actionBox = await resume.boundingBox();
+    const navigation = page.locator('.mobile-navigation');
+    const navigationBox = await navigation.count() ? await navigation.boundingBox() : null;
+    expect(actionBox).not.toBeNull();
+    if (navigationBox && actionBox) expect(actionBox.y + actionBox.height).toBeLessThanOrEqual(navigationBox.y);
+    await page.evaluate(() => window.scrollTo(0, document.body.scrollHeight));
+    await expect(resume).toBeInViewport({ ratio: 1 });
+  } else {
+    await expect(resume.locator('..')).not.toHaveCSS('position', 'fixed');
+  }
   await expect(page.getByRole('link', { name: /payment help on WhatsApp|Need help\? Contact Luvia on WhatsApp/i })).toHaveCount(0);
   await resume.click();
   await expect(page.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeVisible({ timeout: 15000 });
+  await expect(resume).toHaveCount(0);
   expect(scripts).toEqual(['cashfree', 'cashfree']);
   expect(createCount).toBe(2);
 });
