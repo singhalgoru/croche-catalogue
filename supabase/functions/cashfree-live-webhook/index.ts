@@ -21,8 +21,11 @@ Deno.serve(async request => {
     return webhookJson({ received: true, ignored: true });
   }
   const eventOrder = body.data?.order;
-  if (typeof eventOrder?.order_id !== 'string' || !/^LUVIA_[0-9a-f]{32}$/.test(eventOrder.order_id)
-    || typeof eventOrder.order_amount !== 'number' || eventOrder.order_currency !== 'INR') {
+  if (typeof eventOrder?.order_id !== 'string') {
+    return webhookJson({ error: 'Invalid checkout event.' }, 400);
+  }
+  if (!/^LUVIA_[0-9a-f]{32}$/.test(eventOrder.order_id)) return webhookJson({ received: true, ignored: true });
+  if (typeof eventOrder.order_amount !== 'number' || eventOrder.order_currency !== 'INR') {
     return webhookJson({ error: 'Invalid checkout event.' }, 400);
   }
   try {

@@ -49,6 +49,15 @@ it('rejects invalid signatures and mismatched amounts without settlement', async
   expect(mocks.rpc).not.toHaveBeenCalled();
 });
 
+it('acknowledges signed notifications for other orders without settlement', async () => {
+  const otherOrder = payload.replace(id, 'dashboard_test_order');
+  const response = await handle(request(otherOrder));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ received: true, ignored: true });
+  expect(mocks.status).not.toHaveBeenCalled();
+  expect(mocks.rpc).not.toHaveBeenCalled();
+});
+
 it('retries when the provider has not independently confirmed success', async () => {
   mocks.status.mockResolvedValueOnce({ state: 'ACTIVE', paymentId: null }).mockRejectedValueOnce(new Error('unavailable'));
   expect((await handle(request())).status).toBe(503);
