@@ -1,0 +1,93 @@
+begin;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
+create temporary table cashfree_fixture as
+select gen_random_uuid() owner_id, gen_random_uuid() other_id, gen_random_uuid() cart_id,
+  gen_random_uuid() other_cart_id, gen_random_uuid() request_id, p.id product_id, v.id variant_id
+from public.products p join public.product_variants v on v.product_id=p.id limit 1;
+grant select on cashfree_fixture to authenticated, service_role;
+insert into auth.users(id,email,email_confirmed_at,is_anonymous)
+select owner_id,'cashfree-'||owner_id||'@example.invalid',now(),false from cashfree_fixture
+union all select other_id,'cashfree-'||other_id||'@example.invalid',now(),false from cashfree_fixture;
+insert into public.carts(id,user_id,delivery_pin_code)
+select cart_id,owner_id,'110001' from cashfree_fixture
+union all select other_cart_id,other_id,'110001' from cashfree_fixture;
+insert into public.cart_items(cart_id,product_id,variant_id,product_name,variant_name,image_url,quantity,unit_price)
+select cart_id,product_id::text,variant_id::text,'Test product','Test variant','',1,500 from cashfree_fixture
+union all select other_cart_id,product_id::text,variant_id::text,'Test product','Test variant','',1,500 from cashfree_fixture;
+insert into public.cart_delivery_details(cart_id,details)
+select cart_id,jsonb_build_object('name','Test Buyer','phone','9876543210','email','buyer@example.invalid',
+  'addressLine1','12 Test Street','addressLine2','','city','Delhi','state','Delhi','pincode','110001') from cashfree_fixture
+union all select other_cart_id,jsonb_build_object('name','Other Buyer','phone','9876543210','email','other@example.invalid',
+  'addressLine1','12 Test Street','addressLine2','','city','Delhi','state','Delhi','pincode','110001') from cashfree_fixture;
+update public.products set published=true,show_price=true,minimum_order_quantity=1 where id=(select product_id from cashfree_fixture);
+update public.product_variants set price=500,available_quantity=3,in_stock=true where id=(select variant_id from cashfree_fixture);
+set local role service_role;
+do $$
+declare f record; o public.payment_orders; late public.payment_orders; result jsonb; rejected boolean;
+begin
+  select * into f from cashfree_fixture;
+  update public.checkout_settings set cashfree_live_enabled=false,live_enabled=true where id;
+  rejected:=false;
+  begin perform public.prepare_cashfree_live_checkout(f.cart_id,f.owner_id,f.request_id);
+  exception when others then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: disabled Cashfree checkout was created.'; end if;
+  update public.checkout_settings set cashfree_live_enabled=true where id;
+  o:=public.prepare_cashfree_live_checkout(f.cart_id,f.owner_id,f.request_id);
+  if o.checkout_provider<>'cashfree' or o.total_paise<>50000 then raise exception 'FAIL: provider or server price.'; end if;
+  if (public.prepare_cashfree_live_checkout(f.cart_id,f.owner_id,f.request_id)).id<>o.id then
+    raise exception 'FAIL: preparation was not idempotent.';
+  end if;
+  rejected:=false;
+  begin perform public.prepare_live_checkout(f.cart_id,f.owner_id,gen_random_uuid());
+  exception when others then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: a second gateway bypassed a pending order.'; end if;
+  o:=public.claim_cashfree_live_checkout(o.id);
+  rejected:=false;
+  begin perform public.claim_cashfree_live_checkout(o.id); exception when others then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: duplicate provider claim.'; end if;
+  perform public.register_cashfree_live_session(o.id,'session_fixture');
+  rejected:=false;
+  begin perform public.settle_provider_live_checkout(o.id,'cashfree','12345',1,'INR');
+  exception when others then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: mismatched amount settled.'; end if;
+  result:=public.settle_provider_live_checkout(o.id,'cashfree','12345',50000,'INR');
+  if result->>'status'<>'paid' then raise exception 'FAIL: captured payment not settled.'; end if;
+  perform public.settle_provider_live_checkout(o.id,'cashfree','12345',50000,'INR');
+  if (select available_quantity from public.product_variants where id=f.variant_id)<>2 then
+    raise exception 'FAIL: duplicate payment changed stock.';
+  end if;
+  if (select count(*) from public.order_confirmation_emails where order_id=o.id)<>2 then
+    raise exception 'FAIL: confirmation email queue is missing or duplicated.';
+  end if;
+  if exists(select 1 from public.cart_items where cart_id=f.cart_id) then raise exception 'FAIL: paid cart not cleared.'; end if;
+  rejected:=false;
+  begin perform public.settle_provider_live_checkout(o.id,'cashfree','67890',50000,'INR');
+  exception when others then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: another payment replaced the settled payment.'; end if;
+  late:=public.prepare_cashfree_live_checkout(f.other_cart_id,f.other_id,gen_random_uuid());
+  late:=public.claim_cashfree_live_checkout(late.id);
+  perform public.register_cashfree_live_session(late.id,'session_latefixture');
+  update public.payment_orders set expires_at=now()-interval '1 minute' where id=late.id;
+  result:=public.settle_provider_live_checkout(late.id,'cashfree','98765',50000,'INR');
+  if result->>'status'<>'review_required' then raise exception 'FAIL: late payment was confirmed.'; end if;
+  if (select available_quantity from public.product_variants where id=f.variant_id)<>2 then
+    raise exception 'FAIL: late payment changed stock.';
+  end if;
+  if exists(select 1 from public.order_confirmation_emails where order_id=late.id) then
+    raise exception 'FAIL: late payment sent confirmation.';
+  end if;
+end $$;
+reset role;
+select set_config('request.jwt.claims',json_build_object('sub',(select other_id from cashfree_fixture),'role','authenticated')::text,true);
+set local role authenticated;
+do $$
+begin
+  if public.get_live_checkout_status((select request_id from cashfree_fixture)) is not null then
+    raise exception 'FAIL: another customer can see the order.';
+  end if;
+  if public.get_live_checkout_recovery((select cart_id from cashfree_fixture)) is not null then
+    raise exception 'FAIL: another customer can recover the order.';
+  end if;
+end $$;
+reset role;
+rollback;

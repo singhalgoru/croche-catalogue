@@ -1,9 +1,9 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { fetchLiveCheckoutEnabled, saveLiveCheckoutEnabled } from '../../services/checkout';
+import { cashfreeLiveAvailable, fetchLiveGatewaySettings, saveLiveGatewaySettings, type LiveGatewaySettings } from '../../services/checkout';
 
 export default function PaymentSettings() {
   const [expanded, setExpanded] = useState(false);
-  const [enabled, setEnabled] = useState<boolean | null>(null);
+  const [enabled, setEnabled] = useState<LiveGatewaySettings | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -11,7 +11,7 @@ export default function PaymentSettings() {
   useEffect(() => {
     if (!expanded) return;
     let active = true;
-    void fetchLiveCheckoutEnabled().then(value => {
+    void fetchLiveGatewaySettings().then(value => {
       if (active) setEnabled(value);
     }, failure => {
       if (active) setError(failure instanceof Error ? failure.message : 'Unable to load payment settings.');
@@ -24,7 +24,7 @@ export default function PaymentSettings() {
     if (enabled === null) return;
     setBusy(true); setError(''); setMessage('');
     try {
-      await saveLiveCheckoutEnabled(enabled);
+      await saveLiveGatewaySettings(enabled);
       setMessage('Payment settings saved. Customers see the change when checkout reloads.');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to save payment settings.');
@@ -41,13 +41,17 @@ export default function PaymentSettings() {
       <p className="mt-2 text-sm text-cocoa/70">Select which live payment gateways customers can use. Existing payments still require verification when a gateway is disabled.</p>
       {enabled !== null && <form className="mt-4 grid gap-3" onSubmit={event => void save(event)}>
         <label className="flex items-center gap-2 text-sm font-semibold">
-          <input type="checkbox" checked={enabled} disabled={busy} onChange={event => setEnabled(event.target.checked)} />
+          <input type="checkbox" checked={enabled.razorpay} disabled={busy} onChange={event => setEnabled({ ...enabled, razorpay: event.target.checked })} />
           Enable Razorpay for customer payments
         </label>
+        {cashfreeLiveAvailable && <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={enabled.cashfree} disabled={busy} onChange={event => setEnabled({ ...enabled, cashfree: event.target.checked })} />
+          Enable Cashfree for customer payments
+        </label>}
         <p className="text-sm text-cocoa/70">PayU: sandbox only. Live customer payments are not available yet.</p>
         <p className="text-sm text-cocoa/70">CCAvenue: sandbox only. Live customer payments are not available yet.</p>
         <p className="text-sm text-cocoa/70">PhonePe: sandbox only. Live customer payments are not available yet.</p>
-        <p className="text-sm text-cocoa/70">Cashfree: sandbox only. Live customer payments are not available yet.</p>
+        {!cashfreeLiveAvailable && <p className="text-sm text-cocoa/70">Cashfree: sandbox only. Live customer payments are not available yet.</p>}
         <p className="text-sm text-cocoa/70">When no live gateway is enabled, customers can contact us on WhatsApp for payment and order confirmation.</p>
         <button type="submit" disabled={busy} className="min-h-11 justify-self-start rounded-full bg-cocoa px-5 py-2 font-semibold text-cream disabled:opacity-60">
           {busy ? 'Saving…' : 'Save payment settings'}

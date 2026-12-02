@@ -1,5 +1,6 @@
 import { cors, json } from '../_shared/razorpay.ts';
 import { requireSandboxAdmin } from '../_shared/adminSandbox.ts';
+import { readSandboxAttempt, saveSandboxAttempt } from '../_shared/gatewaySandboxAttempts.ts';
 import { createPhonePeTest, getPhonePeTestStatus, validPhonePeTestId } from '../_shared/phonepeTest.ts';
 
 Deno.serve(async request => {
@@ -13,8 +14,8 @@ Deno.serve(async request => {
     return json({ error: 'A valid sandbox action and order ID are required.' }, 400);
   }
   try {
-    const denial = await requireSandboxAdmin(request);
-    if (denial) return denial;
+    const owner = await requireSandboxAdmin(request);
+    if (owner instanceof Response) return owner;
     const clientId = Deno.env.get('PHONEPE_TEST_CLIENT_ID');
     const clientSecret = Deno.env.get('PHONEPE_TEST_CLIENT_SECRET');
     const clientVersion = Deno.env.get('PHONEPE_TEST_CLIENT_VERSION');
@@ -23,9 +24,13 @@ Deno.serve(async request => {
     }
     const credentials = { clientId, clientSecret, clientVersion };
     if (body.action === 'create') {
+      await saveSandboxAttempt('phonepe', body.merchantOrderId, owner);
       return json({ redirectUrl: await createPhonePeTest(credentials, body.merchantOrderId), testMode: true });
     }
-    return json({ status: await getPhonePeTestStatus(credentials, body.merchantOrderId), testMode: true });
+    const attempt = await readSandboxAttempt('phonepe', body.merchantOrderId, owner);
+    if (!attempt) return json({ error: 'Sandbox attempt not found.' }, 404);
+    return json({ status: await getPhonePeTestStatus(credentials, body.merchantOrderId),
+      webhookVerified: attempt.webhook_verified, testMode: true });
   } catch (error) {
     console.error('PhonePe sandbox request failed:', error instanceof Error ? error.message : 'Provider error');
     return json({ error: 'PhonePe sandbox is unavailable. Check the test status before starting another test.' }, 503);

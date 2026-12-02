@@ -4,12 +4,12 @@ import PaymentSettings from './PaymentSettings';
 
 const mocks = vi.hoisted(() => ({ fetch: vi.fn(), save: vi.fn() }));
 vi.mock('../../services/checkout', () => ({
-  fetchLiveCheckoutEnabled: mocks.fetch, saveLiveCheckoutEnabled: mocks.save,
+  fetchLiveGatewaySettings: mocks.fetch, saveLiveGatewaySettings: mocks.save, cashfreeLiveAvailable: true,
 }));
 
 beforeEach(() => {
   vi.clearAllMocks();
-  mocks.fetch.mockResolvedValue(true);
+  mocks.fetch.mockResolvedValue({ razorpay: true, cashfree: false });
   mocks.save.mockResolvedValue(undefined);
 });
 afterEach(cleanup);
@@ -22,8 +22,9 @@ it('saves the live gateway switch without offering sandbox PayU as a live option
   expect(screen.getByText(/PayU: sandbox only/)).toBeTruthy();
   expect(screen.getByText(/CCAvenue: sandbox only/)).toBeTruthy();
   fireEvent.click(toggle);
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Enable Cashfree for customer payments' }));
   fireEvent.click(screen.getByRole('button', { name: 'Save payment settings' }));
-  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith(false));
+  await waitFor(() => expect(mocks.save).toHaveBeenCalledWith({ razorpay: false, cashfree: true }));
   expect((await screen.findByRole('status')).textContent).toContain('saved');
 });
 

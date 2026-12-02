@@ -3,8 +3,8 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import RazorpayCheckout from './RazorpayCheckout';
 import type { Cart } from '../types/cart';
 import type { CheckoutOptions } from '../services/checkout';
-const { createOrder, verify, load, status, recovery } = vi.hoisted(() => ({
-  createOrder: vi.fn(), verify: vi.fn(), load: vi.fn(), status: vi.fn(), recovery: vi.fn(),
+const { createOrder, verify, load, status, recovery, enabled } = vi.hoisted(() => ({
+  createOrder: vi.fn(), verify: vi.fn(), load: vi.fn(), status: vi.fn(), recovery: vi.fn(), enabled: vi.fn(),
 }));
 const purchase = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 const optInMock = vi.hoisted(() => vi.fn());
@@ -16,7 +16,7 @@ vi.mock('../services/googleCustomerReviews', () => ({
 vi.mock('../services/checkout', async importOriginal => ({
   ...await importOriginal<typeof import('../services/checkout')>(),
   createCheckoutOrder: createOrder, verifyCheckoutPayment: verify, loadRazorpay: load,
-  fetchLiveCheckoutStatus: status, fetchLiveCheckoutRecovery: recovery,
+  fetchLiveCheckoutStatus: status, fetchLiveCheckoutRecovery: recovery, fetchLiveCheckoutEnabled: enabled,
 }));
 const cart: Cart = {
   id: 'cart-fixture', reference: 'CRT-TEST', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null,
@@ -29,6 +29,7 @@ beforeEach(() => {
   vi.clearAllMocks();
   status.mockResolvedValue(null);
   recovery.mockResolvedValue(null);
+  enabled.mockResolvedValue(true);
   sessionStorage.clear();
   open = vi.fn();
   load.mockResolvedValue(class {
@@ -120,7 +121,7 @@ it('recovers webhook confirmation after losing the browser payment callback', as
   expect(screen.queryByRole('button', { name: 'Proceed to payment' })).toBeNull();
 });
 it('syncs a recoverable live checkout from another device and resumes the same request', async () => {
-  recovery.mockResolvedValue({ requestKey: 'remote-request', status: 'link_created', reference: 'LUV-REMOTE', cartMatches: true });
+  recovery.mockResolvedValue({ requestKey: 'remote-request', status: 'link_created', reference: 'LUV-REMOTE', cartMatches: true, provider: 'razorpay' });
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Resume secure payment' })).toBeTruthy());
   expect(screen.getByRole('status').textContent).toContain('pending payment (LUV-REMOTE)');
@@ -128,8 +129,15 @@ it('syncs a recoverable live checkout from another device and resumes the same r
   await waitFor(() => expect(open).toHaveBeenCalled());
   expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ requestKey: 'remote-request' }), true);
 });
+it('blocks a different provider checkout rather than reopening it with Razorpay', async () => {
+  recovery.mockResolvedValue({ requestKey: 'cashfree-request', status: 'link_created', reference: 'LUV-CF', cartMatches: true, provider: 'cashfree' });
+  render(<RazorpayCheckout cart={cart} disabled={false} live />);
+  expect(await screen.findByText(/needs verification with its original payment provider/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
+  expect(createOrder).not.toHaveBeenCalled();
+});
 it('syncs a paid live checkout from another device before another payment can start', async () => {
-  recovery.mockResolvedValue({ requestKey: 'remote-paid', status: 'paid', reference: 'LUV-SYNCED', cartMatches: false });
+  recovery.mockResolvedValue({ requestKey: 'remote-paid', status: 'paid', reference: 'LUV-SYNCED', cartMatches: false, provider: 'razorpay' });
   status.mockResolvedValue({ status: 'paid', reference: 'LUV-SYNCED' });
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Order confirmed — LUV-SYNCED'));
@@ -139,13 +147,30 @@ it('syncs a paid live checkout from another device before another payment can st
 it('continues recovering and confirming an earlier payment when new payments are disabled', async () => {
   let confirmStatus!: (result: { status: string; reference: string }) => void;
   status.mockReturnValue(new Promise(resolve => { confirmStatus = resolve; }));
-  recovery.mockResolvedValue({ requestKey: 'remote-request', status: 'link_created', reference: 'LUV-REMOTE', cartMatches: true });
+  recovery.mockResolvedValue({ requestKey: 'remote-request', status: 'link_created', reference: 'LUV-REMOTE', cartMatches: true, provider: 'razorpay' });
   render(<RazorpayCheckout cart={cart} disabled={false} live allowNewPayments={false} />);
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('unconfirmed payment (LUV-REMOTE)'));
   expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
   confirmStatus({ status: 'paid', reference: 'LUV-REMOTE' });
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeTruthy());
+  expect(createOrder).not.toHaveBeenCalled();
+  expect(load).not.toHaveBeenCalled();
+});
+it('does not load the SDK if an admin disables payments after checkout was opened', async () => {
+  enabled.mockResolvedValue(false);
+  render(<RazorpayCheckout cart={cart} disabled={false} live />);
+  await proceed();
+  expect(await screen.findByRole('heading', { name: 'Online payments are temporarily unavailable.' })).toBeTruthy();
+  expect(load).not.toHaveBeenCalled();
+  expect(createOrder).not.toHaveBeenCalled();
+});
+it('fails closed without loading the SDK if the availability check fails', async () => {
+  enabled.mockRejectedValue(new Error('Unable to check online payment availability.'));
+  render(<RazorpayCheckout cart={cart} disabled={false} live />);
+  await proceed();
+  expect(await screen.findByText(/We could not open payment/)).toBeTruthy();
+  expect(load).not.toHaveBeenCalled();
   expect(createOrder).not.toHaveBeenCalled();
 });
 it('still retries an existing payment verification when new payments are disabled', async () => {
@@ -163,7 +188,7 @@ it('replaces a browser request left behind by a previously blocked attempt with 
   sessionStorage.setItem(`luvia-checkout-live-${cart.id}`, JSON.stringify({
     request: { fingerprint: 'rejected-browser-request', key: 'not-created-on-server' }, pending: null, verified: false,
   }));
-  recovery.mockResolvedValue({ requestKey: 'real-server-request', status: 'link_created', reference: 'LUV-REMOTE', cartMatches: true });
+  recovery.mockResolvedValue({ requestKey: 'real-server-request', status: 'link_created', reference: 'LUV-REMOTE', cartMatches: true, provider: 'razorpay' });
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Resume secure payment' })).toBeTruthy());
   fireEvent.click(screen.getByRole('button', { name: 'Resume secure payment' }));
@@ -171,7 +196,7 @@ it('replaces a browser request left behind by a previously blocked attempt with 
   expect(createOrder).toHaveBeenCalledWith(expect.objectContaining({ requestKey: 'real-server-request' }), true);
 });
 it('requires provider-checked replacement when a remote checkout no longer matches the cart', async () => {
-  recovery.mockResolvedValue({ requestKey: 'remote-old', status: 'link_created', reference: 'LUV-OLD', cartMatches: false });
+  recovery.mockResolvedValue({ requestKey: 'remote-old', status: 'link_created', reference: 'LUV-OLD', cartMatches: false, provider: 'razorpay' });
   status.mockResolvedValue({ status: 'link_created', reference: 'LUV-OLD' });
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Resume secure payment' })).toBeTruthy());
@@ -234,7 +259,7 @@ it('does not replace a checkout under review after cart details change', async (
   expect(JSON.parse(sessionStorage.getItem(`luvia-checkout-live-${cart.id}`)!).request.key).toBe('saved-request');
 });
 it('syncs a blocked live checkout from another device and prevents another payment', async () => {
-  recovery.mockResolvedValue({ requestKey: 'review-request', status: 'review_required', reference: 'LUV-REVIEW', cartMatches: true });
+  recovery.mockResolvedValue({ requestKey: 'review-request', status: 'review_required', reference: 'LUV-REVIEW', cartMatches: true, provider: 'razorpay' });
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await waitFor(() => expect(screen.getByRole('heading', { name: 'An earlier payment needs checking.' })).toBeTruthy());
   expect(screen.getByRole('status').textContent).toContain('LUV-REVIEW');

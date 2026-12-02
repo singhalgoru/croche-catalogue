@@ -89,20 +89,46 @@ export async function saveLiveCheckoutEnabled(enabled: boolean): Promise<void> {
   if (error) throw new Error(`Unable to save payment settings: ${error.message}`);
   if (data !== true) throw new Error('Invalid payment settings save confirmation.');
 }
-export async function fetchLiveCheckoutStatus(requestId: string): Promise<{ status: string; reference: string } | null> {
+export interface LiveGatewaySettings { razorpay: boolean; cashfree: boolean }
+export const cashfreeLiveAvailable = import.meta.env.VITE_ENABLE_CASHFREE_LIVE_CHECKOUT === 'true';
+export async function fetchLiveGatewaySettings(): Promise<LiveGatewaySettings> {
+  if (!cashfreeLiveAvailable) return { razorpay: await fetchLiveCheckoutEnabled(), cashfree: false };
+  const client = await loadSupabase();
+  if (!client) throw new Error('Checkout availability requires an online connection.');
+  const { data, error } = await client.from('checkout_settings').select('live_enabled,cashfree_live_enabled').eq('id', true).single();
+  if (error) throw new Error(`Unable to check online payment availability: ${error.message}`);
+  if (!data || typeof data.live_enabled !== 'boolean' || typeof data.cashfree_live_enabled !== 'boolean') {
+    throw new Error('Invalid online payment availability.');
+  }
+  return { razorpay: data.live_enabled, cashfree: data.cashfree_live_enabled };
+}
+export async function saveLiveGatewaySettings(settings: LiveGatewaySettings): Promise<void> {
+  if (!cashfreeLiveAvailable) return saveLiveCheckoutEnabled(settings.razorpay);
+  const client = await loadSupabase();
+  if (!client) throw new Error('Saving payment settings requires an online connection.');
+  const { data, error } = await client.rpc('update_live_gateway_settings', {
+    p_razorpay: settings.razorpay, p_cashfree: settings.cashfree,
+  });
+  if (error) throw new Error(`Unable to save payment settings: ${error.message}`);
+  if (data !== true) throw new Error('Invalid payment settings save confirmation.');
+}
+export type LivePaymentProvider = 'razorpay' | 'cashfree';
+export async function fetchLiveCheckoutStatus(requestId: string): Promise<{ status: string; reference: string; provider: LivePaymentProvider } | null> {
   const client = await loadSupabase();
   if (!client) throw new Error('Order status requires an online connection.');
   const { data, error } = await client.rpc('get_live_checkout_status', { request_id: requestId });
   if (error) throw new Error(`Unable to confirm your order: ${error.message}`);
   if (data === null) return null;
-  if (!data || typeof data.status !== 'string' || typeof data.reference !== 'string') throw new Error('Invalid order status response.');
-  return data;
+  if (!data || typeof data.status !== 'string' || typeof data.reference !== 'string'
+    || (data.provider !== undefined && data.provider !== 'razorpay' && data.provider !== 'cashfree')) throw new Error('Invalid order status response.');
+  return { ...data, provider: data.provider ?? 'razorpay' };
 }
 export interface LiveCheckoutRecoveryStatus {
   requestKey: string;
   status: 'creating_link' | 'link_created' | 'review_required' | 'paid' | 'expired';
   reference: string;
   cartMatches: boolean;
+  provider: LivePaymentProvider;
 }
 export async function fetchLiveCheckoutRecovery(cartId: string): Promise<LiveCheckoutRecoveryStatus | null> {
   const client = await loadSupabase();
@@ -112,10 +138,11 @@ export async function fetchLiveCheckoutRecovery(cartId: string): Promise<LiveChe
   if (data === null) return null;
   if (!data || typeof data.requestKey !== 'string' || !data.requestKey
     || !['creating_link', 'link_created', 'review_required', 'paid', 'expired'].includes(data.status)
-    || typeof data.reference !== 'string' || !data.reference || typeof data.cartMatches !== 'boolean') {
+    || typeof data.reference !== 'string' || !data.reference || typeof data.cartMatches !== 'boolean'
+    || (data.provider !== undefined && data.provider !== 'razorpay' && data.provider !== 'cashfree')) {
     throw new Error('Invalid checkout recovery response.');
   }
-  return data;
+  return { ...data, provider: data.provider ?? 'razorpay' };
 }
 export async function createCheckoutOrder(body: {
   cartId: string; requestKey: string; customerName: string; customerPhone: string; previousRequestKey?: string;
@@ -135,6 +162,36 @@ export async function createCheckoutOrder(body: {
     key_id: data.key_id, test_mode: data.test_mode, reference: data.reference,
   };
 }
+
+export async function createCashfreeLiveCheckout(cartId: string, requestKey: string): Promise<{
+  paymentSessionId: string; reference: string; amount: number;
+}> {
+  const data = await invoke('cashfree-live-checkout', { action: 'create', cartId, requestKey });
+  if (!data || typeof data !== 'object' || !('testMode' in data) || data.testMode !== false
+    || !('paymentSessionId' in data) || typeof data.paymentSessionId !== 'string'
+    || !/^session_[A-Za-z0-9_-]+$/.test(data.paymentSessionId)
+    || !('reference' in data) || typeof data.reference !== 'string' || !data.reference
+    || !('amount' in data) || typeof data.amount !== 'number' || !Number.isSafeInteger(data.amount) || data.amount < 100) {
+    throw new Error('The payment service returned an invalid live checkout. Contact Luvia before paying again.');
+  }
+  return { paymentSessionId: data.paymentSessionId, reference: data.reference, amount: data.amount };
+}
+
+export async function checkCashfreeLiveCheckout(cartId: string, requestKey: string): Promise<{
+  status: 'creating_link' | 'link_created' | 'link_failed' | 'paid' | 'expired' | 'cancelled' | 'review_required';
+  reference: string;
+}> {
+  const data = await invoke('cashfree-live-checkout', { action: 'status', cartId, requestKey });
+  if (!data || typeof data !== 'object' || !('testMode' in data) || data.testMode !== false
+    || !('reference' in data) || typeof data.reference !== 'string' || !data.reference
+    || !('status' in data) || (data.status !== 'creating_link' && data.status !== 'link_created'
+      && data.status !== 'link_failed' && data.status !== 'paid' && data.status !== 'expired'
+      && data.status !== 'cancelled' && data.status !== 'review_required')) {
+    throw new Error('Invalid payment status. Contact Luvia before paying again.');
+  }
+  return { status: data.status, reference: data.reference };
+}
+
 export async function verifyCheckoutPayment(payment: PaymentResponse, live = false): Promise<string> {
   const data = await invoke(live ? 'verify-live-payment' : 'verify-payment', { ...payment });
   if (!data || typeof data !== 'object' || !('success' in data) || data.success !== true

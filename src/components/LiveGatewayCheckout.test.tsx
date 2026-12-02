@@ -1,0 +1,54 @@
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import type { Cart } from '../types/cart';
+import LiveGatewayCheckout from './LiveGatewayCheckout';
+
+const mocks = vi.hoisted(() => ({ recovery: vi.fn(), status: vi.fn() }));
+vi.mock('../services/checkout', () => ({ fetchLiveCheckoutRecovery: mocks.recovery, fetchLiveCheckoutStatus: mocks.status }));
+vi.mock('./RazorpayCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
+  <button onClick={onAttempt}>Open Razorpay</button> }));
+vi.mock('./CashfreeCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
+  <button onClick={onAttempt}>Open Cashfree</button> }));
+const cart: Cart = { id: 'cart', reference: 'CRT', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null, items: [] };
+const settings = { razorpay: true, cashfree: true };
+beforeEach(() => { vi.clearAllMocks(); mocks.recovery.mockResolvedValue(null); });
+afterEach(cleanup);
+
+it('allows selection only before creating a payment attempt', async () => {
+  render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
+  fireEvent.click(await screen.findByRole('radio', { name: 'Cashfree' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open Cashfree' }));
+  expect(screen.queryByRole('radio', { name: 'Razorpay' })).toBeNull();
+});
+
+it('switches to the enabled gateway if settings change before an attempt', async () => {
+  const { rerender } = render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
+  expect(await screen.findByRole('button', { name: 'Open Razorpay' })).toBeTruthy();
+  rerender(<LiveGatewayCheckout cart={cart} settings={{ razorpay: false, cashfree: true }} disabled={false} />);
+  expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open Cashfree' }));
+  expect(screen.getByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
+});
+
+it('restores a pending payment with its original provider even if it is disabled', async () => {
+  mocks.recovery.mockResolvedValue({ requestKey: 'key', status: 'link_created', reference: 'LUV-1', cartMatches: true, provider: 'cashfree' });
+  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: true, cashfree: false }} disabled={false} />);
+  expect(await screen.findByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
+  expect(screen.queryByRole('radio', { name: 'Razorpay' })).toBeNull();
+});
+
+it('fails closed when the earlier payment lookup fails', async () => {
+  mocks.recovery.mockRejectedValue(new Error('Payment status unavailable'));
+  render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
+  expect((await screen.findByRole('alert')).textContent).toContain('Payment status unavailable');
+  expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Open Cashfree' })).toBeNull();
+});
+
+it('routes confirmation to the provider recorded on the original order', async () => {
+  mocks.status.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', provider: 'cashfree' });
+  render(<LiveGatewayCheckout cart={cart} settings={settings} disabled confirmationOnly confirmationRequest="key" />);
+  expect(await screen.findByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
+  expect(mocks.status).toHaveBeenCalledWith('key');
+});

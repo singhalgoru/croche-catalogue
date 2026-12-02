@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Cart } from '../types/cart';
-import { createCheckoutOrder, loadRazorpay, verifyCheckoutPayment, readCheckoutRecovery, saveCheckoutRecovery, fetchLiveCheckoutStatus, fetchLiveCheckoutRecovery } from '../services/checkout';
+import { createCheckoutOrder, loadRazorpay, verifyCheckoutPayment, readCheckoutRecovery, saveCheckoutRecovery, fetchLiveCheckoutStatus, fetchLiveCheckoutRecovery, fetchLiveCheckoutEnabled } from '../services/checkout';
 import type { PaymentResponse } from '../services/checkout';
 import { formatINR } from '../utils/currency';
 import { trackCartStep, trackEvent } from '../services/analytics';
@@ -8,9 +8,9 @@ import { trackVerifiedPurchase } from '../services/purchaseAnalytics';
 import { calculateEstimatedDeliveryDate, renderGoogleCustomerReviewsOptIn } from '../services/googleCustomerReviews';
 import { getCheckoutSupportWhatsAppLink, getConfirmedOrderWhatsAppLink } from '../utils/whatsapp';
 
-interface Props { cart: Cart; disabled: boolean; live?: boolean; onConfirmed?: (requestId: string | undefined, purchasedCart: Cart) => void; confirmationOnly?: boolean; confirmationRequest?: string; stickyActions?: boolean; allowNewPayments?: boolean }
+interface Props { cart: Cart; disabled: boolean; live?: boolean; onConfirmed?: (requestId: string | undefined, purchasedCart: Cart) => void; onAttempt?: () => void; confirmationOnly?: boolean; confirmationRequest?: string; stickyActions?: boolean; allowNewPayments?: boolean }
 
-export default function RazorpayCheckout({ cart, disabled, live = false, onConfirmed, confirmationOnly = false, confirmationRequest, stickyActions = false, allowNewPayments = true }: Props) {
+export default function RazorpayCheckout({ cart, disabled, live = false, onConfirmed, onAttempt, confirmationOnly = false, confirmationRequest, stickyActions = false, allowNewPayments = true }: Props) {
   const fingerprintForCart = () => JSON.stringify([cart.id, cart.items.map(item => [item.variantId, item.quantity, item.unitPrice]),
     cart.deliveryPinCode, cart.deliveryEstimate, cart.deliveryDetails, cart.welcomeCouponCode,
     cart.deliveryDetails?.name.trim() ?? '', cart.deliveryDetails?.phone ?? '']);
@@ -73,6 +73,12 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
         const latest = await fetchLiveCheckoutRecovery(cart.id);
         if (!current || paid.current || locked.current) return;
         if (!latest) { setMessage(''); return; }
+        if (latest.provider !== 'razorpay') {
+          setCheckoutReference(latest.reference);
+          setInterruption('blocked');
+          setMessage(`Checkout ${latest.reference} needs verification with its original payment provider. Contact Luvia before paying again.`);
+          return;
+        }
         setCheckoutReference(latest.reference);
         if (request.current?.key !== latest.requestKey) {
           request.current = { fingerprint: latest.cartMatches ? cartFingerprint : '', key: latest.requestKey };
@@ -194,6 +200,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
   const start = async () => {
     if (locked.current || disabled || !allowNewPayments || confirmationOnly || paid.current || recovery.error || syncingRecovery || syncError) return;
     locked.current = true;
+    if (live) onAttempt?.();
     purchaseCart.current = cart;
     setBusy(true);
     setMessage('');
@@ -201,6 +208,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
     paymentFailed.current = false;
     let openingPaymentWindow = true;
     try {
+      if (live && !await fetchLiveCheckoutEnabled()) throw new Error('Online payments are not enabled yet.');
       const Constructor = await loadRazorpay();
       openingPaymentWindow = false;
       const fingerprint = live ? cartFingerprint : JSON.stringify([cart.id, cart.items.map(item => [item.variantId, item.quantity, item.unitPrice]),

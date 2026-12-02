@@ -1,0 +1,50 @@
+// @vitest-environment node
+import { afterEach, expect, it, vi } from 'vitest';
+import { createCashfreeLive, getCashfreeLiveStatus } from './cashfreeLive';
+
+const credentials = { clientId: 'client', clientSecret: 'secret' };
+const id = 'LUVIA_' + 'a'.repeat(32);
+const order = { order_id: id, order_amount: 550.25, order_currency: 'INR',
+  order_status: 'ACTIVE', payment_session_id: 'session_fixture' };
+const expiry = () => new Date(Date.now() + 30 * 60 * 1000).toISOString();
+const ok = (body: unknown) => new Response(JSON.stringify(body));
+afterEach(() => vi.unstubAllGlobals());
+
+it('creates a production order for the server-supplied amount', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(ok(order));
+  vi.stubGlobal('fetch', fetchMock);
+  const expiresAt = expiry();
+  expect(await createCashfreeLive(credentials, id, 55025, 'customer_1', '9876543210', 'https://luviacreations.com/', expiresAt))
+    .toBe('session_fixture');
+  expect(fetchMock.mock.calls[0][0]).toBe('https://api.cashfree.com/pg/orders');
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).order_amount).toBe(550.25);
+  expect(JSON.parse(fetchMock.mock.calls[0][1].body).order_expiry_time).toBe(expiresAt);
+  expect(fetchMock.mock.calls[0][1].redirect).toBe('error');
+});
+
+it('checks the order and captured payment independently before reporting paid', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(ok({ ...order, order_status: 'PAID' })).mockResolvedValueOnce(ok([{
+    order_id: id, order_amount: 550.25, order_currency: 'INR', payment_amount: 550.25,
+    payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true, cf_payment_id: '12345',
+  }]));
+  vi.stubGlobal('fetch', fetchMock);
+  expect(await getCashfreeLiveStatus(credentials, id, 55025)).toEqual({ state: 'PAID', paymentId: '12345' });
+  expect(fetchMock.mock.calls[1][0]).toBe(`https://api.cashfree.com/pg/orders/${id}/payments`);
+});
+
+it('does not confirm a paid order with an uncaptured payment', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce(ok({ ...order, order_status: 'PAID' }))
+    .mockResolvedValueOnce(ok([{ payment_status: 'SUCCESS', is_captured: false }]));
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(getCashfreeLiveStatus(credentials, id, 55025)).rejects.toThrow('not confirmed');
+});
+
+it('rejects invalid customer details, amounts and return origins before contacting Cashfree', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  await expect(createCashfreeLive(credentials, id, 55025, 'customer_1', '123', 'https://luviacreations.com/', expiry())).rejects.toThrow();
+  await expect(createCashfreeLive(credentials, id, 55025, 'customer_1', '9876543210', 'https://example.com/', expiry())).rejects.toThrow();
+  await expect(createCashfreeLive(credentials, id, 55025, 'customer_1', '9876543210', 'https://luviacreations.com/', new Date().toISOString())).rejects.toThrow();
+  await expect(getCashfreeLiveStatus(credentials, id, 0)).rejects.toThrow();
+  expect(fetchMock).not.toHaveBeenCalled();
+});

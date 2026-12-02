@@ -15,7 +15,8 @@ import internationalQuote from '../content/internationalQuote.json';
 import CartNotice from './CartNotice';
 import ProductDiscount from './ProductDiscount';
 import RazorpayCheckout from './RazorpayCheckout';
-import { fetchLiveCheckoutEnabled } from '../services/checkout';
+import LiveGatewayCheckout from './LiveGatewayCheckout';
+import { cashfreeLiveAvailable, fetchLiveCheckoutEnabled, fetchLiveGatewaySettings, type LiveGatewaySettings } from '../services/checkout';
 import CustomerFunnel from './CustomerFunnel';
 import type { DeliveryDetails, WelcomeOffer } from '../types/customer';
 import { fetchWelcomeOffer } from '../services/customer';
@@ -77,6 +78,7 @@ export default function CartDrawer({
   // links, so reveal webmail and copy fallbacks once Email has been tried.
   const [hasTriedEmail, setHasTriedEmail] = useState(false);
   const [liveCheckout, setLiveCheckout] = useState<boolean | null>(null);
+  const [gatewaySettings, setGatewaySettings] = useState<LiveGatewaySettings | null>(null);
   const [checkoutError, setCheckoutError] = useState('');
   const [checkoutAttempt, setCheckoutAttempt] = useState(0);
   const [welcomeOffer, setWelcomeOffer] = useState<WelcomeOffer | null>(null);
@@ -94,7 +96,10 @@ export default function CartDrawer({
   }, [isPage, canCreateAccount, accountName]);
   useEffect(() => {
     let current = true;
-    void fetchLiveCheckoutEnabled().then(value => { if (current) setLiveCheckout(value); })
+    const fetchSettings = cashfreeLiveAvailable
+      ? fetchLiveGatewaySettings()
+      : fetchLiveCheckoutEnabled().then(razorpay => ({ razorpay, cashfree: false }));
+    void fetchSettings.then(value => { if (current) { setGatewaySettings(value); setLiveCheckout(value.razorpay || value.cashfree); } })
       .catch(failure => { if (current) setCheckoutError(failure instanceof Error ? failure.message : 'Unable to check online payments.'); });
     return () => { current = false; };
   }, [checkoutAttempt]);
@@ -187,6 +192,14 @@ export default function CartDrawer({
       ?.writeText(getCartEmailText(checkoutCart))
       .then(() => setCopyState('copied'))
       .catch(() => setCopyState('failed'));
+  };
+  const handlePaymentConfirmed = (requestId: string | undefined, purchasedCart: Cart) => {
+    const key = requestId ?? purchasedCart.id;
+    if (confirmedRequest.current === key) return;
+    confirmedRequest.current = key;
+    setPaidCart(purchasedCart.items.length ? purchasedCart : null);
+    if (isPage && requestedPageStep !== 'confirmation') onNavigateStep?.('confirmation', requestId);
+    onPaymentConfirmed?.();
   };
 
   return (
@@ -549,21 +562,17 @@ export default function CartDrawer({
             </div>}
             {liveCheckout === null && !checkoutError && <p role="status" className="mt-2 text-xs text-cocoa/70">Loading checkout options…</p>}
             <div hidden={isPage && pageStep !== 'review' && pageStep !== 'confirmation'}>
-            {liveCheckout !== null && checkoutCart && <RazorpayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} live
-              allowNewPayments={liveCheckout}
-              stickyActions={isPage && pageStep === 'review'}
-              confirmationOnly={pageStep === 'confirmation'}
-              confirmationRequest={confirmationRequest}
-              onConfirmed={(requestId, purchasedCart) => {
-                const key = requestId ?? purchasedCart.id;
-                if (confirmedRequest.current === key) return;
-                confirmedRequest.current = key;
-                setPaidCart(purchasedCart.items.length ? purchasedCart : null);
-                if (isPage && requestedPageStep !== 'confirmation') onNavigateStep?.('confirmation', requestId);
-                onPaymentConfirmed?.();
-              }}
-              disabled={pageStep === 'confirmation' || isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
-                || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />}
+            {liveCheckout !== null && checkoutCart && gatewaySettings && (cashfreeLiveAvailable
+              ? <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
+                stickyActions={isPage && pageStep === 'review'} confirmationOnly={pageStep === 'confirmation'}
+                confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
+                disabled={pageStep === 'confirmation' || isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
+                  || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />
+              : <RazorpayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} live allowNewPayments={liveCheckout}
+                stickyActions={isPage && pageStep === 'review'} confirmationOnly={pageStep === 'confirmation'}
+                confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
+                disabled={pageStep === 'confirmation' || isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
+                  || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />)}
             {liveCheckout === false && pageStep !== 'confirmation' && <p role="status" className="mt-3 text-sm text-cocoa">
               Online payments are temporarily unavailable. Contact us on WhatsApp for help with payment and order confirmation.
               If money was debited for an earlier payment, contact us before paying again. Your order is not confirmed until we verify it.

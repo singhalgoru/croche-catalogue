@@ -1,3 +1,5 @@
+import { parsePhonePeStatus } from './phonepeStatus.ts';
+
 const baseUrl = 'https://api-preprod.phonepe.com/apis/pg-sandbox';
 const returnUrl = 'https://luviacreations.com/?phonepe_test_return=1#admin';
 export const phonepeTestAmount = 1000;
@@ -74,17 +76,5 @@ export async function getPhonePeTestStatus(
   const result = object(await phonepeRequest(`${baseUrl}/checkout/v2/order/${merchantOrderId}/status?details=true`, {
     method: 'GET', headers: { Authorization: `O-Bearer ${accessToken}` },
   }));
-  if (!['PENDING', 'FAILED', 'COMPLETED'].includes(String(result.state))
-    || !/^\d+$/.test(String(result.amount)) || Number(result.amount) !== phonepeTestAmount
-    || (result.merchantOrderId !== undefined && result.merchantOrderId !== merchantOrderId)) {
-    throw new Error('Invalid PhonePe sandbox status response.');
-  }
-  if (result.state === 'COMPLETED' && (!Array.isArray(result.paymentDetails)
-    || !result.paymentDetails.some((item: unknown) => {
-      if (!item || typeof item !== 'object') return false;
-      const payment = item as Record<string, unknown>;
-      return payment.state === 'COMPLETED' && Number(payment.amount) === phonepeTestAmount
-        && typeof payment.transactionId === 'string' && payment.transactionId.length > 0;
-    }))) throw new Error('PhonePe sandbox payment details are not confirmed.');
-  return result.state as 'PENDING' | 'FAILED' | 'COMPLETED';
+  return parsePhonePeStatus(result, merchantOrderId, phonepeTestAmount).state;
 }

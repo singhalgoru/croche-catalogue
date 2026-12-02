@@ -55,6 +55,6 @@ it('rejects a mismatched amount or order identity', async () => {
   const fetchMock = vi.fn().mockResolvedValueOnce(ok(auth)).mockResolvedValueOnce(ok({ state: 'PENDING', amount: 100 }))
     .mockResolvedValueOnce(ok(auth)).mockResolvedValueOnce(ok({ state: 'PENDING', amount: 1000, merchantOrderId: 'other' }));
   vi.stubGlobal('fetch', fetchMock);
-  await expect(getPhonePeTestStatus(credentials, id)).rejects.toThrow('Invalid PhonePe sandbox status');
-  await expect(getPhonePeTestStatus(credentials, id)).rejects.toThrow('Invalid PhonePe sandbox status');
+  await expect(getPhonePeTestStatus(credentials, id)).rejects.toThrow('Invalid PhonePe status');
+  await expect(getPhonePeTestStatus(credentials, id)).rejects.toThrow('Invalid PhonePe status');
 });

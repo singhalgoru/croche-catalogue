@@ -71,6 +71,18 @@ verify_jwt = true
 [functions.cashfree-test-checkout]
 verify_jwt = true
 
+[functions.phonepe-test-webhook]
+verify_jwt = false
+
+[functions.cashfree-test-webhook]
+verify_jwt = false
+
+[functions.cashfree-live-checkout]
+verify_jwt = true
+
+[functions.cashfree-live-webhook]
+verify_jwt = false
+
 [functions.create-live-order]
 verify_jwt = true
 

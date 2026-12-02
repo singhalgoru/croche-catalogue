@@ -7,7 +7,7 @@ import { fetchWelcomeOffer } from '../services/customer';
 import { fetchLiveCheckoutEnabled } from '../services/checkout';
 vi.mock('../services/customer', () => ({ fetchWelcomeOffer: vi.fn() }));
 
-vi.mock('../services/checkout', () => ({ fetchLiveCheckoutEnabled: vi.fn().mockResolvedValue(false) }));
+vi.mock('../services/checkout', () => ({ fetchLiveCheckoutEnabled: vi.fn().mockResolvedValue(false), cashfreeLiveAvailable: false }));
 vi.mock('./RazorpayCheckout', () => ({
   default: ({ cart, live, allowNewPayments, onConfirmed }: { cart: Cart; live?: boolean; allowNewPayments?: boolean; onConfirmed?: (request: string, cart: Cart) => void }) =>
     live && allowNewPayments !== false ? <button onClick={() => onConfirmed?.('verified-request', cart)}>Simulate verified payment</button> : null,
