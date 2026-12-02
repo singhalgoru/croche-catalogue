@@ -202,7 +202,7 @@ export default function CustomerFunnel({ cart, busy, onSave, onlineCheckout = fa
               We could not confirm this PIN’s postal area. Please double-check it; Luvia will confirm delivery availability.
             </p>}
         </section>
-        <p className="text-xs">{onlineCheckout ? 'Review your items, coupon, shipping and total, then pay securely with Razorpay.'
+        <p className="text-xs">{onlineCheckout ? 'Review your items, coupon, shipping and total, then pay securely online.'
           : 'Review your cart items and estimated total, then send the order request using WhatsApp or email.'}</p>
         {onlineCheckout && !reviewed.email?.trim() && <p role="alert" className="text-xs text-red-700">Edit details and add a contact email to receive your order confirmation before payment.</p>}
         <button type="button" disabled={busy} onClick={() => {

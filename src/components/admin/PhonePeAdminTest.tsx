@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { loadSupabase } from '../../lib/supabaseConfig';
+import SandboxTestDetails from './SandboxTestDetails';
 
 const storageKey = 'luvia-phonepe-sandbox-order';
 const validId = (id: string) => /^LUVIA_TEST_[0-9a-f]{32}$/i.test(id);
@@ -35,6 +36,7 @@ export default function PhonePeAdminTest() {
   const [orderId, setOrderId] = useState(() => sessionStorage.getItem(storageKey) ?? '');
   const [checkoutUrl, setCheckoutUrl] = useState('');
   const [status, setStatus] = useState('');
+  const [webhookVerified, setWebhookVerified] = useState<boolean | null>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -58,14 +60,16 @@ export default function PhonePeAdminTest() {
       if (result.status !== 'PENDING' && result.status !== 'FAILED' && result.status !== 'COMPLETED') {
         throw new Error('Invalid PhonePe sandbox status.');
       }
+      if (result.webhookVerified !== undefined && typeof result.webhookVerified !== 'boolean') throw new Error('Invalid PhonePe webhook status.');
       setStatus(result.status);
+      setWebhookVerified(result.webhookVerified ?? null);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to check the sandbox test.');
     } finally { setBusy(false); }
   };
   const clear = () => {
     sessionStorage.removeItem(storageKey);
-    setOrderId(''); setCheckoutUrl(''); setStatus(''); setError('');
+    setOrderId(''); setCheckoutUrl(''); setStatus(''); setWebhookVerified(null); setError('');
   };
 
   return <section aria-label="PhonePe sandbox" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 text-cocoa shadow-sm">
@@ -75,6 +79,7 @@ export default function PhonePeAdminTest() {
     </button>
     {expanded && <div>
       <p className="mt-2 text-sm text-cocoa/70">A ₹10 sandbox test only. It does not create a shop order or change stock.</p>
+      <SandboxTestDetails gateway="PhonePe" />
       {!orderId && <button type="button" disabled={busy} onClick={() => void create()}
         className="mt-3 min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
         Start PhonePe sandbox test
@@ -88,6 +93,8 @@ export default function PhonePeAdminTest() {
           <button type="button" disabled={busy} onClick={clear} className="min-h-11 underline">Start another sandbox test</button>
         </div>
         {status && <p role="status">PhonePe sandbox status: {status}</p>}
+        {status && <p>{webhookVerified === null ? 'Sandbox webhook tracking is not available.'
+          : webhookVerified ? 'Verified sandbox webhook received.' : 'No verified sandbox webhook received yet.'}</p>}
       </div>}
       {busy && <p role="status" className="mt-2 text-sm">Contacting the sandbox...</p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}

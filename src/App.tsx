@@ -964,7 +964,7 @@ function App() {
             Shop the Collection
           </h2>
           <p className="mt-1 text-xs text-cocoa/80 sm:text-sm">
-            Add your favourites to the cart, review delivery and pay securely through Razorpay.
+            Add your favourites to the cart, review delivery and pay securely online.
           </p>
         </div>
         {loadError && (

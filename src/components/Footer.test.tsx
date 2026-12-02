@@ -144,6 +144,8 @@ describe('Footer', () => {
     expect(screen.getByText('Wallet')).toBeTruthy();
     expect(screen.getByText(/Available payment methods are shown at checkout/)).toBeTruthy();
     const payments = screen.getByRole('region', { name: 'Payment methods' });
+    expect(payments.textContent).toContain('Secure online payments.');
+    expect(payments.textContent).not.toMatch(/razorpay/i);
     const footer = screen.getByRole('contentinfo');
     expect(footer.lastElementChild?.lastElementChild?.textContent).toContain(`© ${new Date().getFullYear()} Luvia™ Creations.`);
     expect(payments.nextElementSibling).toBe(footer.lastElementChild?.lastElementChild);

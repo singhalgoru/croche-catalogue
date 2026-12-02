@@ -511,7 +511,7 @@ describe('live store pages', () => {
   it('shows the business phone and links to ordering help without repeating the order model on About', () => {
     window.history.replaceState(null, '', '/about/');
     render(<StorePages {...initial} />);
-    expect(screen.queryByText(/then pay securely through Razorpay/)).toBeNull();
+    expect(screen.queryByText(/then pay securely online/)).toBeNull();
     expect(screen.queryByText(/Prices are in Indian rupees/)).toBeNull();
     expect(screen.getByRole('link', { name: 'Read our FAQ' }).getAttribute('href')).toBe('/faq/#faq-ordering');
     expect(screen.getByRole('link', { name: '+91 92059 07350' }).getAttribute('href')).toContain('https://wa.me/');

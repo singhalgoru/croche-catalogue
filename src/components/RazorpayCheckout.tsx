@@ -169,7 +169,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
     paid.current = true;
     setPaymentWindowOpen(false);
     setInterruption(null);
-    setMessage('Checking your payment with Razorpay. Please wait; do not pay again.');
+    setMessage('Checking your payment. Please wait; do not pay again.');
     setPending(payment);
     setBusy(true);
     try { saveCheckoutRecovery(cart.id, { request: request.current, pending: payment, verified: false }, live); }
@@ -233,7 +233,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
         delete request.current.previousRequestKey;
         saveCheckoutRecovery(cart.id, { request: request.current, pending: null, verified: false }, true);
       }
-      setMessage(live ? `Pay ${formatINR(order.amount / 100)} securely with Razorpay.`
+      setMessage(live ? `Pay ${formatINR(order.amount / 100)} securely online.`
         : `Test checkout: ${formatINR(order.amount / 100)}. No real money will be charged.`);
       openingPaymentWindow = true;
       const checkout = new Constructor({
@@ -331,7 +331,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
           If money was debited, contact Luvia before paying again.
         </p>
       </div>}
-      {!(live && verified) && !showRecovery && allowNewPayments && <p className="text-xs text-cocoa/70">{live ? 'Pay securely with Razorpay. Your order is confirmed only after payment verification. Close any earlier payment windows and use only the latest checkout.'
+      {!(live && verified) && !showRecovery && allowNewPayments && <p className="text-xs text-cocoa/70">{live ? 'Pay securely online. Your order is confirmed only after payment verification. Close any earlier payment windows and use only the latest checkout.'
         : 'Test checkout only — no real money, purchase or dispatch. Shipping remains indicative.'}</p>}
       {live && syncingRecovery && <p role="status" className="mt-2 text-xs text-cocoa">Checking for an earlier payment on this cart…</p>}
       {syncError && <button type="button" onClick={() => setSyncAttempt(attempt => attempt + 1)}

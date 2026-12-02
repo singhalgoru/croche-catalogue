@@ -35,7 +35,7 @@ export default function OrderingGuide() {
         <li>
           <h3 className="font-semibold">3. Proceed to payment</h3>
           <p className="mt-1 text-cocoa/80">
-            Pay securely through Razorpay.
+            Pay securely online.
             Your order is confirmed only after payment verification. A confirmation email is sent separately.
             If checkout is unavailable, contact us for assisted ordering and payment instructions.
           </p>

@@ -27,11 +27,8 @@ import MarketingDashboard from './MarketingDashboard';
 import IntegrationSettings from './IntegrationSettings';
 import SpotlightSettings from './SpotlightSettings';
 import MaterialsPanel from './MaterialsPanel';
-import PayUAdminTest from './PayUAdminTest';
-import CCAvenueAdminTest from './CCAvenueAdminTest';
-import PhonePeAdminTest from './PhonePeAdminTest';
-import CashfreeAdminTest from './CashfreeAdminTest';
 import PaymentSettings from './PaymentSettings';
+import PaymentGatewayTesting from './PaymentGatewayTesting';
 
 const ADMIN_MANIFEST_HREF = `${import.meta.env.BASE_URL}admin-manifest.webmanifest`;
 
@@ -333,10 +330,7 @@ export default function AdminPage({ onProductPublished }: Props) {
             <PaymentSettings />
             <SpotlightSettings />
             <IntegrationSettings />
-            {import.meta.env.VITE_ENABLE_PAYU_TEST_CHECKOUT === 'true' && <PayUAdminTest />}
-            {import.meta.env.VITE_ENABLE_CCAVENUE_TEST_CHECKOUT === 'true' && <CCAvenueAdminTest />}
-            {import.meta.env.VITE_ENABLE_PHONEPE_TEST_CHECKOUT === 'true' && <PhonePeAdminTest />}
-            {import.meta.env.VITE_ENABLE_CASHFREE_TEST_CHECKOUT === 'true' && <CashfreeAdminTest />}
+            <PaymentGatewayTesting />
             <AdminUsers />
             <WelcomeOfferManager />
             <CouponGenerator />

@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { fetchCart } from '../../services/cart';
 import { createCCAvenueTestCheckout, recoverCCAvenueTestCheckout, type CCAvenueTestRecovery } from '../../services/checkout';
 import type { Cart } from '../../types/cart';
+import SandboxTestDetails from './SandboxTestDetails';
 
 export default function CCAvenueAdminTest() {
   const [expanded, setExpanded] = useState(() => new URLSearchParams(window.location.search).has('ccavenue_test_return'));
@@ -73,6 +74,7 @@ export default function CCAvenueAdminTest() {
     </button>
     {expanded && <div>
       <p className="mt-2 text-sm text-cocoa/70">Add an available product to your admin cart. This sandbox does not place a real order or change stock.</p>
+      <SandboxTestDetails gateway="CCAvenue" />
       {busy && <p role="status" className="mt-2 text-sm">Checking test checkout...</p>}
       {error && <div><p role="alert" className="mt-2 text-sm text-red-700">{error}</p>
         <button type="button" disabled={busy} className="min-h-11 underline" onClick={() => { setBusy(true); setError(''); setAttempt(value => value + 1); }}>Retry test status check</button></div>}
