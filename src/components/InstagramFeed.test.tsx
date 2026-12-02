@@ -55,7 +55,7 @@ it('uses saved thumbnails for matching live posts without resurrecting removed p
   expect(images[1].getAttribute('src')).toBe(post.previewUrl);
 });
 
-it('shows matched products with a product thumbnail, Instagram and WhatsApp links in the gallery', async () => {
+it('opens matched gallery media on Instagram and keeps shopping and WhatsApp separate', async () => {
   const product = { ...products[0], id: 'match', name: 'Bunny Toy', publicSlug: 'bunny-toy', inStock: true };
   mocks.fetchInstagramFeed.mockResolvedValue({
     username: 'luvia', posts: [{ ...post, productId: 'match', caption: '🧶 Handmade bunny #crochet' }],
@@ -64,7 +64,16 @@ it('shows matched products with a product thumbnail, Instagram and WhatsApp link
   render(<InstagramFeed products={[product]} presentation="gallery" />);
   const image = await screen.findByAltText('Handmade crochet Bunny Toy');
   expect(image.getAttribute('loading')).toBe('eager');
-  expect(image.closest('a')?.getAttribute('href')).toContain('/p/bunny-toy/');
+  const mediaLink = screen.getByRole('link', { name: /View video from @luvia on Instagram/ });
+  expect(image.closest('a')).toBe(mediaLink);
+  expect(mediaLink.getAttribute('href')).toBe(post.permalink);
+  expect(mediaLink.getAttribute('target')).toBe('_blank');
+  const shop = screen.getByRole('link', { name: 'Shop Bunny Toy · In stock' });
+  expect(shop.getAttribute('href')).toContain('/p/bunny-toy/');
+  fireEvent.click(mediaLink);
+  fireEvent.click(shop);
+  expect(mocks.trackEvent).toHaveBeenCalledWith('instagram_post_click', expect.objectContaining({ instagram_media_id: post.id, has_shop_link: true }));
+  expect(mocks.trackEvent).toHaveBeenCalledWith('instagram_shop_click', expect.objectContaining({ instagram_media_id: post.id, item_id: product.id }));
   expect(screen.getByText('Read more').closest('summary')?.textContent).toContain('Handmade bunny');
   expect(screen.getByRole('link', { name: 'View on Instagram' }).getAttribute('href')).toBe(post.permalink);
   expect(screen.getByRole('link', { name: 'Ask on WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);

@@ -403,10 +403,12 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
     const price = range ? `${range.low !== range.high ? 'From ' : ''}₹${range.low.toLocaleString('en-IN')}` : 'In stock';
     const alt = product ? `Handmade crochet ${product.name}` : caption || `Instagram ${post.mediaType === 'VIDEO' ? 'video' : 'post'} from @${instagramSnapshot.username}`;
     const whatsapp = product ? `https://wa.me/${whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi Luvia, I'm interested in ${product.name}.\n\n${ORIGIN}${productPath}`)}` : '';
-    return `<li class="card"><a href="${escapeHtml(productPath ?? post.permalink)}"><img src="${escapeHtml(post.previewUrl)}" alt="${escapeHtml(alt)}" width="480" height="600" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? 'fetchpriority="high" ' : ''}decoding="async" style="display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px"></a>
+    return `<li class="card"><a href="${escapeHtml(post.permalink)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(post.previewUrl)}" alt="${escapeHtml(alt)}" width="480" height="600" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? 'fetchpriority="high" ' : ''}decoding="async" style="display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px"></a>
       ${post.mediaType === 'VIDEO' ? '<span aria-label="Video">▶ Video</span>' : ''}
-      ${caption && caption !== fullCaption ? `<details><summary>${escapeHtml(caption)} <span>Read more</span></summary><p>${escapeHtml(fullCaption)}</p></details>` : fullCaption ? `<p>${escapeHtml(fullCaption)}</p>` : ''}<p><time datetime="${escapeHtml(post.timestamp)}">${escapeHtml(new Date(post.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</time></p><a href="${escapeHtml(post.permalink)}">View on Instagram</a>
-      ${product ? `<p>${escapeHtml(price)} · <a href="${productPath}">Shop ${escapeHtml(product.name)}</a></p><a href="${escapeHtml(whatsapp)}" rel="nofollow">Ask on WhatsApp</a>` : ''}</li>`;
+      ${caption && caption !== fullCaption ? `<details><summary>${escapeHtml(caption)} <span>Read more</span></summary><p>${escapeHtml(fullCaption)}</p></details>` : fullCaption ? `<p>${escapeHtml(fullCaption)}</p>` : ''}<p><time datetime="${escapeHtml(post.timestamp)}">${escapeHtml(new Date(post.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</time></p>
+      ${product ? `<p>${escapeHtml(price)}<br><a class="button" href="${productPath}">Shop ${escapeHtml(product.name)}</a></p>` : ''}
+      <a href="${escapeHtml(post.permalink)}">View on Instagram</a>
+      ${product ? `<br><a href="${escapeHtml(whatsapp)}" rel="nofollow">Ask on WhatsApp</a>` : ''}</li>`;
   }).join('');
   pages.set(instagramPath, page(instagramPath, instagramTitle, instagramDescription,
     `<p class="intro">${escapeHtml(instagramPageIntro)}</p>

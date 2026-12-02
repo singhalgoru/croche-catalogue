@@ -299,6 +299,45 @@ test('admin can choose and customize the homepage spotlight', async ({ page, isM
   await expect(layout.getByRole('link', { name: 'View the gift' })).toBeVisible();
 });
 
+test('Instagram gallery opens posts separately from visible product links', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  const product = state.products[0];
+  product.name = 'Handmade Crochet Rose Charm for Bags and Keys';
+  const timestamp = new Date().toISOString();
+  await page.route('**/functions/v1/instagram-feed', route => route.fulfill({ json: {
+    username: 'luvia', fetchedAt: timestamp, stale: false,
+    posts: [
+      { id: '123', permalink: 'https://www.instagram.com/reel/gallery-video/',
+        previewUrl: 'https://scontent.cdninstagram.com/video.jpg', caption: 'Handmade favourite', mediaType: 'VIDEO', timestamp, productId: product.id },
+      { id: '456', permalink: 'https://www.instagram.com/p/gallery-photo/',
+        previewUrl: 'https://scontent.cdninstagram.com/photo.jpg', caption: 'Another favourite', mediaType: 'IMAGE', timestamp },
+    ],
+  } }));
+  await page.goto('/from-instagram/');
+  const gallery = page.getByRole('region', { name: 'Instagram post gallery' });
+  const media = gallery.getByRole('link', { name: /View video from @luvia on Instagram/ });
+  await expect(media).toHaveAttribute('href', 'https://www.instagram.com/reel/gallery-video/');
+  await expect(media).toHaveAttribute('target', '_blank');
+  await expect(gallery.getByRole('link', { name: /View photo from @luvia on Instagram/ }))
+    .toHaveAttribute('href', 'https://www.instagram.com/p/gallery-photo/');
+  const shop = gallery.getByRole('link', { name: `Shop ${product.name} · In stock` });
+  await expect(shop).toHaveAttribute('href', /\/p\//);
+  for (const width of [320, 393, 1280]) {
+    await page.setViewportSize({ width, height: 852 });
+    await expect(shop).toBeVisible();
+    const layout = await shop.evaluate(element => ({
+      fits: element.scrollWidth <= element.clientWidth,
+      height: element.getBoundingClientRect().height,
+      overflow: document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    }));
+    expect(layout.fits, `product link at ${width}px`).toBe(true);
+    expect(layout.height).toBeGreaterThanOrEqual(44);
+    expect(layout.overflow, `page at ${width}px`).toBe(false);
+  }
+  await shop.click();
+  await expect(page).toHaveURL(/\/p\//);
+});
+
 test('Instagram mobile cards have room for separate header actions and unobstructed photos', async ({ page }) => {
   const state = await installMockSupabase(page);
   state.products[0].product_variants[0].in_stock = true;

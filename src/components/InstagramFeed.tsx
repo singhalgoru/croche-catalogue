@@ -158,12 +158,9 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
           }
         };
         return <div key={post.id} className={`relative min-w-0 ${presentation === 'carousel' ? 'w-[82%] shrink-0 snap-start sm:w-[calc((100%-24px)/3)] lg:w-[calc((100%-36px)/4)]' : ''}`}>
-          <a href={presentation === 'gallery' && product ? toProductPageUrl(product) : post.permalink}
-            target={presentation === 'gallery' && product ? undefined : '_blank'} rel={presentation === 'gallery' && product ? undefined : 'noopener noreferrer'}
-            aria-label={presentation === 'gallery' && product ? `Shop ${product.name}` : `View ${mediaDescription} from @${feed?.username ?? 'luviacreations'} on Instagram${summary ? `: ${summary}` : ''}${engagement ? `, ${engagement}` : ''}`}
-            onClick={() => presentation === 'gallery' && product ? trackEvent('instagram_shop_click', {
-              instagram_media_id: post.id, item_id: product.id, item_name: product.name, item_category: product.category,
-            }) : trackEvent('instagram_post_click', {
+          <a href={post.permalink} target="_blank" rel="noopener noreferrer"
+            aria-label={`View ${mediaDescription} from @${feed?.username ?? 'luviacreations'} on Instagram${summary ? `: ${summary}` : ''}${engagement ? `, ${engagement}` : ''}`}
+            onClick={() => trackEvent('instagram_post_click', {
               instagram_media_id: post.id,
               media_type: post.mediaType,
               has_shop_link: Boolean(product),
@@ -174,7 +171,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
             <img src={post.previewUrl} alt={alt} width="480" height="600" loading={presentation === 'gallery' && index === 0 ? 'eager' : 'lazy'} fetchPriority={presentation === 'gallery' && index === 0 ? 'high' : undefined} decoding="async"
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105 group-hover:brightness-75 group-focus-visible:brightness-75" />
             <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-cocoa/45 text-center text-sm font-semibold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
-              <span className="flex items-center gap-2"><InstagramIcon className="h-5 w-5" /> {presentation === 'gallery' && product ? 'Shop product' : 'View post'}</span>
+              <span className="flex items-center gap-2"><InstagramIcon className="h-5 w-5" /> View post</span>
             </span>
             {post.mediaType !== 'IMAGE' && <span className="absolute right-2 top-2 flex h-7 w-7 items-center justify-center rounded-full bg-cocoa/85 text-cream shadow" aria-hidden="true">
               {post.mediaType === 'VIDEO'
@@ -218,20 +215,24 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
               </span>
             </button>
           </div>
-          {presentation === 'gallery' && product && <a href={post.permalink} target="_blank" rel="noopener noreferrer"
-            onClick={() => trackEvent('instagram_post_click', { instagram_media_id: post.id, media_type: post.mediaType, has_shop_link: true })}
-            className="inline-flex min-h-11 items-center text-xs underline">View on Instagram</a>}
           {product && <a href={toProductPageUrl(product)} onClick={() => trackEvent('instagram_shop_click', {
             instagram_media_id: post.id,
             item_id: product.id,
             item_name: product.name,
             item_category: product.category,
             ...(product.showPrice !== false && product.price !== null ? { currency: 'INR', value: product.price } : {}),
-          })} className={`mt-1 inline-flex min-h-11 items-center text-xs font-semibold ${presentation === 'carousel' ? 'rounded-full bg-cocoa px-4 text-cream hover:bg-cocoa-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa' : 'text-cocoa underline underline-offset-2'}`}>
+          })} className={`mt-1 inline-flex min-h-11 items-center font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${presentation === 'carousel'
+            ? 'rounded-full bg-cocoa px-4 text-xs text-cream hover:bg-cocoa-dark'
+            : 'w-full min-w-0 justify-center break-words rounded-xl border border-cocoa px-3 py-2 text-center text-sm text-cocoa hover:bg-cream-dark'}`}>
             {presentation === 'gallery' ? `Shop ${product.name} · In stock` : `Shop this${product.showPrice !== false && product.price !== null ? ` · ${formatINR(product.price)}` : ''}`}
           </a>}
-          {presentation === 'gallery' && product && <a href={getProductWhatsAppLink(product)} target="_blank" rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center text-xs underline">Ask on WhatsApp</a>}
+          {presentation === 'gallery' && product && <div className="flex flex-wrap gap-x-3">
+            <a href={post.permalink} target="_blank" rel="noopener noreferrer"
+              onClick={() => trackEvent('instagram_post_click', { instagram_media_id: post.id, media_type: post.mediaType, has_shop_link: true })}
+              className="inline-flex min-h-11 items-center text-xs underline">View on Instagram</a>
+            <a href={getProductWhatsAppLink(product)} target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-11 items-center text-xs underline">Ask on WhatsApp</a>
+          </div>}
           {shareFeedback?.postId === post.id && <p role={shareFeedback.error ? 'alert' : 'status'} className="mt-1 text-[11px] text-cocoa/80">
             {shareFeedback.message}
           </p>}

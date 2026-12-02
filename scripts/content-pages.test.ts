@@ -35,7 +35,8 @@ describe('collection and information pages', () => {
     expect(image?.getAttribute('width')).toBe('480');
     expect(image?.getAttribute('height')).toBe('600');
     expect(image?.getAttribute('loading')).toBe('eager');
-    expect(image?.closest('a')?.getAttribute('href')).toBe('/p/bunny/');
+    expect(image?.closest('a')?.getAttribute('href')).toBe(snapshot.posts[0].permalink);
+    expect(image?.closest('a')?.getAttribute('target')).toBe('_blank');
     expect(doc.querySelector('main a[href="https://www.instagram.com/p/abc/"]')).toBeTruthy();
     expect(doc.querySelector('main a[href^="https://wa.me/"]')).toBeTruthy();
     expect(doc.querySelector('main time')?.getAttribute('datetime')).toBe(snapshot.posts[0].timestamp);
