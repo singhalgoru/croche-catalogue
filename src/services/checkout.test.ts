@@ -48,10 +48,12 @@ it('requires a valid live Cashfree session and checks payment status separately'
   expect(invoke).toHaveBeenCalledWith('cashfree-live-checkout', { body: { action: 'create', cartId: 'cart', requestKey: 'key' } });
   invoke.mockResolvedValueOnce({ data: { testMode: true, paymentSessionId: 'session_fixture', reference: 'LUV-123', amount: 50000 }, error: null });
   await expect(createCashfreeLiveCheckout('cart', 'key')).rejects.toThrow('before paying again');
-  invoke.mockResolvedValueOnce({ data: { testMode: false, status: 'paid', reference: 'LUV-123' }, error: null });
-  expect(await checkCashfreeLiveCheckout('cart', 'key')).toEqual({ status: 'paid', reference: 'LUV-123' });
+  invoke.mockResolvedValueOnce({ data: { testMode: false, status: 'paid', reference: 'LUV-123', resumable: false }, error: null });
+  expect(await checkCashfreeLiveCheckout('cart', 'key')).toEqual({ status: 'paid', reference: 'LUV-123', resumable: false });
   expect(invoke).toHaveBeenLastCalledWith('cashfree-live-checkout', { body: { action: 'status', cartId: 'cart', requestKey: 'key' } });
   invoke.mockResolvedValueOnce({ data: { testMode: false, status: 'unexpected', reference: 'LUV-123' }, error: null });
+  await expect(checkCashfreeLiveCheckout('cart', 'key')).rejects.toThrow('before paying again');
+  invoke.mockResolvedValueOnce({ data: { testMode: false, status: 'paid', reference: 'LUV-123', resumable: true }, error: null });
   await expect(checkCashfreeLiveCheckout('cart', 'key')).rejects.toThrow('before paying again');
 });
 it('restores a live checkout from server state and rejects malformed recovery responses', async () => {

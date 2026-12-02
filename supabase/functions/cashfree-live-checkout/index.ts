@@ -68,6 +68,11 @@ Deno.serve(async request => {
         if (recoveryError || recovery?.requestKey !== body.requestKey || recovery?.provider !== 'cashfree' || recovery?.cartMatches !== true) {
           return json({ error: 'Your earlier payment needs verification. Contact Luvia before paying again.' }, 409);
         }
+        if (!order.cashfree_order_id) throw new Error('Missing Cashfree order.');
+        const provider = await getCashfreeLiveStatus(credentials, order.cashfree_order_id, order.total_paise);
+        if (!provider.resumable) {
+          return json({ error: 'Your earlier payment needs verification. Contact Luvia before paying again.' }, 409);
+        }
         const { data: session, error: sessionError } = await admin.from('cashfree_live_sessions')
           .select('payment_session_id').eq('order_id', order.id).maybeSingle();
         if (sessionError || typeof session?.payment_session_id !== 'string') throw new Error('Unable to restore checkout session.');
@@ -77,23 +82,25 @@ Deno.serve(async request => {
     }
 
     const { data: order, error } = await admin.from('payment_orders')
-      .select('id,reference,status,total_paise,currency,cashfree_order_id')
+      .select('id,reference,status,total_paise,currency,cashfree_order_id,expires_at')
       .eq('request_key', body.requestKey).eq('cart_id', body.cartId).eq('customer_user_id', auth.user.id)
       .eq('is_live_checkout', true).eq('checkout_provider', 'cashfree').maybeSingle();
     if (error) throw new Error('Unable to read checkout status.');
     if (!order) return json({ error: 'Checkout not found.' }, 404);
-    if (order.status === 'paid') return json({ status: 'paid', reference: order.reference, testMode: false });
-    if (!order.cashfree_order_id) return json({ status: order.status, reference: order.reference, testMode: false });
+    if (order.status === 'paid') return json({ status: 'paid', reference: order.reference, resumable: false, testMode: false });
+    if (!order.cashfree_order_id) return json({ status: order.status, reference: order.reference, resumable: false, testMode: false });
     const provider = await getCashfreeLiveStatus(credentials, order.cashfree_order_id, order.total_paise);
     if (provider.state !== 'PAID' || !provider.paymentId) {
-      return json({ status: order.status, reference: order.reference, testMode: false });
+      return json({ status: order.status, reference: order.reference,
+        resumable: order.status === 'link_created' && typeof order.expires_at === 'string'
+          && new Date(order.expires_at).getTime() > Date.now() && provider.resumable, testMode: false });
     }
     const { data: settled, error: settleError } = await admin.rpc('settle_provider_live_checkout', {
       p_order_id: order.id, p_provider: 'cashfree', payment_id: provider.paymentId,
       amount_paise: order.total_paise, payment_currency: order.currency,
     });
     if (settleError || (settled?.status !== 'paid' && settled?.status !== 'review_required')) throw new Error('Unable to settle checkout.');
-    return json({ status: settled.status, reference: order.reference, testMode: false });
+    return json({ status: settled.status, reference: order.reference, resumable: false, testMode: false });
   } catch (error) {
     console.error('Cashfree live checkout failed:', error instanceof Error ? error.message : 'Provider error');
     return json({ error: 'Unable to confirm your payment. Contact Luvia before paying again.' }, 503);

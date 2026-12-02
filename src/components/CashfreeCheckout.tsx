@@ -4,7 +4,7 @@ import { loadCashfree } from '../services/cashfree';
 import { checkCashfreeLiveCheckout, createCashfreeLiveCheckout, fetchLiveGatewaySettings, type LiveCheckoutRecoveryStatus } from '../services/checkout';
 import { trackVerifiedPurchase } from '../services/purchaseAnalytics';
 import { calculateEstimatedDeliveryDate, renderGoogleCustomerReviewsOptIn } from '../services/googleCustomerReviews';
-import { getCheckoutSupportWhatsAppLink, getConfirmedOrderWhatsAppLink } from '../utils/whatsapp';
+import { getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
 
 interface Props {
   cart: Cart;
@@ -13,17 +13,19 @@ interface Props {
   recovery: LiveCheckoutRecoveryStatus | null;
   confirmationRequest?: string;
   confirmationOnly?: boolean;
+  stickyActions?: boolean;
   onAttempt: () => void;
   onConfirmed?: (requestId: string | undefined, purchasedCart: Cart) => void;
 }
 
 export default function CashfreeCheckout({ cart, disabled, allowNewPayments, recovery, confirmationRequest,
-  confirmationOnly = false, onAttempt, onConfirmed }: Props) {
+  confirmationOnly = false, stickyActions = false, onAttempt, onConfirmed }: Props) {
   const [requestKey, setRequestKey] = useState(confirmationRequest ?? recovery?.requestKey ?? '');
   const [reference, setReference] = useState(recovery?.reference ?? '');
   const [status, setStatus] = useState(recovery?.status ?? '');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [resumable, setResumable] = useState(false);
   const [error, setError] = useState('');
   const [attempted, setAttempted] = useState(Boolean(recovery || confirmationRequest));
   const [checkAttempt, setCheckAttempt] = useState(0);
@@ -45,9 +47,13 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
         if (!active) return;
         setReference(result.reference);
         setStatus(result.status);
+        setResumable(result.resumable);
         setError('');
       } catch (failure) {
-        if (active) setError(failure instanceof Error ? failure.message : 'Unable to confirm payment. Contact Luvia before paying again.');
+        if (active) {
+          setResumable(false);
+          setError(failure instanceof Error ? failure.message : 'Unable to confirm payment. Contact Luvia before paying again.');
+        }
       } finally {
         inFlight = false;
         if (active) setChecking(false);
@@ -75,8 +81,10 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
   }, [status, requestKey, reference]);
 
   const start = async () => {
-    if (locked.current || disabled || !allowNewPayments || confirmationOnly || error
-      || (attempted && (status !== 'link_created' || recovery?.cartMatches === false))) return;
+    if (locked.current || disabled || !allowNewPayments || error || checking
+      || (attempted && (status !== 'link_created' || !resumable
+        || (confirmationOnly && recovery?.requestKey !== requestKey)
+        || (confirmationOnly ? recovery?.cartMatches !== true : recovery?.cartMatches === false)))) return;
     locked.current = true;
     setBusy(true);
     setError('');
@@ -104,14 +112,16 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
     }
   };
   const verified = status === 'paid';
-  const canResume = attempted && status === 'link_created' && recovery?.cartMatches !== false && !confirmationOnly;
+  const canResume = attempted && status === 'link_created' && resumable
+    && (confirmationOnly ? recovery?.cartMatches === true && recovery.requestKey === requestKey : recovery?.cartMatches !== false);
+  const needsHelp = Boolean(error || (attempted && !checking && status && status !== 'paid' && !resumable)
+    || (attempted && (confirmationOnly ? recovery?.cartMatches !== true || recovery.requestKey !== requestKey : recovery?.cartMatches === false))
+    || (attempted && !allowNewPayments));
   return <section aria-label="Secure online checkout" className="mt-3 rounded-xl border border-cocoa/20 p-3">
     {verified ? <div>
       <h3 className="font-heading text-xl font-bold text-green-800">Thank you! Your order is confirmed.</h3>
       <p className="mt-2 text-sm text-green-900">Payment received. Order {reference}. Do not pay again.</p>
       <p className="mt-2 text-sm text-cocoa">Your order confirmation is sent separately by email. Please check your inbox and Spam folder.</p>
-      <a href={getConfirmedOrderWhatsAppLink(cart, reference)} target="_blank" rel="noopener noreferrer"
-        className="mt-3 inline-flex min-h-11 items-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white">Send order to seller on WhatsApp</a>
     </div> : <>
       <p className="text-xs text-cocoa/70">Pay securely online. Your order is confirmed only after payment verification.</p>
       {attempted && <p role="status" className="mt-2 text-sm">
@@ -119,14 +129,16 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
       </p>}
       {checking && <p className="mt-2 text-xs">Checking payment status…</p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
-      {attempted && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)} target="_blank" rel="noopener noreferrer"
+      {needsHelp && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)} target="_blank" rel="noopener noreferrer"
         className="mt-3 inline-flex min-h-11 items-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white">Get payment help on WhatsApp</a>}
-      {!confirmationOnly && allowNewPayments && (!attempted || canResume) && <div>
+      {allowNewPayments && (!attempted && !confirmationOnly || canResume) && <div>
         {canResume && <p className="mt-2 text-sm">Resume only after stopping the earlier payment and confirming no money was debited.</p>}
+        <div className={stickyActions ? 'checkout-step-actions' : undefined}>
         <button type="button" disabled={busy || disabled || checking || Boolean(error)} onClick={() => void start()}
           className="mt-3 min-h-11 w-full rounded-full bg-cocoa px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
           {busy ? 'Payment in progress…' : canResume ? 'Resume secure payment' : 'Proceed to payment'}
         </button>
+        </div>
       </div>}
       {error && requestKey && <button type="button" className="mt-2 min-h-11 underline" onClick={() => setCheckAttempt(value => value + 1)}>Retry payment status check</button>}
     </>}

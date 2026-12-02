@@ -28,8 +28,23 @@ it('checks the order and captured payment independently before reporting paid', 
     payment_currency: 'INR', payment_status: 'SUCCESS', is_captured: true, cf_payment_id: '12345',
   }]));
   vi.stubGlobal('fetch', fetchMock);
-  expect(await getCashfreeLiveStatus(credentials, id, 55025)).toEqual({ state: 'PAID', paymentId: '12345' });
+  expect(await getCashfreeLiveStatus(credentials, id, 55025)).toEqual({ state: 'PAID', paymentId: '12345', resumable: false });
   expect(fetchMock.mock.calls[1][0]).toBe(`https://api.cashfree.com/pg/orders/${id}/payments`);
+});
+
+it('permits resuming only an active order with no payment attempts', async () => {
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([]))
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([{ payment_status: 'PENDING' }]))
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([{ payment_status: 'FAILED' }]))
+    .mockResolvedValueOnce(ok({ ...order, order_status: 'EXPIRED' }))
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok({ error: 'invalid' }));
+  vi.stubGlobal('fetch', fetchMock);
+  expect((await getCashfreeLiveStatus(credentials, id, 55025)).resumable).toBe(true);
+  expect((await getCashfreeLiveStatus(credentials, id, 55025)).resumable).toBe(false);
+  expect((await getCashfreeLiveStatus(credentials, id, 55025)).resumable).toBe(false);
+  expect((await getCashfreeLiveStatus(credentials, id, 55025)).resumable).toBe(false);
+  await expect(getCashfreeLiveStatus(credentials, id, 55025)).rejects.toThrow('Invalid Cashfree payment details');
 });
 
 it('does not confirm a paid order with an uncaptured payment', async () => {

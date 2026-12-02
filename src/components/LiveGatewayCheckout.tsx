@@ -35,6 +35,11 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
           if (!result) throw new Error('No accessible order was found. Contact Luvia if you paid; do not pay again.');
           setProvider(result.provider);
           setLocked(true);
+          if (result.provider === 'cashfree' && result.status === 'link_created') {
+            const saved = await fetchLiveCheckoutRecovery(cart.id);
+            if (!active) return;
+            setRecovery(saved?.requestKey === confirmationRequest && saved.provider === 'cashfree' ? saved : null);
+          }
         } else {
           const result = await fetchLiveCheckoutRecovery(cart.id);
           if (!active) return;
@@ -77,6 +82,6 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
       onAttempt={lockProvider} onConfirmed={onConfirmed} />
       : <CashfreeCheckout cart={cart} disabled={disabled} allowNewPayments={settings.cashfree} recovery={recovery}
         confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
-        onAttempt={lockProvider} onConfirmed={onConfirmed} />}
+        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed} />}
   </>;
 }

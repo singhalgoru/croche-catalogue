@@ -1,14 +1,17 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 
-test('loads only the selected enabled gateway and confirms a verified Cashfree payment', async ({ page }) => {
+test('resumes a returned Cashfree checkout and confirms only a verified payment', async ({ page }) => {
   const state = await installMockSupabase(page);
   let paid = false;
+  let savedRequest = '';
+  let createCount = 0;
   const scripts: string[] = [];
   await page.route('**/rest/v1/checkout_settings*', route => route.fulfill({
     json: { id: true, live_enabled: true, cashfree_live_enabled: true },
   }));
-  await page.route('**/rest/v1/rpc/get_live_checkout_recovery', route => route.fulfill({ json: null }));
+  await page.route('**/rest/v1/rpc/get_live_checkout_recovery', route => route.fulfill({ json: savedRequest
+    ? { requestKey: savedRequest, status: 'link_created', reference: 'LUV-CF', provider: 'cashfree', cartMatches: true } : null }));
   await page.route('**/rest/v1/rpc/get_live_checkout_status', route => route.fulfill({
     json: { status: paid ? 'paid' : 'link_created', reference: 'LUV-CF', provider: 'cashfree' },
   }));
@@ -21,9 +24,14 @@ test('loads only the selected enabled gateway and confirms a verified Cashfree p
   });
   await page.route('**/functions/v1/cashfree-live-checkout', route => {
     const body = route.request().postDataJSON();
+    if (body.action === 'create') {
+      savedRequest = body.requestKey;
+      createCount += 1;
+      if (createCount === 2) paid = true;
+    }
     return route.fulfill({ json: body.action === 'create'
       ? { paymentSessionId: 'session_fixture', reference: 'LUV-CF', amount: 44900, testMode: false }
-      : { status: paid ? 'paid' : 'link_created', reference: 'LUV-CF', testMode: false } });
+      : { status: paid ? 'paid' : 'link_created', reference: 'LUV-CF', resumable: !paid, testMode: false } });
   });
   await page.route('https://checkout.razorpay.com/v1/checkout.js', route => {
     scripts.push('razorpay');
@@ -31,7 +39,6 @@ test('loads only the selected enabled gateway and confirms a verified Cashfree p
   });
   await page.route('https://sdk.cashfree.com/js/v3/cashfree.js', route => {
     scripts.push('cashfree');
-    paid = true;
     return route.fulfill({ contentType: 'application/javascript',
       body: 'window.Cashfree = () => ({ checkout: async () => undefined });' });
   });
@@ -52,7 +59,21 @@ test('loads only the selected enabled gateway and confirms a verified Cashfree p
   await page.getByRole('button', { name: 'Save and review' }).click();
   await page.getByRole('radio', { name: 'Cashfree' }).check();
   expect(scripts).toEqual([]);
-  await page.getByRole('button', { name: 'Proceed to payment' }).click();
+  const action = page.getByRole('button', { name: 'Proceed to payment' });
+  if ((await page.viewportSize())!.width < 768) {
+    await expect(action.locator('..')).toHaveCSS('position', 'fixed');
+  }
+  await expect(page.getByRole('link', { name: /payment help on WhatsApp|Need help\? Contact Luvia on WhatsApp/i })).toHaveCount(0);
+  await action.click();
+  await expect.poll(() => createCount).toBe(1);
+  await expect.poll(() => scripts.length).toBe(1);
+  await page.goto(`./?checkout=confirmation&checkoutRequest=${savedRequest}`);
+  const resume = page.getByRole('button', { name: 'Resume secure payment' });
+  await expect(resume).toBeVisible();
+  await expect(resume).toBeEnabled();
+  await expect(page.getByRole('link', { name: /payment help on WhatsApp|Need help\? Contact Luvia on WhatsApp/i })).toHaveCount(0);
+  await resume.click();
   await expect(page.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeVisible({ timeout: 15000 });
-  expect(scripts).toEqual(['cashfree']);
+  expect(scripts).toEqual(['cashfree', 'cashfree']);
+  expect(createCount).toBe(2);
 });

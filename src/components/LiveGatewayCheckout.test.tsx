@@ -7,8 +7,11 @@ const mocks = vi.hoisted(() => ({ recovery: vi.fn(), status: vi.fn() }));
 vi.mock('../services/checkout', () => ({ fetchLiveCheckoutRecovery: mocks.recovery, fetchLiveCheckoutStatus: mocks.status }));
 vi.mock('./RazorpayCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
   <button onClick={onAttempt}>Open Razorpay</button> }));
-vi.mock('./CashfreeCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
-  <button onClick={onAttempt}>Open Cashfree</button> }));
+vi.mock('./CashfreeCheckout', () => ({ default: ({ onAttempt, recovery, stickyActions }: {
+  onAttempt: () => void; recovery: { requestKey: string } | null; stickyActions?: boolean;
+}) => <><button onClick={onAttempt}>Open Cashfree</button>
+  {recovery && <span>Recovered {recovery.requestKey}</span>}
+  {stickyActions && <span>Sticky actions</span>}</> }));
 const cart: Cart = { id: 'cart', reference: 'CRT', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null, items: [] };
 const settings = { razorpay: true, cashfree: true };
 beforeEach(() => { vi.clearAllMocks(); mocks.recovery.mockResolvedValue(null); });
@@ -48,7 +51,22 @@ it('fails closed when the earlier payment lookup fails', async () => {
 
 it('routes confirmation to the provider recorded on the original order', async () => {
   mocks.status.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', provider: 'cashfree' });
+  mocks.recovery.mockResolvedValue({ requestKey: 'key', status: 'link_created', reference: 'LUV-1', cartMatches: true, provider: 'cashfree' });
   render(<LiveGatewayCheckout cart={cart} settings={settings} disabled confirmationOnly confirmationRequest="key" />);
   expect(await screen.findByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
   expect(mocks.status).toHaveBeenCalledWith('key');
+  expect(screen.getByText('Recovered key')).toBeTruthy();
+});
+
+it('does not use a different pending checkout for confirmation recovery', async () => {
+  mocks.status.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', provider: 'cashfree' });
+  mocks.recovery.mockResolvedValue({ requestKey: 'other', status: 'link_created', reference: 'LUV-2', cartMatches: true, provider: 'cashfree' });
+  render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} confirmationOnly confirmationRequest="key" />);
+  expect(await screen.findByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
+  expect(screen.queryByText('Recovered other')).toBeNull();
+});
+
+it('passes sticky review actions through to Cashfree', async () => {
+  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: false, cashfree: true }} disabled={false} stickyActions />);
+  expect(await screen.findByText('Sticky actions')).toBeTruthy();
 });

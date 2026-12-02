@@ -6,7 +6,7 @@ import { formatINR } from '../utils/currency';
 import { getPublicVariantPrice } from '../utils/productPrice';
 import { getProductImageUrl } from '../utils/productImageUrl';
 import { productImageProtection } from '../utils/imageProtection';
-import { getCartWhatsAppLink, getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
+import { getCartWhatsAppLink } from '../utils/whatsapp';
 import { getCartEmailLink, getCartEmailText, getCartGmailLink, ORDERS_EMAIL } from '../utils/email';
 import { MailIcon, WhatsAppIcon } from './SocialIcons';
 import CartDeliveryPin from './CartDeliveryPin';
@@ -275,7 +275,7 @@ export default function CartDrawer({
           {pageStep === 'confirmation' ? <div>
             <h3 className="font-heading text-2xl font-bold">{paidCart ? 'Thank you for choosing Luvia!' : 'Payment confirmation'}</h3>
             <p className="mt-3">{paidCart ? 'Your verified payment confirmation and Order ID are shown below. Your confirmation email is sent separately.'
-              : 'An order is confirmed only after payment verification. If you have paid, do not pay again. Keep this page open while we check the saved checkout.'}</p>
+              : 'An order is confirmed only after payment verification. If you have paid, do not pay again. Check your saved checkout below.'}</p>
             <button type="button" onClick={onClose} className="mt-4 min-h-11 rounded-full border border-cocoa px-5 py-2">Continue shopping</button>
           </div> : isLoading ? (
             <p className="py-12 text-center text-cocoa/60">Restoring your cart…</p>
@@ -566,7 +566,7 @@ export default function CartDrawer({
               ? <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
                 stickyActions={isPage && pageStep === 'review'} confirmationOnly={pageStep === 'confirmation'}
                 confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
-                disabled={pageStep === 'confirmation' || isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
+                disabled={isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
                   || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />
               : <RazorpayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} live allowNewPayments={liveCheckout}
                 stickyActions={isPage && pageStep === 'review'} confirmationOnly={pageStep === 'confirmation'}
@@ -623,8 +623,6 @@ export default function CartDrawer({
                 Email
               </a>
             </div>}
-            {liveCheckout && checkoutCart && <a href={getCheckoutSupportWhatsAppLink()} target="_blank" rel="noopener noreferrer"
-              className="mt-2 block text-center text-xs underline">Need help? Contact Luvia on WhatsApp</a>}
             {liveCheckout === false && hasTriedEmail && unavailableItemIds.size === 0 && belowMinimumItemIds.size === 0 && (
               <div className="mt-2 rounded-xl border border-mustard/50 bg-mustard/10 px-3 py-2 text-xs text-cocoa">
                 <p className="font-semibold">Mail app didn&apos;t open?</p>

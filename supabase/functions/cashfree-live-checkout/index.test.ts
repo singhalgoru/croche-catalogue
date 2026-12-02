@@ -37,7 +37,7 @@ beforeEach(() => {
     return { data: null, error: null };
   });
   mocks.create.mockResolvedValue('session_fixture');
-  mocks.status.mockResolvedValue({ state: 'PAID', paymentId: '12345' });
+  mocks.status.mockResolvedValue({ state: 'PAID', paymentId: '12345', resumable: false });
   mocks.from.mockImplementation(() => {
     const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: order, error: null }) };
     return query;
@@ -70,7 +70,7 @@ it('settles only a provider-verified captured payment, even if creation is disab
   environment.CASHFREE_LIVE_ENABLED = 'false';
   order.cashfree_order_id = merchantId;
   order.status = 'link_created';
-  expect(await (await handle(request('status'))).json()).toEqual({ status: 'paid', reference: 'LUV-EXAMPLE', testMode: false });
+  expect(await (await handle(request('status'))).json()).toEqual({ status: 'paid', reference: 'LUV-EXAMPLE', resumable: false, testMode: false });
   expect(mocks.adminRpc).toHaveBeenCalledWith('settle_provider_live_checkout', {
     p_order_id: id, p_provider: 'cashfree', payment_id: '12345', amount_paise: 55025, payment_currency: 'INR',
   });
@@ -79,8 +79,37 @@ it('settles only a provider-verified captured payment, even if creation is disab
 it('does not settle an active order or an unavailable provider', async () => {
   order.cashfree_order_id = merchantId;
   order.status = 'link_created';
-  mocks.status.mockResolvedValueOnce({ state: 'ACTIVE', paymentId: null }).mockRejectedValueOnce(new Error('unavailable'));
-  expect((await handle(request('status'))).status).toBe(200);
+  mocks.status.mockResolvedValueOnce({ state: 'ACTIVE', paymentId: null, resumable: true }).mockRejectedValueOnce(new Error('unavailable'));
+  expect(await (await handle(request('status'))).json()).toEqual({ status: 'link_created', reference: 'LUV-EXAMPLE', resumable: true, testMode: false });
   expect((await handle(request('status'))).status).toBe(503);
   expect(mocks.adminRpc).not.toHaveBeenCalled();
+});
+
+it('does not offer an expired local checkout for resume even if Cashfree is active', async () => {
+  order.cashfree_order_id = merchantId;
+  order.status = 'link_created';
+  order.expires_at = new Date(Date.now() - 1000).toISOString();
+  mocks.status.mockResolvedValue({ state: 'ACTIVE', paymentId: null, resumable: true });
+  expect(await (await handle(request('status'))).json()).toEqual({
+    status: 'link_created', reference: 'LUV-EXAMPLE', resumable: false, testMode: false,
+  });
+});
+
+it('restores only the matching cart and refuses an uncertain provider payment', async () => {
+  order.status = 'link_created';
+  order.cashfree_order_id = merchantId;
+  mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
+    ? { data: { requestKey: id, provider: 'cashfree', cartMatches: true }, error: null }
+    : { data: true, error: null });
+  mocks.from.mockImplementation(() => {
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: { payment_session_id: 'session_fixture' }, error: null }) };
+    return query;
+  });
+  mocks.status.mockResolvedValueOnce({ state: 'ACTIVE', paymentId: null, resumable: false })
+    .mockResolvedValueOnce({ state: 'ACTIVE', paymentId: null, resumable: true });
+  expect((await handle(request('create'))).status).toBe(409);
+  expect(await (await handle(request('create'))).json()).toEqual({
+    paymentSessionId: 'session_fixture', reference: 'LUV-EXAMPLE', amount: 55025, testMode: false,
+  });
+  expect(mocks.create).not.toHaveBeenCalled();
 });

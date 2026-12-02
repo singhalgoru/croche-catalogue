@@ -54,7 +54,9 @@ export async function getCashfreeLiveStatus(credentials: CashfreeLiveCredentials
   validateOrder(id, amountPaise);
   const order = object(await request(credentials, `/orders/${id}`, { method: 'GET' }));
   const state = parseCashfreeOrder(order, id, amountPaise);
-  if (state !== 'PAID') return { state, paymentId: null };
+  if (state !== 'PAID' && state !== 'ACTIVE') return { state, paymentId: null, resumable: false };
   const payments = await request(credentials, `/orders/${id}/payments`, { method: 'GET' });
-  return { state, paymentId: parseCashfreeCapturedPayment(payments, id, amountPaise) };
+  if (!Array.isArray(payments)) throw new Error('Invalid Cashfree payment details.');
+  if (state === 'ACTIVE') return { state, paymentId: null, resumable: payments.length === 0 };
+  return { state, paymentId: parseCashfreeCapturedPayment(payments, id, amountPaise), resumable: false };
 }

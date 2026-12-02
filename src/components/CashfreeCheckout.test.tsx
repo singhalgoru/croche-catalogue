@@ -13,7 +13,7 @@ const cart: Cart = { id: 'cart', reference: 'CRT', status: 'active', updatedAt: 
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.create.mockResolvedValue({ paymentSessionId: 'session_fixture', reference: 'LUV-1', amount: 50000 });
-  mocks.check.mockResolvedValue({ status: 'link_created', reference: 'LUV-1' });
+  mocks.check.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', resumable: true });
   mocks.settings.mockResolvedValue({ razorpay: true, cashfree: true });
   mocks.checkout.mockResolvedValue(undefined);
   mocks.sdk.mockResolvedValue(() => ({ checkout: mocks.checkout }));
@@ -34,7 +34,7 @@ it('starts the live session and confirms only after server-verified payment', as
 });
 
 it('never offers another payment for a mismatched or review-required attempt', async () => {
-  mocks.check.mockResolvedValue({ status: 'review_required', reference: 'LUV-1' });
+  mocks.check.mockResolvedValue({ status: 'review_required', reference: 'LUV-1', resumable: false });
   render(<CashfreeCheckout cart={cart} disabled={false} allowNewPayments onAttempt={vi.fn()}
     recovery={{ provider: 'cashfree', requestKey: 'key', reference: 'LUV-1', status: 'review_required', cartMatches: false }} />);
   await screen.findByText(/Payment is not confirmed/);
@@ -62,11 +62,50 @@ it('does not load the SDK when Cashfree availability cannot be checked', async (
 
 it('confirms the saved request after the server reports it paid', async () => {
   const confirmed = vi.fn();
-  mocks.check.mockResolvedValue({ status: 'paid', reference: 'LUV-1' });
+  mocks.check.mockResolvedValue({ status: 'paid', reference: 'LUV-1', resumable: false });
   render(<CashfreeCheckout cart={cart} disabled allowNewPayments={false} confirmationOnly confirmationRequest="key"
     recovery={null} onAttempt={vi.fn()} onConfirmed={confirmed} />);
   expect(await screen.findByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeTruthy();
   await waitFor(() => expect(confirmed).toHaveBeenCalledOnce());
   expect(confirmed).toHaveBeenCalledWith('key', cart);
   expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('resumes the same confirmed-matching checkout after returning without a payment', async () => {
+  render(<CashfreeCheckout cart={cart} disabled={false} allowNewPayments confirmationOnly confirmationRequest="key"
+    recovery={{ provider: 'cashfree', requestKey: 'key', reference: 'LUV-1', status: 'link_created', cartMatches: true }}
+    onAttempt={vi.fn()} />);
+  const resume = await screen.findByRole('button', { name: 'Resume secure payment' });
+  await waitFor(() => expect(resume.hasAttribute('disabled')).toBe(false));
+  expect(screen.queryByRole('link', { name: /WhatsApp/ })).toBeNull();
+  fireEvent.click(resume);
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('cart', 'key'));
+  expect(mocks.checkout).toHaveBeenCalledWith({ paymentSessionId: 'session_fixture', redirectTarget: '_self' });
+});
+
+it('offers resume without WhatsApp help on a normal cart recovery', async () => {
+  render(<CashfreeCheckout cart={cart} disabled={false} allowNewPayments
+    recovery={{ provider: 'cashfree', requestKey: 'key', reference: 'LUV-1', status: 'link_created', cartMatches: true }}
+    onAttempt={vi.fn()} />);
+  expect(await screen.findByRole('button', { name: 'Resume secure payment' })).toBeTruthy();
+  expect(screen.queryByRole('link', { name: /WhatsApp/ })).toBeNull();
+});
+
+it.each([
+  ['pending provider attempt', true, false],
+  ['changed cart', false, true],
+])('does not resume for %s', async (_label, cartMatches, resumable) => {
+  mocks.check.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', resumable });
+  render(<CashfreeCheckout cart={cart} disabled={false} allowNewPayments confirmationOnly confirmationRequest="key"
+    recovery={{ provider: 'cashfree', requestKey: 'key', reference: 'LUV-1', status: 'link_created', cartMatches }}
+    onAttempt={vi.fn()} />);
+  expect(await screen.findByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('uses sticky mobile actions for review checkout', () => {
+  render(<CashfreeCheckout cart={cart} disabled={false} allowNewPayments stickyActions recovery={null} onAttempt={vi.fn()} />);
+  expect(screen.getByRole('button', { name: 'Proceed to payment' }).parentElement?.className).toContain('checkout-step-actions');
+  expect(screen.queryByRole('link', { name: /WhatsApp/ })).toBeNull();
 });
