@@ -12,6 +12,15 @@ import { paymentStatus, requestPaymentDetails } from '../../services/artisanPaym
 import AdminDialog from './AdminDialog';
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const statusColors: Record<ArtisanStatus, string> = {
+  New: 'bg-blue-100 text-blue-900',
+  Contacted: 'bg-cyan-100 text-cyan-900',
+  Trial: 'bg-violet-100 text-violet-900',
+  'More information required': 'bg-amber-100 text-amber-900',
+  Approved: 'bg-green-100 text-green-900',
+  Declined: 'bg-red-100 text-red-900',
+  Inactive: 'bg-slate-100 text-slate-900',
+};
 
 function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
   application: ArtisanApplication; onClose: () => void; onChanged: () => void; onUpdated: (application: ArtisanApplication) => void;
@@ -292,7 +301,7 @@ export default function ArtisanManager() {
             <h3 className="min-w-0 flex-1 basis-48 break-words font-semibold">{application.details.fullName}</h3>
             <div className="flex max-w-full flex-wrap items-center gap-2">
               <span aria-label={`Current status: ${application.status}`}
-                className="inline-flex min-h-11 items-center rounded-full bg-amber-100 px-3 py-1 text-sm font-bold text-[#604239]">{application.status}</span>
+                className={`inline-flex min-h-11 items-center rounded-full px-3 py-1 text-sm font-bold ${statusColors[application.status]}`}>{application.status}</span>
               <button type="button" title="View payment details"
                 className="inline-flex min-h-11 max-w-full flex-wrap items-center gap-x-2 rounded-full border border-emerald-200 bg-emerald-50 px-3 py-1 text-sm text-emerald-900 hover:bg-emerald-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-emerald-700"
                 onClick={() => setPaymentArtisan({ id: application.id, name: application.details.fullName })}

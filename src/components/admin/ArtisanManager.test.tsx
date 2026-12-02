@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-li
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ArtisanManager from './ArtisanManager';
 import { mockNativeDialog } from './dialogTestSupport';
-import { emptyArtisanDetails } from '../../services/artisans';
+import { artisanStatuses, emptyArtisanDetails } from '../../services/artisans';
 
 const { list, overview, history, update, remove, invites, create, revoke, readId, removeId } = vi.hoisted(() => ({
   list: vi.fn(), overview: vi.fn(), history: vi.fn(), update: vi.fn(), remove: vi.fn(), invites: vi.fn(), create: vi.fn(), revoke: vi.fn(),
@@ -126,6 +126,19 @@ it('distinguishes legacy applications from recorded dispatch acknowledgement', a
   expect(screen.queryByText(/Not recorded \(earlier application\)/)).toBeNull();
 });
 afterEach(() => { cleanup(); restoreDialog(); });
+it('distinguishes all artisan statuses while retaining their labels', async () => {
+  list.mockResolvedValue({ applications: artisanStatuses.map((status, index) => ({
+    ...application, id: `artisan-${index}`, status,
+  })), total: artisanStatuses.length });
+  render(<ArtisanManager />);
+  const backgrounds = await Promise.all(artisanStatuses.map(async status => {
+    const badge = await screen.findByLabelText(`Current status: ${status}`);
+    expect(badge.textContent).toBe(status);
+    return [...badge.classList].find(name => /^bg-/.test(name));
+  }));
+  expect(backgrounds.every(Boolean)).toBe(true);
+  expect(new Set(backgrounds).size).toBe(artisanStatuses.length);
+});
 it('opens payments for the selected artisan from the directory', async () => {
   render(<ArtisanManager />);
   const paidButton = await screen.findByRole('button', { name: 'Total paid for Sample Maker: ₹1,250.50. View payment details' });

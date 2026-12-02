@@ -42,7 +42,10 @@ test('admin previews an assignment and completes accepted work', async ({ page }
   const entries: Record<string, unknown>[] = [];
   await page.route('**/rest/v1/artisan_invitations*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/rpc/list_artisan_applications', route =>
-    route.fulfill({ json: { applications: [application], total: 1 } }));
+    route.fulfill({ json: { applications: [application, ...(['New', 'Trial', 'Declined'] as const).map((status, index) => ({
+      ...application, id: `00000000-0000-4000-8000-00000000000${index + 2}`,
+      details: { ...application.details, fullName: `${status} Maker` }, status,
+    }))], total: 4 } }));
   await page.route('**/rest/v1/rpc/artisan_application_overview', route =>
     route.fulfill({ json: { total: 30, counts: { New: 3, Contacted: 4, Trial: 5,
       'More information required': 6, Approved: 7, Declined: 2, Inactive: 3 } } }));
@@ -71,6 +74,9 @@ test('admin previews an assignment and completes accepted work', async ({ page }
   const overview = page.getByRole('region', { name: 'Artisan overview' });
   await expect(overview.getByText('30', { exact: true })).toBeVisible();
   await expect(overview.getByText('7', { exact: true })).toBeVisible();
+  const badgeColors = await Promise.all(['New', 'Trial', 'Approved', 'Declined'].map(async status =>
+    page.getByLabel(`Current status: ${status}`).evaluate(badge => getComputedStyle(badge).backgroundColor)));
+  expect(new Set(badgeColors).size).toBe(4);
   const paidButton = page.getByRole('button', { name: 'Total paid for Sample Maker: ₹1,250.50. View payment details' });
   const viewport = page.viewportSize()!;
   for (const width of viewport.width < 640 ? [320, 393] : [1280]) {
