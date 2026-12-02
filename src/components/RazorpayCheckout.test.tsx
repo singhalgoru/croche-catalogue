@@ -206,7 +206,7 @@ it('does not replace a checkout under review after cart details change', async (
   status.mockResolvedValue({ status: 'review_required', reference: 'LUV-PENDING' });
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await proceed();
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Contact Luvia before another payment'));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Contact us before paying again'));
   expect(createOrder).not.toHaveBeenCalled();
   expect(JSON.parse(sessionStorage.getItem(`luvia-checkout-live-${cart.id}`)!).request.key).toBe('saved-request');
 });
@@ -231,7 +231,7 @@ it('requests a server-checked replacement with the updated cart and retains its 
   expect(first.previousRequestKey).toBe('saved-request');
   expect(first.requestKey).not.toBe('saved-request');
   expect(JSON.parse(sessionStorage.getItem(`luvia-checkout-live-${cart.id}`)!).request.previousRequestKey).toBe('saved-request');
-  await proceed();
+  fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }));
   await waitFor(() => expect(open).toHaveBeenCalled());
   expect(createOrder.mock.calls[1][0]).toEqual(first);
 });
@@ -255,16 +255,16 @@ it.each(['closed', 'failed'] as const)('prominently recovers a %s live payment w
   const originalKey = createOrder.mock.calls[0][0].requestKey;
   if (interruption === 'failed') {
     failed({ error: { description: 'Card declined' } });
-    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Card declined'));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('We could not complete this payment'));
     expect(screen.getByRole('button', { name: 'Payment in progress…' }).hasAttribute('disabled')).toBe(true);
   }
   options.modal.ondismiss();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Resume secure payment' })).toBeTruthy());
   expect(screen.getByRole('heading', { name: interruption === 'failed'
-    ? "Payment didn't go through. Let's get you back on track." : 'Waiting for your payment confirmation.' })).toBeTruthy();
+    ? 'We could not complete your payment.' : 'Waiting for your payment confirmation.' })).toBeTruthy();
   expect(screen.getByRole('status').textContent).toContain('If money was debited');
   expect(screen.getByText(interruption === 'failed' ? 'Payment incomplete' : 'Awaiting payment confirmation')).toBeTruthy();
-  if (interruption === 'failed') expect(screen.getByText('Your handmade favourites are one step away. Complete your payment to make them yours.')).toBeTruthy();
+  expect(screen.getByRole('status').textContent).toContain('temporary issue');
   expect(screen.getByRole('button', { name: 'Resume secure payment' }).className).toContain('bg-mustard');
   expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' }).getAttribute('href')).toContain('https://wa.me/');
   fireEvent.click(screen.getByRole('button', { name: 'Resume secure payment' }));
@@ -283,6 +283,7 @@ it('never offers resume payment when a failed attempt later needs verification',
   options.modal.ondismiss();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Retry payment verification' })).toBeTruthy());
   expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
   expect(screen.queryByText(/Let's get you back on track/)).toBeNull();
 });
 
@@ -291,10 +292,59 @@ it('does not show abandonment or failure recovery while the payment window is ac
   await proceed();
   await waitFor(() => expect(open).toHaveBeenCalled());
   failed({ error: { description: 'One method declined; another can be selected' } });
-  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('One method declined'));
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('We could not complete this payment'));
   expect(screen.queryByText('Payment incomplete')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Payment in progress…' }).hasAttribute('disabled')).toBe(true);
+});
+
+it('offers a generic WhatsApp recovery when checkout closes without a failure callback', async () => {
+  const purchaseCart: Cart = { ...cart, items: [{ id: 'one', productId: 'p', variantId: 'v', productName: 'Muffler',
+    variantName: 'Red', image: '', unitPrice: 1200, quantity: 1 }] };
+  createOrder.mockResolvedValue({ order_id: 'order_live', amount: 120000, currency: 'INR',
+    key_id: 'rzp_live_fixture', test_mode: false, reference: 'LUV-HELP' });
+  render(<RazorpayCheckout cart={purchaseCart} disabled={false} live />);
+  await proceed();
+  await waitFor(() => expect(open).toHaveBeenCalled());
+  options.modal.ondismiss();
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Waiting for your payment confirmation.' })).toBeTruthy());
+  const statusText = screen.getByRole('status').textContent ?? '';
+  expect(statusText).toContain('temporary issue');
+  expect(statusText).toContain('If money was debited');
+  expect(statusText).not.toMatch(/razorpay|payu/i);
+  const link = screen.getByRole('link', { name: 'Get payment help on WhatsApp' });
+  const message = new URL(link.getAttribute('href')!).searchParams.get('text');
+  expect(message).toContain('Cart reference: CRT-TEST');
+  expect(message).toContain('Checkout reference: LUV-HELP');
+  expect(message).toContain('Muffler — Red × 1');
+  expect(message).toContain('check the payment status');
+  expect(screen.queryByText('Thank you! Your order is confirmed.')).toBeNull();
+});
+
+it('offers generic support when checkout cannot open without claiming it was paid', async () => {
+  load.mockRejectedValueOnce(new Error('Razorpay unavailable'));
+  render(<RazorpayCheckout cart={cart} disabled={false} live />);
+  await proceed();
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'We could not complete your payment.' })).toBeTruthy());
+  expect(screen.getByRole('status').textContent).not.toMatch(/razorpay|payu/i);
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
+  expect(createOrder).not.toHaveBeenCalled();
+});
+
+it('preserves actionable checkout validation errors', async () => {
+  createOrder.mockRejectedValueOnce(new Error('Your cart session expired. Please sign in again.'));
+  render(<RazorpayCheckout cart={cart} disabled={false} live />);
+  await proceed();
+  await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Please sign in again'));
+  expect(screen.queryByText(/temporary issue/)).toBeNull();
+});
+
+it('offers generic support when the payment order cannot be created', async () => {
+  createOrder.mockRejectedValueOnce(new Error('Unable to create your payment order. Contact Luvia before trying another payment.'));
+  render(<RazorpayCheckout cart={cart} disabled={false} live />);
+  await proceed();
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'We could not complete your payment.' })).toBeTruthy());
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
 });
 
 it('treats dismissal during a UPI handoff as unconfirmed, then accepts a delayed successful callback', async () => {
@@ -309,6 +359,7 @@ it('treats dismissal during a UPI handoff as unconfirmed, then accepts a delayed
   options.handler({ razorpay_order_id: 'order_test', razorpay_payment_id: 'pay_test', razorpay_signature: 'signature' });
   await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeTruthy());
   expect(screen.queryByText('Awaiting payment confirmation')).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Get payment help on WhatsApp' })).toBeNull();
   expect(createOrder).toHaveBeenCalledTimes(1);
 });
 it('verifies all response fields and never reports a real purchase', async () => {
@@ -358,7 +409,7 @@ it.each([
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await proceed();
   await waitFor(() => expect(screen.getByRole('heading', { name: 'An earlier payment needs checking.' })).toBeTruthy());
-  expect(screen.getByRole('status').textContent).toContain(message);
+  expect(screen.getByRole('status').textContent).toContain('Your earlier payment needs checking');
   expect(screen.getByRole('status').textContent).toContain('We cannot safely start another payment');
   expect(screen.queryByRole('button', { name: 'Proceed to payment' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();

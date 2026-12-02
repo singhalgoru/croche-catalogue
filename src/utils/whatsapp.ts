@@ -67,8 +67,14 @@ export const getConfirmedOrderWhatsAppLink = (cart: Cart, orderReference: string
   return whatsappLink(message);
 };
 
-export const getCheckoutSupportWhatsAppLink = () =>
-  whatsappLink('Hi Luvia, I need help with online checkout.');
+export const getCheckoutSupportWhatsAppLink = (cart?: Cart, orderReference?: string) =>
+  whatsappLink(cart ? [
+    'Hi Luvia, I need help with payment and confirming my order.',
+    `Cart reference: ${cart.reference}`,
+    ...(orderReference ? [`Checkout reference: ${orderReference}`] : []),
+    ...cart.items.map(item => `${item.productName}${item.variantName ? ` — ${item.variantName}` : ''} × ${item.quantity}`),
+    'Please check the payment status before arranging another payment.',
+  ].join('\n') : 'Hi Luvia, I need help with online checkout.');
 
 export const getCustomisationWhatsAppLink = (product: Product, variant?: ProductVariant) => {
   const url = new URL(toProductPageUrl(product));

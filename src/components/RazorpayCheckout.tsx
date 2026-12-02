@@ -46,7 +46,9 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
       : 'No saved payment was found in this browser. If you paid, contact Luvia or check My orders if signed in. Do not pay again.' : '');
   const [pending, setPending] = useState<PaymentResponse | null>(recovery.pending);
   const [verified, setVerified] = useState(recovery.verified);
-  const [interruption, setInterruption] = useState<'closed' | 'failed' | 'blocked' | null>(null);
+  const [interruption, setInterruption] = useState<'closed' | 'failed' | 'blocked' | 'issue' | null>(null);
+  const [checkoutReference, setCheckoutReference] = useState<string | undefined>();
+  const recoveryPanel = useRef<HTMLDivElement>(null);
   const paymentFailed = useRef(false);
   const purchaseCart = useRef(cart);
   const confirmedCallback = useRef(onConfirmed);
@@ -70,6 +72,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
         const latest = await fetchLiveCheckoutRecovery(cart.id);
         if (!current || paid.current || locked.current) return;
         if (!latest) { setMessage(''); return; }
+        setCheckoutReference(latest.reference);
         if (request.current?.key !== latest.requestKey) {
           request.current = { fingerprint: latest.cartMatches ? cartFingerprint : '', key: latest.requestKey };
         }
@@ -191,8 +194,10 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
     setMessage('');
     setInterruption(null);
     paymentFailed.current = false;
+    let openingPaymentWindow = true;
     try {
       const Constructor = await loadRazorpay();
+      openingPaymentWindow = false;
       const fingerprint = live ? cartFingerprint : JSON.stringify([cart.id, cart.items.map(item => [item.variantId, item.quantity, item.unitPrice]),
         cart.deliveryPinCode, cart.deliveryEstimate, cart.deliveryDetails, cart.welcomeCouponCode, name.trim(), phone]);
       if (live && request.current) {
@@ -216,6 +221,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
         ...(request.current.previousRequestKey ? { previousRequestKey: request.current.previousRequestKey } : {}),
       };
       const order = live ? await createCheckoutOrder(body, true) : await createCheckoutOrder(body);
+      if (live) setCheckoutReference(order.reference);
       if (live) trackCartStep('add_payment_info', cart);
       if (live) setStatusRequest(request.current.key);
       if (live && request.current.previousRequestKey) {
@@ -224,6 +230,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
       }
       setMessage(live ? `Pay ${formatINR(order.amount / 100)} securely with Razorpay.`
         : `Test checkout: ${formatINR(order.amount / 100)}. No real money will be charged.`);
+      openingPaymentWindow = true;
       const checkout = new Constructor({
         key: order.key_id, amount: order.amount, currency: order.currency, order_id: order.order_id,
         name: 'Luvia Creations', description: live ? `Order ${order.reference}` : `TEST ONLY — ${order.reference}`,
@@ -250,7 +257,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
           if (live) {
             paymentFailed.current = true;
             setInterruption('failed');
-            setMessage(`Your payment could not be completed. Your order is not confirmed yet. Your cart and delivery details are still here.${response.error?.description ? ` Payment provider: ${response.error.description}` : ''}`);
+            setMessage('We could not complete this payment. Your order is not confirmed yet. Your cart and delivery details are saved.');
           } else setMessage(response.error?.description || 'Test payment failed. Try another test payment method or close checkout.');
         }
       });
@@ -262,11 +269,18 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
       const failureMessage = error instanceof Error ? error.message : live ? 'Unable to open checkout. Contact Luvia before another payment.' : 'Unable to open test checkout.';
       if (live && /pending payment|needs verification|needs review|verify it before|already paid|do not pay again|before another payment|before paying again/i.test(failureMessage)) {
         setInterruption('blocked');
-      }
-      setMessage(failureMessage);
+        setMessage('Your earlier payment needs checking. Contact us before paying again.');
+      } else if (live && (openingPaymentWindow || /unable to create your payment order/i.test(failureMessage))) {
+        console.error('Unable to open online checkout:', error);
+        setInterruption('issue');
+        setMessage('We could not open payment. Your order is not confirmed yet.');
+      } else setMessage(failureMessage);
     }
   };
   const showRecovery = live && interruption !== null && !verified && !pending && !busy;
+  useEffect(() => {
+    if (showRecovery) recoveryPanel.current?.scrollIntoView?.({ block: 'center', behavior: 'auto' });
+  }, [showRecovery]);
   return (
     <section className={live && verified
       ? 'mt-3 rounded-xl border border-green-200 bg-green-50 p-4'
@@ -284,22 +298,20 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
           <p className="mt-1 text-xs text-cocoa/70">WhatsApp opens with the order summary ready. Review it and tap Send to notify the seller.</p>
         </div>}
       </div>}
-      {showRecovery && <div role="status" aria-live="polite" aria-atomic="true">
+      {showRecovery && <div ref={recoveryPanel} role="status" aria-live="polite" aria-atomic="true">
         {interruption !== 'blocked' && <p className="mb-2 inline-flex rounded-full bg-amber-200 px-3 py-1 text-xs font-bold uppercase tracking-wide text-cocoa">
-          {interruption === 'failed' ? 'Payment incomplete' : 'Awaiting payment confirmation'}
+          {interruption === 'failed' || interruption === 'issue' ? 'Payment incomplete' : 'Awaiting payment confirmation'}
         </p>}
         <h3 className="font-heading text-xl font-bold text-cocoa">
           {interruption === 'blocked' ? 'An earlier payment needs checking.'
-            : interruption === 'failed' ? "Payment didn't go through. Let's get you back on track." : 'Waiting for your payment confirmation.'}
+            : interruption === 'failed' || interruption === 'issue' ? 'We could not complete your payment.' : 'Waiting for your payment confirmation.'}
         </h3>
-        {interruption === 'failed' && <p className="mt-2 text-base font-bold text-cocoa">
-          Your handmade favourites are one step away. Complete your payment to make them yours.
-        </p>}
+        {interruption !== 'blocked' && <p className="mt-2 text-sm text-cocoa">If you had trouble paying, we may be experiencing a temporary issue. Contact us on WhatsApp for help with payment and order confirmation.</p>}
         <p className="mt-2 break-words text-sm text-cocoa">{message || 'Your saved checkout is available. Your order is not confirmed yet.'}</p>
         <p className="mt-2 text-sm font-semibold text-cocoa">
           {interruption === 'blocked'
             ? 'We cannot safely start another payment from this checkout. Contact Luvia to check the earlier payment and help you continue. '
-            : interruption === 'closed' ? 'Only resume if you have stopped the earlier payment and no money was debited. ' : 'Resume securely and choose your preferred payment method. '}
+            : 'Only resume if you have stopped the earlier payment and no money was debited. '}
           If money was debited, contact Luvia before paying again.
         </p>
       </div>}
@@ -310,6 +322,11 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
         className="mt-2 min-h-11 rounded-full bg-cocoa px-3 py-2 text-sm font-semibold text-white">
         Retry payment status check
       </button>}
+      {live && !verified && (showRecovery || pending || recovery.error || syncError || confirmationOnly) && <a href={getCheckoutSupportWhatsAppLink(cart, checkoutReference)} target="_blank" rel="noopener noreferrer"
+        className="mt-3 inline-flex min-h-11 items-center justify-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
+        Get payment help on WhatsApp
+      </a>}
+      {showRecovery && <p className="mt-1 text-xs text-cocoa/70">Review the message in WhatsApp and tap Send. We will check the payment before confirming your order.</p>}
       {!confirmationOnly && !verified && !pending && !recovery.error && interruption !== 'blocked' && (
         <form onSubmit={event => { event.preventDefault(); void start(); }} className="mt-2 grid gap-2">
           {!live && <><label className="text-xs text-cocoa">
@@ -341,10 +358,6 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
         className="mt-2 rounded-full bg-cocoa px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
         {busy ? 'Verifying…' : 'Retry payment verification'}
       </button></div>}
-      {showRecovery && <a href={getCheckoutSupportWhatsAppLink()} target="_blank" rel="noopener noreferrer"
-        className="mt-3 inline-flex min-h-11 items-center text-sm font-semibold text-cocoa underline underline-offset-4">
-        Get payment help on WhatsApp
-      </a>}
       {message && !showRecovery && <p role="status" className={live && verified
         ? 'mt-3 break-words text-sm font-semibold text-green-900'
         : 'mt-2 break-words text-xs text-cocoa'}>{message}</p>}
