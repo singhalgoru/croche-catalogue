@@ -210,7 +210,7 @@ test('spotlight carousel works on mobile and uses a square desktop image', async
   const controlsBox = await next.locator('..').boundingBox();
   expect(controlsBox).not.toBeNull();
   expect(controlsBox!.x).toBeGreaterThanOrEqual(mobileBox!.x);
-  expect(controlsBox!.y + controlsBox!.height).toBeLessThanOrEqual(mobileBox!.y + mobileBox!.height);
+  expect(controlsBox!.y).toBeGreaterThanOrEqual(mobileBox!.y + mobileBox!.height);
   const initialImage = await mobileImage.getAttribute('src');
   await expect(mobile.getByLabel('Photo 1 of 2')).toBeVisible();
   await mobileImage.scrollIntoViewIfNeeded();
@@ -261,7 +261,10 @@ test('spotlight keeps many photos compact and shows the variant price range', as
   await expect(mobile.getByLabel('Photo 1 of 11')).toBeVisible();
   const controls = mobile.getByRole('group', { name: 'New Heart Charm photos' });
   const box = await controls.boundingBox();
+  const image = await mobile.getByRole('img', { name: 'New Heart Charm' }).boundingBox();
   expect(box).not.toBeNull();
+  expect(image).not.toBeNull();
+  expect(box!.y).toBeGreaterThanOrEqual(image!.y + image!.height);
   expect(box!.height).toBeLessThanOrEqual(48);
   expect(box!.width).toBeLessThan(160);
   await mobile.getByRole('button', { name: 'Next spotlight photo' }).click();

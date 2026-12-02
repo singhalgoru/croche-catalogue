@@ -101,17 +101,19 @@ function SpotlightCarousel({ product, variant, image, onSelect, compact = false 
         <button type="button" aria-label="Next spotlight photo" onClick={() => movePhoto(1)}
           className="absolute right-2 top-1/2 flex h-11 w-11 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-2xl text-cocoa shadow hover:bg-white">›</button>
       </>}
-      {compact && images.length > 1 && <div role="group" aria-label={`${product.name} photos`}
-        className="absolute bottom-3 right-3 flex items-center rounded-full bg-cocoa/90 text-white shadow">
+    </div>
+    {compact && images.length > 1 && <div className="mt-2 flex justify-center">
+      <div role="group" aria-label={`${product.name} photos`}
+        className="flex items-center rounded-full border border-cocoa/20 bg-cream text-cocoa">
         <button type="button" aria-label="Previous spotlight photo" onClick={() => movePhoto(-1)}
-          className="flex h-11 w-11 items-center justify-center rounded-full text-xl focus-visible:outline-2 focus-visible:outline-white">‹</button>
+          className="flex h-11 w-11 items-center justify-center rounded-full text-xl focus-visible:outline-2 focus-visible:outline-cocoa">‹</button>
         <span aria-label={`Photo ${imageIndex + 1} of ${images.length}`} className="min-w-10 text-center text-xs font-semibold tabular-nums">
           {imageIndex + 1} / {images.length}
         </span>
         <button type="button" aria-label="Next spotlight photo" onClick={() => movePhoto(1)}
-          className="flex h-11 w-11 items-center justify-center rounded-full text-xl focus-visible:outline-2 focus-visible:outline-white">›</button>
-      </div>}
-    </div>
+          className="flex h-11 w-11 items-center justify-center rounded-full text-xl focus-visible:outline-2 focus-visible:outline-cocoa">›</button>
+      </div>
+    </div>}
     {!compact && images.length > 1 && <div role="group" aria-label={`${product.name} photos`} className="mt-2 flex flex-wrap gap-2">
           {images.map((url, index) => <button key={url} type="button" onClick={() => { setChosenPhoto(true); setImageIndex(index); }}
             aria-label={`Show photo ${index + 1} of ${product.name}`} aria-pressed={imageIndex === index}
