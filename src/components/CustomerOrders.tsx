@@ -98,7 +98,7 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
         {onOpenCart && actionResult.added > 0 && <button type="button" onClick={onOpenCart} className="mt-2 min-h-11 underline">View cart</button>}
       </div>}
       <p className={admin ? 'mb-3 mt-4 text-sm text-cocoa/65' : 'mb-3 text-xs text-cocoa/70'}>{admin
-        ? 'Awaiting payment starts when Razorpay checkout is created. Unpaid checkout expires after 30 minutes; changing the cart cancels the old checkout only after provider checks. Fulfil only Payment received orders. Removing a cancelled or expired entry hides it from this list, not from payment records.'
+        ? 'Awaiting payment starts when secure checkout is created. Unpaid checkout expires after 30 minutes; changing the cart cancels the old checkout only after provider checks. Fulfil only Payment received orders. Removing a cancelled or expired entry hides it from this list, not from payment records.'
         : 'Track your order status and delivery progress here. WhatsApp/email enquiries are not confirmed orders. Refresh orders for the latest updates.'}</p>
       {admin && <SampleShippingRates />}
       {admin && <DtdcSandbox />}
@@ -158,12 +158,23 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
             </div>}
             <p className="mt-1 text-xs text-cocoa/70">
               Placed {new Date(order.createdAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}
-              {admin && order.paidAt && ` · Paid ${new Date(order.paidAt).toLocaleDateString('en-IN')}`}
+              {admin && order.paidAt && ` · Verified ${new Date(order.paidAt).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' })}`}
             </p>
             {admin && order.status === 'link_created' && order.expiresAt && <p className="text-xs text-cocoa/70">
               Payment window ends {new Date(order.expiresAt).toLocaleString('en-IN')}. Refresh orders to check the latest status.
             </p>}
             <div id={`order-details-${order.id}`} hidden={admin && !expanded.has(order.id)}>
+            {admin && order.status === 'paid' && <dl className="mt-3 space-y-1 break-words text-sm">
+              <div><dt className="inline font-semibold">Payment gateway: </dt><dd className="inline">
+                {order.paymentProvider === 'cashfree' ? 'Cashfree' : order.paymentProvider === 'razorpay' ? 'Razorpay' : 'Not available'}
+              </dd></div>
+              <div><dt className="inline font-semibold">Payment reference: </dt><dd className="inline">{order.paymentReference || 'Not available'}</dd></div>
+              <div><dt className="inline font-semibold">Payment verified: </dt><dd className="inline">
+                {order.paidAt ? `${new Date(order.paidAt).toLocaleString('en-IN', {
+                  timeZone: 'Asia/Kolkata', day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit',
+                })} IST` : 'Not available'}
+              </dd></div>
+            </dl>}
             <p className="mt-2">Recipient: {order.customerName}{order.deliveryPincode ? ` · Pincode: ${order.deliveryPincode}` : ''}</p>
             {order.deliveryDetails && <div className="mt-1 break-words text-xs">
               <p>{deliveryAddressText(order.deliveryDetails)}</p>

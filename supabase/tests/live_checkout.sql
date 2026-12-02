@@ -168,6 +168,9 @@ begin
   begin perform public.settle_live_checkout((select id from live_order),'pay_forged',55000,'INR'); exception when others then rejected:=true; end;
   if not rejected then raise exception 'FAIL: customer can settle a payment.'; end if;
   if jsonb_array_length(public.get_customer_orders())<>2 then raise exception 'FAIL: live order missing from history.'; end if;
+  if exists(select 1 from jsonb_array_elements(public.get_customer_orders()) o where o ? 'paymentReference' or o ? 'paymentProvider') then
+    raise exception 'FAIL: admin payment details leaked into customer history.';
+  end if;
   rejected:=false;
   begin perform public.get_admin_live_orders(); exception when others then rejected:=true; end;
   if not rejected then raise exception 'FAIL: non-admin can list live orders.'; end if;
@@ -200,6 +203,11 @@ do $$ begin
   if not exists(select 1 from jsonb_array_elements(public.get_admin_live_orders()) o
     where o->>'id'=(select id::text from live_order) and o->'deliveryDetails'->>'addressLine1'='12 Test Street') then
     raise exception 'FAIL: admin cannot fulfil saved live order.';
+  end if;
+  if not exists(select 1 from jsonb_array_elements(public.get_admin_live_orders()) o
+    where o->>'id'=(select id::text from live_order) and o->>'paymentProvider'='razorpay'
+      and o->>'paymentReference'='pay_livefixture' and o->>'paidAt' is not null) then
+    raise exception 'FAIL: verified Razorpay payment details missing from admin history.';
   end if;
 end $$;
 reset role;

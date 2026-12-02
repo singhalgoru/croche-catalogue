@@ -27,6 +27,37 @@ it('shows DTDC sandbox controls only in admin orders', async () => {
   expect(screen.getByText('DTDC sandbox tests')).toBeTruthy();
   await screen.findByText('No orders yet.');
 });
+it.each([
+  ['razorpay', 'pay_fixture', 'Razorpay'],
+  ['cashfree', '123456', 'Cashfree'],
+] as const)('shows verified %s payment details only to admins', async (provider, reference, label) => {
+  const paid = { ...order, paymentProvider: provider, paymentReference: reference };
+  const load = vi.fn().mockResolvedValue([paid]);
+  const { unmount } = render(<CustomerOrders loadOrders={load} admin />);
+  fireEvent.click(screen.getByRole('button', { name: 'Online orders' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Show details for LUV-ORDER1' }));
+  expect(screen.getByText('Payment gateway:').parentElement?.textContent).toContain(label);
+  expect(screen.getByText('Payment reference:').parentElement?.textContent).toContain(reference);
+  expect(screen.getByText('Payment verified:').parentElement?.textContent).toContain('10 Oct 2026');
+  expect(screen.getByText('Payment verified:').parentElement?.textContent).toContain('05:40 pm IST');
+  unmount();
+  render(<CustomerOrders loadOrders={load} />);
+  await screen.findByRole('article', { name: 'Order LUV-ORDER1' });
+  expect(screen.queryByText('Payment reference:')).toBeNull();
+});
+
+it('does not present missing or unverified payment references as confirmed', async () => {
+  const load = vi.fn().mockResolvedValue([
+    { ...order, paymentProvider: null, paymentReference: null },
+    { ...order, id: 'pending', reference: 'PENDING', status: 'link_created', paidAt: null, paymentReference: 'unverified' },
+  ]);
+  render(<CustomerOrders loadOrders={load} admin />);
+  fireEvent.click(screen.getByRole('button', { name: 'Online orders' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Show details for LUV-ORDER1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show details for PENDING' }));
+  expect(screen.getByText('Payment reference:').parentElement?.textContent).toContain('Not available');
+  expect(screen.queryByText('unverified')).toBeNull();
+});
 it('shows the booked courier estimate to customers and replaces transit days with tracking ETA',async () => {
   const fulfilment = { status: 'processing' as const,courierName: '',trackingNumber: '',trackingUrl: '',updatedAt: null,
     deliveryEstimate: { courierName: 'Shadowfax Surface',transitDays: 4,expectedDate: null,updatedAt: null } };

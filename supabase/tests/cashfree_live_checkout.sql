@@ -2,7 +2,8 @@ begin;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 create temporary table cashfree_fixture as
 select gen_random_uuid() owner_id, gen_random_uuid() other_id, gen_random_uuid() cart_id,
-  gen_random_uuid() other_cart_id, gen_random_uuid() request_id, p.id product_id, v.id variant_id
+  gen_random_uuid() other_cart_id, gen_random_uuid() request_id, gen_random_uuid() admin_factor_id,
+  gen_random_uuid() admin_session_id, p.id product_id, v.id variant_id
 from public.products p join public.product_variants v on v.product_id=p.id limit 1;
 grant select on cashfree_fixture to authenticated, service_role;
 insert into auth.users(id,email,email_confirmed_at,is_anonymous)
@@ -118,6 +119,23 @@ begin
   begin perform public.settle_provider_live_checkout(gen_random_uuid(),'cashfree','12345',55000,'INR');
   exception when others then rejected:=true; end;
   if not rejected then raise exception 'FAIL: customer can settle a payment.'; end if;
+end $$;
+reset role;
+insert into public.catalogue_admins(user_id) select owner_id from cashfree_fixture;
+insert into auth.mfa_factors(id,user_id,factor_type,status,created_at,updated_at,secret)
+select admin_factor_id,owner_id,'totp','verified',now(),now(),'fixture' from cashfree_fixture;
+insert into auth.sessions(id,user_id,factor_id,aal,created_at,updated_at)
+select admin_session_id,owner_id,admin_factor_id,'aal2',now(),now() from cashfree_fixture;
+select set_config('request.jwt.claims',(select jsonb_build_object('sub',owner_id,'role','authenticated','aal','aal2',
+  'session_id',admin_session_id,'amr',jsonb_build_array(jsonb_build_object('method','totp',
+  'timestamp',floor(extract(epoch from now())))))::text from cashfree_fixture),true);
+set local role authenticated;
+do $$
+begin
+  if not exists(select 1 from jsonb_array_elements(public.get_admin_live_orders()) o
+    where o->>'paymentProvider'='cashfree' and o->>'paymentReference'='12345' and o->>'paidAt' is not null) then
+    raise exception 'FAIL: verified Cashfree payment details missing from admin history.';
+  end if;
 end $$;
 reset role;
 rollback;
