@@ -31,11 +31,11 @@ export default function PaymentSettings() {
     } finally { setBusy(false); }
   };
 
-  return <section aria-label="Payment gateway settings" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 text-cocoa shadow-sm">
+  return <section aria-label="Live payment gateway settings" className="mb-4 rounded-2xl border border-mustard/40 bg-cream p-4 text-cocoa">
     <button type="button" aria-expanded={expanded} aria-controls="payment-settings-content" disabled={busy}
-      className="flex w-full items-center justify-between text-left font-heading text-xl font-bold"
+      className="flex min-h-11 w-full items-center justify-between text-left font-heading text-lg font-bold"
       onClick={() => { setExpanded(value => !value); setEnabled(null); setError(''); setMessage(''); }}>
-      <span>Payment gateways</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
+      <span>Live payment gateways</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     <div id="payment-settings-content" hidden={!expanded}>
       <p className="mt-2 text-sm text-cocoa/70">Select which live payment gateways customers can use. Existing payments still require verification when a gateway is disabled.</p>

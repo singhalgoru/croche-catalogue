@@ -10,6 +10,8 @@ afterEach(cleanup);
 it('starts collapsed and shows the existing offer when opened', async () => {
   render(<WelcomeOfferManager />);
   const summary = screen.getByText('First-order coupon — ILOVELUVIA');
+  expect(summary.className).toContain('text-xl');
+  expect(summary.className).not.toContain('text-2xl');
   expect(summary.parentElement).toHaveProperty('open', false);
   fireEvent.click(summary);
   expect(summary.parentElement).toHaveProperty('open', true);

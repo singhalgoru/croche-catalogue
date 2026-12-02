@@ -1,41 +1,10 @@
 import { useState } from 'react';
 import { loadSupabase } from '../../lib/supabaseConfig';
+import { loadCashfree } from '../../services/cashfree';
 import SandboxTestDetails from './SandboxTestDetails';
 
 const storageKey = 'luvia-cashfree-sandbox-order';
 const validId = (id: string) => /^CF_TEST_[0-9a-f]{32}$/i.test(id);
-
-interface CashfreeSandbox {
-  checkout: (options: { paymentSessionId: string; redirectTarget: '_self' }) => Promise<{ error?: unknown } | undefined>;
-}
-declare global {
-  interface Window { Cashfree?: (options: { mode: 'sandbox' }) => CashfreeSandbox }
-}
-
-let sdkPromise: Promise<NonNullable<Window['Cashfree']>> | null = null;
-function loadCashfree(): Promise<NonNullable<Window['Cashfree']>> {
-  if (window.Cashfree) return Promise.resolve(window.Cashfree);
-  if (sdkPromise) return sdkPromise;
-  sdkPromise = new Promise((resolve, reject) => {
-    const script = document.createElement('script');
-    script.src = 'https://sdk.cashfree.com/js/v3/cashfree.js';
-    const timer = window.setTimeout(() => fail(), 15000);
-    const fail = () => {
-      window.clearTimeout(timer);
-      script.remove();
-      sdkPromise = null;
-      reject(new Error('Unable to load the Cashfree sandbox checkout.'));
-    };
-    script.onerror = fail;
-    script.onload = () => {
-      window.clearTimeout(timer);
-      if (!window.Cashfree) { fail(); return; }
-      resolve(window.Cashfree);
-    };
-    document.head.appendChild(script);
-  });
-  return sdkPromise;
-}
 
 async function request(action: 'create' | 'status', orderId: string): Promise<Record<string, unknown>> {
   const client = await loadSupabase();
@@ -111,7 +80,7 @@ export default function CashfreeAdminTest() {
 
   return <section aria-label="Cashfree sandbox" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 text-cocoa shadow-sm">
     <button type="button" aria-expanded={expanded} disabled={busy} onClick={() => setExpanded(value => !value)}
-      className="flex w-full items-center justify-between text-left font-heading text-xl font-bold">
+      className="flex w-full items-center justify-between text-left font-heading text-lg font-bold">
       <span>Cashfree sandbox test</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     {expanded && <div>

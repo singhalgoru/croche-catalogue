@@ -69,7 +69,7 @@ export default function CCAvenueAdminTest() {
 
   return <section aria-label="CCAvenue sandbox" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 text-cocoa shadow-sm">
     <button type="button" aria-expanded={expanded} onClick={() => { if (!expanded) setBusy(true); setExpanded(value => !value); }}
-      className="flex w-full items-center justify-between text-left font-heading text-xl font-bold">
+      className="flex w-full items-center justify-between text-left font-heading text-lg font-bold">
       <span>CCAvenue sandbox test</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     {expanded && <div>

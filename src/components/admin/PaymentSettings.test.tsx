@@ -16,7 +16,7 @@ afterEach(cleanup);
 
 it('saves the live gateway switch without offering sandbox PayU as a live option', async () => {
   render(<PaymentSettings />);
-  fireEvent.click(screen.getByRole('button', { name: 'Payment gateways' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Live payment gateways' }));
   const toggle = await screen.findByRole('checkbox', { name: 'Enable Razorpay for customer payments' });
   expect((toggle as HTMLInputElement).checked).toBe(true);
   expect(screen.getByText(/PayU: sandbox only/)).toBeTruthy();
@@ -30,7 +30,7 @@ it('saves the live gateway switch without offering sandbox PayU as a live option
 it('shows save errors without claiming the setting was saved', async () => {
   mocks.save.mockRejectedValue(new Error('Verified admin access is required.'));
   render(<PaymentSettings />);
-  fireEvent.click(screen.getByRole('button', { name: 'Payment gateways' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Live payment gateways' }));
   await screen.findByRole('checkbox', { name: 'Enable Razorpay for customer payments' });
   fireEvent.click(screen.getByRole('button', { name: 'Save payment settings' }));
   expect((await screen.findByRole('alert')).textContent).toContain('Verified admin access');

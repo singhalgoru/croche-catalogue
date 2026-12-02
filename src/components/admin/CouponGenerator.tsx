@@ -38,7 +38,7 @@ export default function CouponGenerator() {
       <button type="button" aria-expanded={isExpanded} aria-controls="discount-coupon-content"
         onClick={() => setIsExpanded(current => !current)}
         className="flex w-full items-center justify-between gap-4 text-left">
-        <span className="font-heading text-2xl font-bold">Generate discount coupons</span>
+        <span className="font-heading text-xl font-bold">Generate discount coupons</span>
         <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl transition-transform ${isExpanded ? 'rotate-180' : ''}`}>⌄</span>
       </button>
       <div id="discount-coupon-content" hidden={!isExpanded}>

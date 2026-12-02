@@ -139,7 +139,7 @@ export default function TickerManager() {
         className="flex w-full items-center justify-between gap-4 text-left"
       >
         <span>
-          <span className="block font-heading text-2xl font-bold text-cocoa">
+          <span className="block font-heading text-xl font-bold text-cocoa">
             Manage ticker
           </span>
           <span className="mt-1 block text-sm text-cocoa/65">

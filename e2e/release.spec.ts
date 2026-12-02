@@ -473,6 +473,25 @@ test('admin hides storefront social links and offers the bulk browse control', a
   await expect(chooser.locator('..').locator('svg[aria-hidden="true"]')).toBeVisible();
 });
 
+test('admin groups live and test gateways and uses consistent settings headings', async ({ page }) => {
+  await page.goto('./#admin');
+  await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
+  await goToAdminSection(page, 'Settings');
+  const section = page.getByRole('region', { name: 'Payment gateways' });
+  const toggle = section.getByRole('button', { name: 'Payment gateways', exact: true });
+  const coupon = page.getByText('First-order coupon — ILOVELUVIA');
+  expect(await toggle.evaluate(el => getComputedStyle(el).fontSize))
+    .toBe(await coupon.evaluate(el => getComputedStyle(el).fontSize));
+  await toggle.click();
+  await expect(section.getByRole('button', { name: 'Live payment gateways' })).toBeVisible();
+  await section.getByRole('button', { name: 'Payment gateway testing' }).click();
+  await expect(section.getByRole('button', { name: 'Razorpay sandbox test' })).toBeVisible();
+  expect(await section.evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+});
+
 test('admin reviews and saves a Google category suggestion', async ({ page }) => {
   await page.route('**/functions/v1/analyze-product', async route => {
     expect(route.request().postDataJSON().mode).toBe('google-product-category');

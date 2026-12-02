@@ -27,8 +27,8 @@ import MarketingDashboard from './MarketingDashboard';
 import IntegrationSettings from './IntegrationSettings';
 import SpotlightSettings from './SpotlightSettings';
 import MaterialsPanel from './MaterialsPanel';
-import PaymentSettings from './PaymentSettings';
-import PaymentGatewayTesting from './PaymentGatewayTesting';
+import PaymentGateways from './PaymentGateways';
+import { hasGatewayTestReturn } from './sandboxReturn';
 
 const ADMIN_MANIFEST_HREF = `${import.meta.env.BASE_URL}admin-manifest.webmanifest`;
 
@@ -305,7 +305,7 @@ export default function AdminPage({ onProductPublished }: Props) {
         )}
         {activityError && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{activityError}</p>}
 
-        <AdminWorkspace initialSection={['payu_test_return', 'ccavenue_test_return', 'phonepe_test_return', 'cashfree_test_return'].some(key => new URLSearchParams(window.location.search).has(key)) ? 'Settings' : 'Products'} onSectionChange={section => {
+        <AdminWorkspace initialSection={hasGatewayTestReturn() ? 'Settings' : 'Products'} onSectionChange={section => {
           if (section === 'Financial snapshots') setSnapshotRefreshKey(current => current + 1);
           if (section === 'Artisans') setArtisansOpened(true);
           if (section === 'Customer Love') setCustomerLoveOpened(true);
@@ -327,10 +327,9 @@ export default function AdminPage({ onProductPublished }: Props) {
           'Financial snapshots': <SalesSnapshotWorkspace refreshKey={snapshotRefreshKey} />,
           Marketing: marketingOpened ? <MarketingDashboard /> : null,
           Settings: <>
-            <PaymentSettings />
+            <PaymentGateways />
             <SpotlightSettings />
             <IntegrationSettings />
-            <PaymentGatewayTesting />
             <AdminUsers />
             <WelcomeOfferManager />
             <CouponGenerator />
