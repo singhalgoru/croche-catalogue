@@ -38,16 +38,23 @@ describe('collection and information pages', () => {
     expect(image?.closest('a')?.getAttribute('href')).toBe(snapshot.posts[0].permalink);
     expect(image?.closest('a')?.getAttribute('target')).toBe('_blank');
     expect(doc.querySelector('main a[href="https://www.instagram.com/p/abc/"]')).toBeTruthy();
-    expect(doc.querySelector('main a[href^="https://wa.me/"]')).toBeTruthy();
+    expect(doc.querySelector('main')?.textContent).not.toContain('View on Instagram');
+    expect(doc.querySelector('main a[href^="https://wa.me/"]')).toBeNull();
     expect(doc.querySelector('main time')?.getAttribute('datetime')).toBe(snapshot.posts[0].timestamp);
     expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe('https://luviacreations.com/instagram-snapshot/123.jpg');
     const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!);
     expect(schema.breadcrumb['@type']).toBe('BreadcrumbList');
-    expect([...doc.querySelectorAll('main a[href="/p/bunny/"]')].some(link => link.textContent?.includes('Bunny'))).toBe(true);
+    const shop = doc.querySelector('main a[href="/p/bunny/"]');
+    expect(shop?.textContent).toBe('Shop this · ₹500 →');
+    expect(shop?.getAttribute('aria-label')).toBe('Shop Bunny · ₹500');
     expect(doc.querySelector('main flower')).toBeNull();
     expect(JSON.parse(doc.getElementById('instagram-snapshot')!.textContent!).posts[0].caption).toBe('Crochet <flower>');
     const outOfStock = buildContentPages([{ ...toy, inStock: false }], '919205907350', [], [], [], snapshot);
     expect(new JSDOM(outOfStock.get('/from-instagram/')).window.document.querySelector('main a[href="/p/bunny/"]')).toBeNull();
+    const hiddenPrice = buildContentPages([hair], '919205907350', [], [], [], {
+      ...snapshot, posts: [{ ...snapshot.posts[0], productId: hair.id }],
+    });
+    expect(new JSDOM(hiddenPrice.get('/from-instagram/')).window.document.querySelector('main a[href="/p/clip/"]')?.textContent).toBe('Shop this →');
   });
   it('includes the full escaped caption in static HTML while keeping a short expandable preview', () => {
     const caption = `🧶 ${'Handmade crochet flowers for thoughtful gifts. '.repeat(3)}<special> #crochet`;
@@ -57,6 +64,7 @@ describe('collection and information pages', () => {
     const doc = new JSDOM(buildContentPages([], '919205907350', [], [], [], snapshot).get('/from-instagram/')).window.document;
     const details = doc.querySelector('main details');
     expect(details?.querySelector('summary')?.textContent).toContain('Read more');
+    expect(details?.querySelector('.caption-preview')).toBeTruthy();
     expect(details?.querySelector('p')?.textContent).toBe(caption);
     expect(details?.querySelector('special')).toBeNull();
   });

@@ -308,9 +308,11 @@ test('Instagram gallery opens posts separately from visible product links', asyn
     username: 'luvia', fetchedAt: timestamp, stale: false,
     posts: [
       { id: '123', permalink: 'https://www.instagram.com/reel/gallery-video/',
-        previewUrl: 'https://scontent.cdninstagram.com/video.jpg', caption: 'Handmade favourite', mediaType: 'VIDEO', timestamp, productId: product.id },
+        previewUrl: 'https://scontent.cdninstagram.com/video.jpg', caption: 'Handmade crochet flowers for thoughtful gifts and special celebrations with friends and family.', mediaType: 'VIDEO', timestamp, productId: product.id },
       { id: '456', permalink: 'https://www.instagram.com/p/gallery-photo/',
         previewUrl: 'https://scontent.cdninstagram.com/photo.jpg', caption: 'Another favourite', mediaType: 'IMAGE', timestamp },
+      { id: '789', permalink: 'https://www.instagram.com/p/gallery-third/',
+        previewUrl: 'https://scontent.cdninstagram.com/third.jpg', caption: 'Third favourite', mediaType: 'IMAGE', timestamp },
     ],
   } }));
   await page.goto('/from-instagram/');
@@ -318,10 +320,16 @@ test('Instagram gallery opens posts separately from visible product links', asyn
   const media = gallery.getByRole('link', { name: /View video from @luvia on Instagram/ });
   await expect(media).toHaveAttribute('href', 'https://www.instagram.com/reel/gallery-video/');
   await expect(media).toHaveAttribute('target', '_blank');
-  await expect(gallery.getByRole('link', { name: /View photo from @luvia on Instagram/ }))
+  await expect(gallery.getByRole('link', { name: 'View photo from @luvia on Instagram: Another favourite' }))
     .toHaveAttribute('href', 'https://www.instagram.com/p/gallery-photo/');
-  const shop = gallery.getByRole('link', { name: `Shop ${product.name} · In stock` });
+  const shop = gallery.getByRole('link', { name: `Shop ${product.name} · ₹349` });
   await expect(shop).toHaveAttribute('href', /\/p\//);
+  await expect(shop).toHaveText('Shop this · ₹349→');
+  await expect(shop).toHaveClass(/border-cocoa/);
+  await expect(gallery.getByRole('link', { name: 'View on Instagram' })).toHaveCount(0);
+  await expect(gallery.getByRole('link', { name: 'Ask on WhatsApp' })).toHaveCount(0);
+  await expect(gallery.getByRole('link', { name: 'Follow Luvia' })).toHaveCount(2);
+  const caption = media.locator('..').locator('summary').first();
   for (const width of [320, 393, 1280]) {
     await page.setViewportSize({ width, height: 852 });
     await expect(shop).toBeVisible();
@@ -333,7 +341,22 @@ test('Instagram gallery opens posts separately from visible product links', asyn
     expect(layout.fits, `product link at ${width}px`).toBe(true);
     expect(layout.height).toBeGreaterThanOrEqual(44);
     expect(layout.overflow, `page at ${width}px`).toBe(false);
+    const preview = await caption.locator('span').first().evaluate(element => ({
+      height: element.getBoundingClientRect().height,
+      lineHeight: Number.parseFloat(getComputedStyle(element).lineHeight),
+    }));
+    expect(preview.height, `caption at ${width}px`).toBeLessThanOrEqual(preview.lineHeight * 2 + 1);
+    if (width < 640) {
+      const nextRow = gallery.getByRole('link', { name: /View photo from @luvia on Instagram: Third favourite/ });
+      const shopBox = await shop.boundingBox();
+      const nextRowBox = await nextRow.boundingBox();
+      if (!shopBox || !nextRowBox) throw new Error('Gallery elements are not visible');
+      const gap = nextRowBox.y - (shopBox.y + shopBox.height);
+      expect(gap, `row spacing at ${width}px`).toBeGreaterThanOrEqual(32);
+    }
   }
+  await caption.click();
+  await expect(caption.locator('..').locator('p')).toHaveText('Handmade crochet flowers for thoughtful gifts and special celebrations with friends and family.');
   await shop.click();
   await expect(page).toHaveURL(/\/p\//);
 });

@@ -9,7 +9,6 @@ import { toProductPageUrl } from '../utils/productLink';
 import { InstagramIcon, ShareIcon } from './SocialIcons';
 import RotatingCarousel from './RotatingCarousel';
 import { cleanInstagramCaption, instagramCaptionSummary } from '../utils/instagramContent.js';
-import { getProductWhatsAppLink } from '../utils/whatsapp';
 
 const compactCount = (value: number) => new Intl.NumberFormat('en-IN', {
   notation: 'compact', maximumFractionDigits: 1,
@@ -196,15 +195,17 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
               </span>}
             </span>}
           </a>
-          {presentation === 'gallery' && !caption && post.caption.trim() && <p className="mt-2 text-sm leading-snug text-cocoa">{post.caption.trim()}</p>}
-          {caption && (presentation === 'gallery' && summary !== post.caption.trim()
+          {presentation === 'gallery' && post.caption.trim()
             ? <details className="mt-2 text-sm leading-snug text-cocoa">
-                <summary className="min-h-11 cursor-pointer font-semibold">{summary} <span className="underline">Read more</span></summary>
+                <summary className="min-h-11 cursor-pointer list-none font-semibold">
+                  <span className="line-clamp-2 break-words">{summary || post.caption.trim()}</span>
+                  <span className="underline">Read more</span>
+                </summary>
                 <p className="mt-2 whitespace-pre-line">{post.caption.trim()}</p>
               </details>
-            : <div className={`mt-2 text-sm leading-snug text-cocoa ${presentation === 'carousel' ? 'line-clamp-2' : ''}`}><p className="font-semibold">{caption}</p></div>)}
+            : presentation === 'carousel' && caption && <div className="mt-2 line-clamp-2 text-sm leading-snug text-cocoa"><p className="font-semibold">{caption}</p></div>}
           <div className="flex items-center justify-between gap-2">
-            <time dateTime={post.timestamp} className="mt-1 block text-xs font-medium text-cocoa/85">
+            <time dateTime={post.timestamp} className={`mt-1 block ${presentation === 'gallery' ? 'text-[11px] text-cocoa/70' : 'text-xs font-medium text-cocoa/85'}`}>
               {new Date(post.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', ...(presentation === 'gallery' ? { year: 'numeric', timeZone: 'UTC' } : {}) })}
             </time>
             <button type="button" aria-label="Share this Instagram post" title="Share this Instagram post"
@@ -215,24 +216,20 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
               </span>
             </button>
           </div>
-          {product && <a href={toProductPageUrl(product)} onClick={() => trackEvent('instagram_shop_click', {
+          {product && <a href={toProductPageUrl(product)}
+            aria-label={presentation === 'gallery' ? `Shop ${product.name}${product.showPrice !== false && product.price !== null ? ` · ${formatINR(product.price)}` : ''}` : undefined}
+            onClick={() => trackEvent('instagram_shop_click', {
             instagram_media_id: post.id,
             item_id: product.id,
             item_name: product.name,
             item_category: product.category,
             ...(product.showPrice !== false && product.price !== null ? { currency: 'INR', value: product.price } : {}),
-          })} className={`mt-1 inline-flex min-h-11 items-center font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${presentation === 'carousel'
-            ? 'rounded-full bg-cocoa px-4 text-xs text-cream hover:bg-cocoa-dark'
-            : 'w-full min-w-0 justify-center break-words rounded-xl border border-cocoa px-3 py-2 text-center text-sm text-cocoa hover:bg-cream-dark'}`}>
-            {presentation === 'gallery' ? `Shop ${product.name} · In stock` : `Shop this${product.showPrice !== false && product.price !== null ? ` · ${formatINR(product.price)}` : ''}`}
+          })} className={`inline-flex min-h-11 items-center rounded-full px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${presentation === 'gallery'
+            ? 'mt-2 gap-1 border border-cocoa/80 bg-cocoa/10 text-cocoa hover:bg-cocoa/20'
+            : 'mt-1 bg-cocoa text-cream hover:bg-cocoa-dark'}`}>
+            {`Shop this${product.showPrice !== false && product.price !== null ? ` · ${formatINR(product.price)}` : ''}`}
+            {presentation === 'gallery' && <span aria-hidden="true">→</span>}
           </a>}
-          {presentation === 'gallery' && product && <div className="flex flex-wrap gap-x-3">
-            <a href={post.permalink} target="_blank" rel="noopener noreferrer"
-              onClick={() => trackEvent('instagram_post_click', { instagram_media_id: post.id, media_type: post.mediaType, has_shop_link: true })}
-              className="inline-flex min-h-11 items-center text-xs underline">View on Instagram</a>
-            <a href={getProductWhatsAppLink(product)} target="_blank" rel="noopener noreferrer"
-              className="inline-flex min-h-11 items-center text-xs underline">Ask on WhatsApp</a>
-          </div>}
           {shareFeedback?.postId === post.id && <p role={shareFeedback.error ? 'alert' : 'status'} className="mt-1 text-[11px] text-cocoa/80">
             {shareFeedback.message}
           </p>}
@@ -258,7 +255,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
         </div>
         {followLink}
       </div>
-      {cards.length > 0 && <div role="group" aria-label="Recent Instagram posts" className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+      {cards.length > 0 && <div role="group" aria-label="Recent Instagram posts" className="grid grid-cols-2 gap-x-3 gap-y-8 sm:grid-cols-3 sm:gap-x-4 lg:grid-cols-4">
         {cards}
       </div>}
       {followLink}

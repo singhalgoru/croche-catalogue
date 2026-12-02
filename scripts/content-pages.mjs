@@ -49,8 +49,8 @@ a{color:inherit;text-underline-offset:4px}a:hover{text-decoration-thickness:2px}
 header,main,footer{max-width:1120px;margin:auto;padding:24px}header{border-bottom:3px solid #edc357}.brand{display:flex;align-items:center;gap:12px;font-weight:700;text-decoration:none}.brand img{border-radius:50%}.skip{position:absolute;left:-10000px}.skip:focus{left:16px;top:8px;background:white;padding:8px}
 nav{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:16px}.intro{max-width:760px}h1{font-size:clamp(1.7rem,4vw,2.6rem);line-height:1.2}h2{line-height:1.3}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:20px;list-style:none;padding:0}
-.instagram-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.instagram-grid .card{min-width:0;padding:12px;overflow-wrap:anywhere}@media(min-width:640px){.instagram-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}}@media(min-width:1024px){.instagram-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.instagram-grid details{margin:8px 0;padding:0;border:0;border-radius:0}.instagram-grid summary{min-height:44px}.instagram-grid details p{white-space:pre-line}.instagram-grid .card>a:not(:first-child),.instagram-grid .card p>a{display:inline-flex;align-items:center;min-height:44px}
+.instagram-grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:32px 12px}.instagram-grid .card{min-width:0;padding:12px;overflow-wrap:anywhere}@media(min-width:640px){.instagram-grid{grid-template-columns:repeat(3,minmax(0,1fr));column-gap:16px}}@media(min-width:1024px){.instagram-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.instagram-grid details{margin:8px 0;padding:0;border:0;border-radius:0}.instagram-grid summary{min-height:44px;list-style:none}.instagram-grid summary::-webkit-details-marker{display:none}.instagram-grid .caption-preview{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;overflow-wrap:anywhere}.instagram-grid details p{white-space:pre-line}.instagram-grid time{font-size:.7rem;color:#80665e}.instagram-grid .card>a:not(:first-child),.instagram-grid .card p>a{display:inline-flex;align-items:center;min-height:44px}.instagram-grid .shop-button{gap:4px;background:#6042391a;border:1px solid #604239cc;color:#604239}
 .card,details{background:white;border:1px solid #edc357;border-radius:16px;padding:18px}.card h2{font-size:1.15rem}.card p{margin:8px 0}
 .product-card{display:flex;flex-direction:column;overflow:hidden;padding:0;background:rgb(246 196 83 / .25);box-shadow:0 1px 2px rgb(0 0 0 / .05);transition:transform .2s,box-shadow .2s}.product-card:hover{transform:translateY(-2px);box-shadow:0 4px 6px rgb(0 0 0 / .1)}
 .product-photo{display:block;position:relative;aspect-ratio:1;overflow:hidden;background:#fdf1d6}.product-photo img{position:relative;width:100%;height:100%;object-fit:contain}.product-photo .photo-backdrop{position:absolute;inset:0;object-fit:cover;transform:scale(1.1);opacity:.7;filter:blur(24px)}.product-copy{padding:16px}.product-copy h2{margin:0;font-weight:600}.product-copy a{text-decoration:none}.product-copy a:hover{text-decoration:underline}.product-price{font-weight:700}
@@ -399,16 +399,13 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
     const fullCaption = post.caption.trim();
     const product = products.find(item => item.id === post.productId && item.inStock);
     const productPath = product ? `/p/${toProductSlug(product)}/` : null;
-    const range = product ? priceRange(product) : null;
-    const price = range ? `${range.low !== range.high ? 'From ' : ''}₹${range.low.toLocaleString('en-IN')}` : 'In stock';
+    const price = product && product.showPrice !== false && product.price != null
+      ? ` · ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(product.price)}` : '';
     const alt = product ? `Handmade crochet ${product.name}` : caption || `Instagram ${post.mediaType === 'VIDEO' ? 'video' : 'post'} from @${instagramSnapshot.username}`;
-    const whatsapp = product ? `https://wa.me/${whatsappNumber.replace(/\D/g, '')}?text=${encodeURIComponent(`Hi Luvia, I'm interested in ${product.name}.\n\n${ORIGIN}${productPath}`)}` : '';
     return `<li class="card"><a href="${escapeHtml(post.permalink)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(post.previewUrl)}" alt="${escapeHtml(alt)}" width="480" height="600" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? 'fetchpriority="high" ' : ''}decoding="async" style="display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px"></a>
       ${post.mediaType === 'VIDEO' ? '<span aria-label="Video">▶ Video</span>' : ''}
-      ${caption && caption !== fullCaption ? `<details><summary>${escapeHtml(caption)} <span>Read more</span></summary><p>${escapeHtml(fullCaption)}</p></details>` : fullCaption ? `<p>${escapeHtml(fullCaption)}</p>` : ''}<p><time datetime="${escapeHtml(post.timestamp)}">${escapeHtml(new Date(post.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</time></p>
-      ${product ? `<p>${escapeHtml(price)}<br><a class="button" href="${productPath}">Shop ${escapeHtml(product.name)}</a></p>` : ''}
-      <a href="${escapeHtml(post.permalink)}">View on Instagram</a>
-      ${product ? `<br><a href="${escapeHtml(whatsapp)}" rel="nofollow">Ask on WhatsApp</a>` : ''}</li>`;
+      ${fullCaption ? `<details><summary><span class="caption-preview">${escapeHtml(caption || fullCaption)}</span> <span>Read more</span></summary><p>${escapeHtml(fullCaption)}</p></details>` : ''}<p><time datetime="${escapeHtml(post.timestamp)}">${escapeHtml(new Date(post.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</time></p>
+      ${product ? `<p><a class="button shop-button" href="${productPath}" aria-label="Shop ${escapeHtml(product.name)}${escapeHtml(price)}">Shop this${escapeHtml(price)} <span aria-hidden="true">→</span></a></p>` : ''}</li>`;
   }).join('');
   pages.set(instagramPath, page(instagramPath, instagramTitle, instagramDescription,
     `<p class="intro">${escapeHtml(instagramPageIntro)}</p>

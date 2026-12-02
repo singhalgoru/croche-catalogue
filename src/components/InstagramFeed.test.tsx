@@ -55,8 +55,8 @@ it('uses saved thumbnails for matching live posts without resurrecting removed p
   expect(images[1].getAttribute('src')).toBe(post.previewUrl);
 });
 
-it('opens matched gallery media on Instagram and keeps shopping and WhatsApp separate', async () => {
-  const product = { ...products[0], id: 'match', name: 'Bunny Toy', publicSlug: 'bunny-toy', inStock: true };
+it('opens matched gallery media on Instagram and keeps shopping separate', async () => {
+  const product = { ...products[0], id: 'match', name: 'Bunny Toy', publicSlug: 'bunny-toy', inStock: true, showPrice: true, price: 2100 };
   mocks.fetchInstagramFeed.mockResolvedValue({
     username: 'luvia', posts: [{ ...post, productId: 'match', caption: '🧶 Handmade bunny #crochet' }],
     fetchedAt: new Date().toISOString(), stale: false,
@@ -68,15 +68,29 @@ it('opens matched gallery media on Instagram and keeps shopping and WhatsApp sep
   expect(image.closest('a')).toBe(mediaLink);
   expect(mediaLink.getAttribute('href')).toBe(post.permalink);
   expect(mediaLink.getAttribute('target')).toBe('_blank');
-  const shop = screen.getByRole('link', { name: 'Shop Bunny Toy · In stock' });
+  const shop = screen.getByRole('link', { name: 'Shop Bunny Toy · ₹2,100' });
+  expect(shop.textContent).toBe('Shop this · ₹2,100→');
+  expect(shop.className).toContain('border-cocoa/80');
   expect(shop.getAttribute('href')).toContain('/p/bunny-toy/');
   fireEvent.click(mediaLink);
   fireEvent.click(shop);
   expect(mocks.trackEvent).toHaveBeenCalledWith('instagram_post_click', expect.objectContaining({ instagram_media_id: post.id, has_shop_link: true }));
   expect(mocks.trackEvent).toHaveBeenCalledWith('instagram_shop_click', expect.objectContaining({ instagram_media_id: post.id, item_id: product.id }));
   expect(screen.getByText('Read more').closest('summary')?.textContent).toContain('Handmade bunny');
-  expect(screen.getByRole('link', { name: 'View on Instagram' }).getAttribute('href')).toBe(post.permalink);
-  expect(screen.getByRole('link', { name: 'Ask on WhatsApp' }).getAttribute('href')).toMatch(/^https:\/\/wa\.me\//);
+  expect(screen.queryByRole('link', { name: 'View on Instagram' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Ask on WhatsApp' })).toBeNull();
+});
+
+it.each([
+  { showPrice: false, price: 2100 },
+  { showPrice: true, price: null },
+])('does not show an unavailable or hidden gallery price', async ({ showPrice, price }) => {
+  const product = { ...products[0], id: 'match', name: 'Bunny Toy', inStock: true, showPrice, price };
+  mocks.fetchInstagramFeed.mockResolvedValue({
+    username: 'luvia', posts: [{ ...post, productId: product.id }], fetchedAt: new Date().toISOString(), stale: false,
+  });
+  render(<InstagramFeed products={[product]} presentation="gallery" />);
+  expect((await screen.findByRole('link', { name: 'Shop Bunny Toy' })).textContent).toBe('Shop this→');
 });
 
 it('offers the complete original caption from an expandable gallery preview', async () => {
@@ -88,6 +102,7 @@ it('offers the complete original caption from an expandable gallery preview', as
   const summary = await screen.findByText(/Read more/);
   const details = summary.closest('details')!;
   expect(details.querySelector('p')?.textContent).toBe(caption);
+  expect(details.querySelector('summary span')?.className).toContain('line-clamp-2');
   expect(details.hasAttribute('open')).toBe(false);
   fireEvent.click(summary);
   expect(details.hasAttribute('open')).toBe(true);
