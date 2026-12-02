@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 
-for (const scenario of ['success', 'closed', 'failed', 'blocked', 'remote']) {
-const replace = scenario !== 'success' && scenario !== 'remote';
+for (const scenario of ['success', 'closed', 'failed', 'blocked', 'remote', 'no-callback']) {
+const replace = !['success', 'remote', 'no-callback'].includes(scenario);
 test(scenario === 'remote' ? 'restores the same payment request without browser recovery on another device'
+  : scenario === 'no-callback' ? 'offers payment help when the checkout closes without a callback'
   : scenario === 'blocked' ? 'shows safe support instead of paying again when an earlier payment blocks checkout'
   : `reviews address and ${replace ? `resumes ${scenario} payment after a cart change` : 'pays online'} before showing a verified order confirmation`, async ({ page }) => {
   const events: { channel: string; args: unknown[] }[] = [];
@@ -87,6 +88,7 @@ test(scenario === 'remote' ? 'restores the same payment request without browser 
       on(event, callback) { this.failed = callback; }
       open() {
         window.checkoutOpens = (window.checkoutOpens || 0) + 1;
+        if (${scenario === 'no-callback'}) return;
         if (${replace || scenario === 'remote'} && window.checkoutOpens === 1) {
           if (${scenario === 'failed'}) this.failed({error:{description:'Card declined'}});
           this.options.modal.ondismiss(); return;
@@ -139,7 +141,7 @@ test(scenario === 'remote' ? 'restores the same payment request without browser 
   await expectPinnedAction('Save and review');
   await page.getByRole('button', { name: 'Save and review' }).click();
   await expect(page.getByText('3. Review order', { exact: true })).toBeVisible();
-  await expect(page.getByRole('button', { name: 'Apply coupon', exact: true })).toBeVisible();
+  await expect(page.getByRole('form', { name: 'Apply coupon' }).getByRole('button', { name: 'Apply', exact: true })).toBeVisible();
   await expect(pay).toBeEnabled();
   await expect(page.getByLabel('Checkout total', { exact: true })).toContainText('Total: ₹449');
   await expectPinnedAction('Proceed to payment');
@@ -154,6 +156,23 @@ test(scenario === 'remote' ? 'restores the same payment request without browser 
   await expect(page.getByRole('link', { name: 'Send cart to Luvia on WhatsApp' })).toHaveCount(0);
   await expect(page.getByRole('link', { name: 'Need help? Contact Luvia on WhatsApp' })).toBeVisible();
   await pay.click();
+  if (scenario === 'no-callback') {
+    const help = page.getByRole('link', { name: 'Get payment help on WhatsApp' });
+    await expect(help).toBeVisible();
+    await expect(page.getByText(/Payment is not confirmed/)).toContainText('If money was debited');
+    await expect(help).toHaveAttribute('href', /wa\.me/);
+    await expect(pay).toHaveCount(0);
+    if (page.viewportSize()!.width < 640) {
+      await page.evaluate(() => window.scrollTo(0, 0));
+      await expect(help).toBeInViewport({ ratio: 1 });
+      expect(await help.locator('..').locator('..').evaluate(node => getComputedStyle(node).position)).toBe('fixed');
+    }
+    paid = true;
+    await expect(page.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeVisible({ timeout: 10000 });
+    await expect(help).toHaveCount(0);
+    expect(requests).toHaveLength(1);
+    return;
+  }
   if (scenario === 'remote') {
     await expect(page.getByRole('button', { name: 'Resume secure payment' })).toBeEnabled();
     await page.evaluate(() => sessionStorage.clear());
@@ -178,13 +197,13 @@ test(scenario === 'remote' ? 'restores the same payment request without browser 
   }
   if (replace) {
     const recovery = page.getByRole('region', { name: 'Secure online checkout' });
-    await expect(recovery.getByRole('status')).toContainText(scenario === 'failed' ? 'Card declined' : 'Payment confirmation has not arrived yet');
+    await expect(recovery.getByRole('status')).toContainText(scenario === 'failed' ? 'We could not complete this payment' : 'Payment confirmation has not arrived yet');
     await expect(page.getByRole('heading', { name: scenario === 'failed'
-      ? "Payment didn't go through. Let's get you back on track." : 'Waiting for your payment confirmation.' })).toBeVisible();
+      ? 'We could not complete your payment.' : 'Waiting for your payment confirmation.' })).toBeVisible();
     await expect(page.getByRole('button', { name: 'Resume secure payment' })).toBeEnabled();
     await expectPinnedAction('Resume secure payment');
     await expect(page.getByText(scenario === 'failed' ? 'Payment incomplete' : 'Awaiting payment confirmation', { exact: true })).toBeVisible();
-    if (scenario === 'failed') await expect(page.getByText('Your handmade favourites are one step away. Complete your payment to make them yours.')).toBeVisible();
+    await expect(recovery.getByRole('status')).toContainText('temporary issue');
     await expect(page.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeVisible();
     await page.getByRole('button', { name: /Increase quantity of Rose Charm/ }).click();
     await expect(page.getByRole('button', { name: /Increase quantity of Rose Charm/ })).toBeEnabled();

@@ -256,7 +256,7 @@ it.each(['closed', 'failed'] as const)('prominently recovers a %s live payment w
   if (interruption === 'failed') {
     failed({ error: { description: 'Card declined' } });
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('We could not complete this payment'));
-    expect(screen.getByRole('button', { name: 'Payment in progress…' }).hasAttribute('disabled')).toBe(true);
+    expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
   }
   options.modal.ondismiss();
   await waitFor(() => expect(screen.getByRole('button', { name: 'Resume secure payment' })).toBeTruthy());
@@ -287,15 +287,23 @@ it('never offers resume payment when a failed attempt later needs verification',
   expect(screen.queryByText(/Let's get you back on track/)).toBeNull();
 });
 
-it('does not show abandonment or failure recovery while the payment window is active', async () => {
+it('offers safe help without allowing another payment when dismissal never arrives', async () => {
   render(<RazorpayCheckout cart={cart} disabled={false} live />);
   await proceed();
   await waitFor(() => expect(open).toHaveBeenCalled());
+  expect(screen.getByText(/Payment is not confirmed/).textContent).toContain('If money was debited');
+  const link = screen.getByRole('link', { name: 'Get payment help on WhatsApp' });
+  expect(new URL(link.getAttribute('href')!).searchParams.get('text')).toContain('Cart reference: CRT-TEST');
+  expect(screen.queryByRole('button', { name: 'Proceed to payment' })).toBeNull();
   failed({ error: { description: 'One method declined; another can be selected' } });
   await waitFor(() => expect(screen.getByRole('status').textContent).toContain('We could not complete this payment'));
   expect(screen.queryByText('Payment incomplete')).toBeNull();
   expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
-  expect(screen.getByRole('button', { name: 'Payment in progress…' }).hasAttribute('disabled')).toBe(true);
+  expect(screen.getByRole('link', { name: 'Get payment help on WhatsApp' })).toBeTruthy();
+  options.handler({ razorpay_order_id: 'order_test', razorpay_payment_id: 'pay_test', razorpay_signature: 'signature' });
+  await waitFor(() => expect(screen.getByRole('heading', { name: 'Thank you! Your order is confirmed.' })).toBeTruthy());
+  expect(screen.queryByRole('link', { name: 'Get payment help on WhatsApp' })).toBeNull();
+  expect(createOrder).toHaveBeenCalledTimes(1);
 });
 
 it('offers a generic WhatsApp recovery when checkout closes without a failure callback', async () => {

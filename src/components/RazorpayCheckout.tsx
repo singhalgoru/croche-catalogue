@@ -48,6 +48,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
   const [verified, setVerified] = useState(recovery.verified);
   const [interruption, setInterruption] = useState<'closed' | 'failed' | 'blocked' | 'issue' | null>(null);
   const [checkoutReference, setCheckoutReference] = useState<string | undefined>();
+  const [paymentWindowOpen, setPaymentWindowOpen] = useState(false);
   const recoveryPanel = useRef<HTMLDivElement>(null);
   const paymentFailed = useRef(false);
   const purchaseCart = useRef(cart);
@@ -148,6 +149,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
           return;
         }
         paid.current = true; locked.current = false;
+        setPaymentWindowOpen(false);
         if (!confirmationRequest) saveCheckoutRecovery(cart.id, { request: request.current, pending: null, verified: true }, true);
         setConfirmedOrderId(result.reference);
         setVerified(true); setPending(null); setBusy(false);
@@ -163,6 +165,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
 
   const verify = async (payment: PaymentResponse) => {
     paid.current = true;
+    setPaymentWindowOpen(false);
     setInterruption(null);
     setMessage('Checking your payment with Razorpay. Please wait; do not pay again.');
     setPending(payment);
@@ -241,6 +244,7 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
             if (paid.current) return;
             if (live) trackEvent('payment_window_closed', { payment_type: 'Razorpay' });
             locked.current = false;
+            setPaymentWindowOpen(false);
             setBusy(false);
             if (live) {
               if (!paymentFailed.current) {
@@ -261,10 +265,12 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
           } else setMessage(response.error?.description || 'Test payment failed. Try another test payment method or close checkout.');
         }
       });
+      if (live) setPaymentWindowOpen(true);
       checkout.open();
     } catch (error) {
       if (live) trackEvent('checkout_error', { checkout_stage: 'opening_payment', payment_type: 'Razorpay' });
       locked.current = false;
+      setPaymentWindowOpen(false);
       setBusy(false);
       const failureMessage = error instanceof Error ? error.message : live ? 'Unable to open checkout. Contact Luvia before another payment.' : 'Unable to open test checkout.';
       if (live && /pending payment|needs verification|needs review|verify it before|already paid|do not pay again|before another payment|before paying again/i.test(failureMessage)) {
@@ -342,12 +348,20 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
               autoComplete="tel-national" className="mt-1 w-full rounded border border-cocoa/20 bg-white p-2" />
           </label></>}
           <div className={stickyActions ? 'checkout-step-actions' : undefined}>
-          <button type="submit" disabled={busy || disabled || syncingRecovery || syncError}
+          {live && busy && paymentWindowOpen ? <div className="w-full">
+            <p className="mb-2 text-sm font-semibold text-cocoa" aria-live="polite">
+              Payment is not confirmed. If you had trouble, there may be a temporary issue. If money was debited, contact us before paying again.
+            </p>
+            <a href={getCheckoutSupportWhatsAppLink(cart, checkoutReference)} target="_blank" rel="noopener noreferrer"
+              className="inline-flex min-h-11 w-full items-center justify-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
+              Get payment help on WhatsApp
+            </a>
+          </div> : <button type="submit" disabled={busy || disabled || syncingRecovery || syncError}
             className={showRecovery
               ? 'min-h-12 w-full rounded-full border-2 border-cocoa bg-mustard px-4 py-3 text-base font-bold text-cocoa shadow-sm hover:bg-mustard/80 focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-cocoa disabled:opacity-50'
               : 'min-h-11 w-full rounded-full bg-cocoa px-3 py-2 text-sm font-semibold text-white disabled:opacity-50'}>
             {busy ? live ? 'Payment in progress…' : 'Test checkout in progress…' : live ? showRecovery ? 'Resume secure payment' : 'Proceed to payment' : 'Try Razorpay test checkout'}
-          </button>
+          </button>}
           </div>
           {showRecovery && !busy && <p className="text-center text-xs text-cocoa">
             No need to start over. Review your saved details and finish securely.
