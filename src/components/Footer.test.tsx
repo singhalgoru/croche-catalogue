@@ -110,7 +110,7 @@ describe('Footer', () => {
     expect(information?.contains(reviewLink)).toBe(false);
     expect(reviewLink.getAttribute('href')).toBe('https://g.page/r/CX1zdj6bLPIAEAE/review');
     expect(reviewLink.getAttribute('rel')).toBe('noopener noreferrer');
-    expect(reviewLink.querySelector('img')?.getAttribute('src')).toBe('/images/google-g.png');
+    expect(reviewLink.querySelector('img')?.getAttribute('src')).toBe('/images/google-g-192.png');
     expect(screen.getByRole('link', { name: 'Contact us' }).getAttribute('href')).toBe('/about/');
     fireEvent.click(toggle);
     expect(toggle.getAttribute('aria-expanded')).toBe('true');

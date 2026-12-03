@@ -108,7 +108,7 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         // Keep the lazy admin console out of public visitors' background downloads.
-        globIgnores: ['**/AdminPage-*.js', '**/photoQuoteOcr-*.js', '**/worker.min-*.js', '**/tesseract-core-*.js', '**/*.traineddata*.gz', '**/webpEncoder-*.js', '**/encode-*.js', '**/webp_enc*.js', '**/webp_enc*.wasm', '**/meta-oauth-callback.html'],
+        globIgnores: ['**/AdminPage-*.js', '**/StorePages-*.js', '**/photoQuoteOcr-*.js', '**/worker.min-*.js', '**/tesseract-core-*.js', '**/*.traineddata*.gz', '**/webpEncoder-*.js', '**/encode-*.js', '**/webp_enc*.js', '**/webp_enc*.wasm', '**/google-g.png', '**/meta-oauth-callback.html'],
         // Activate new versions immediately; otherwise an installed app can
         // keep running a stale bundle until every window is closed.
         skipWaiting: true,
@@ -126,6 +126,16 @@ export default defineConfig({
         // R2 only sends CORS headers when a request carries an Origin, so
         // routing <img> loads through the worker made them fail.
         runtimeCaching: [
+          {
+            urlPattern: ({ sameOrigin, url }) =>
+              sameOrigin && /^\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.(?:js|css|woff2)$/.test(url.pathname),
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'versioned-assets',
+              expiration: { maxEntries: 100, maxAgeSeconds: 30 * 24 * 60 * 60, purgeOnQuotaError: true },
+              cacheableResponse: { statuses: [200] },
+            },
+          },
           {
             urlPattern: ({ sameOrigin, url }) =>
               sameOrigin && url.pathname.startsWith('/images/'),

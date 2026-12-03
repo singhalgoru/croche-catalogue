@@ -1,6 +1,6 @@
 import type { Product } from '../types/product';
 import { toProductPageUrl } from '../utils/productLink';
-import { getProductImageUrl } from '../utils/productImageUrl';
+import { getProductCardSrcSet, getProductImageUrl } from '../utils/productImageUrl';
 import { getPublicVariantPrice } from '../utils/productPrice';
 import { formatINR } from '../utils/currency';
 import { productImageProtection } from '../utils/imageProtection';
@@ -31,6 +31,8 @@ export default function ProductCarousel({ products, onSelect, title, label, view
               width={160} height={160} loading={loading} decoding="async"
               className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl" {...productImageProtection} />
             <img src={getProductImageUrl(variant?.image ?? product.image, 480)} alt={product.name}
+              srcSet={getProductCardSrcSet(variant?.image ?? product.image)}
+              sizes="(min-width: 1024px) 270px, (min-width: 640px) 32vw, 42vw"
               width={480} height={480} loading={loading} fetchPriority={index === 0 ? 'high' : 'auto'} decoding="async"
               className="relative h-full w-full object-contain" {...productImageProtection} />
           </div>

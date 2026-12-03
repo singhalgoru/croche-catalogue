@@ -65,7 +65,8 @@ export const getProductImageUrl = (source: string, width: number): string =>
   transformedImageUrl(source, width) ?? r2SizedImageUrl(source, width) ?? normalizeProductImageUrl(source);
 
 export const getProductCardSrcSet = (source: string): string | undefined => {
+  const thumbnail = transformedImageUrl(source, 160) ?? r2SizedImageUrl(source, 160);
   const small = transformedImageUrl(source, 480) ?? r2SizedImageUrl(source, 480);
   const large = transformedImageUrl(source, 960) ?? r2SizedImageUrl(source, 960);
-  return small && large ? `${small} 480w, ${large} 960w` : undefined;
+  return thumbnail && small && large ? `${thumbnail} 160w, ${small} 480w, ${large} 960w` : undefined;
 };

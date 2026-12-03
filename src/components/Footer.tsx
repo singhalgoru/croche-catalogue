@@ -162,7 +162,7 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
           <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer"
             aria-label="Review us on Google"
             className="flex min-h-11 items-center gap-3 rounded-lg focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-mustard">
-            <img src="/images/google-g.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
+            <img src="/images/google-g-192.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
             <span className="min-w-0">
               <span className="block text-cream/85">Luvia Creations would love your feedback.</span>
               <span className="mt-1 block font-semibold text-mustard underline underline-offset-4">Review us on Google</span>

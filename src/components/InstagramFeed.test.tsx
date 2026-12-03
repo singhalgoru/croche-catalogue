@@ -55,6 +55,18 @@ it('uses saved thumbnails for matching live posts without resurrecting removed p
   expect(images[1].getAttribute('src')).toBe(post.previewUrl);
 });
 
+it('uses responsive saved thumbnails on the homepage while honoring the live post list', async () => {
+  const saved = { username: 'luvia', posts: [{ ...post, previewUrl: '/instagram-snapshot/123.webp' }], fetchedAt: new Date().toISOString(), stale: true };
+  mocks.readInstagramSnapshot.mockReturnValue(saved);
+  mocks.fetchInstagramFeed.mockResolvedValue({ ...saved, posts: [post, { ...post, id: '456' }], stale: false });
+  render(<InstagramFeed />);
+  await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  const images = screen.getAllByRole('img');
+  expect(images[0].getAttribute('srcset')).toBe('/instagram-snapshot/123-w480.webp 480w, /instagram-snapshot/123.webp 960w');
+  expect(images[1].getAttribute('src')).toBe(post.previewUrl);
+  expect(images[1].getAttribute('srcset')).toBeNull();
+});
+
 it('opens matched gallery media on Instagram and keeps shopping separate', async () => {
   const product = { ...products[0], id: 'match', name: 'Bunny Toy', publicSlug: 'bunny-toy', inStock: true, showPrice: true, price: 2100 };
   mocks.fetchInstagramFeed.mockResolvedValue({

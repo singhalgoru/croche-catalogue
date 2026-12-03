@@ -20,7 +20,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
   products?: Product[];
   presentation?: 'carousel' | 'gallery';
 }) {
-  const [feed, setFeed] = useState<InstagramFeedData | null>(() => presentation === 'gallery' ? readInstagramSnapshot() : null);
+  const [feed, setFeed] = useState<InstagramFeedData | null>(readInstagramSnapshot);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
   const [sharingPostId, setSharingPostId] = useState<string | null>(null);
@@ -167,7 +167,11 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
               ...(post.viewsCount !== undefined ? { view_count: post.viewsCount } : {}),
             })}
             className={`group relative block aspect-[4/5] overflow-hidden rounded-xl ${post.mediaType === 'CAROUSEL_ALBUM' ? 'bg-cocoa' : 'bg-cream-dark'} focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa`}>
-            <img src={post.previewUrl} alt={alt} width="480" height="600" loading={presentation === 'gallery' && index === 0 ? 'eager' : 'lazy'} fetchPriority={presentation === 'gallery' && index === 0 ? 'high' : undefined} decoding="async"
+            <img src={post.previewUrl}
+              srcSet={post.previewUrl === `/instagram-snapshot/${post.id}.webp`
+                ? `/instagram-snapshot/${post.id}-w480.webp 480w, ${post.previewUrl} 960w` : undefined}
+              sizes={presentation === 'gallery' ? '(min-width: 1024px) 270px, (min-width: 640px) 32vw, 46vw' : '(min-width: 1024px) 270px, (min-width: 640px) 32vw, 82vw'}
+              alt={alt} width="480" height="600" loading={presentation === 'gallery' && index === 0 ? 'eager' : 'lazy'} fetchPriority={presentation === 'gallery' && index === 0 ? 'high' : undefined} decoding="async"
               className="h-full w-full object-cover transition duration-300 group-hover:scale-105 group-hover:brightness-75 group-focus-visible:brightness-75" />
             <span className="pointer-events-none absolute inset-0 flex items-center justify-center bg-cocoa/45 text-center text-sm font-semibold text-white opacity-0 transition-opacity duration-200 group-hover:opacity-100 group-focus-visible:opacity-100">
               <span className="flex items-center gap-2"><InstagramIcon className="h-5 w-5" /> View post</span>
@@ -271,7 +275,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
     label="Instagram post"
     itemCount={posts.length}
     description={<div className="space-y-1">
-      <p className="break-words text-xs text-cocoa/70 sm:text-sm">@{feed?.username ?? 'luviacreations'}</p>
+      <p className="break-words text-xs text-cocoa sm:text-sm">@{feed?.username ?? 'luviacreations'}</p>
       {status}
     </div>}
     className="z-[51] mt-10 rounded-3xl border border-mustard/40 bg-white p-4 sm:z-auto sm:mt-14 sm:p-7"

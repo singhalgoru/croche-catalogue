@@ -12,6 +12,7 @@ describe('product image delivery', () => {
     expect(getProductImageUrl(source, 96)).toBe(
       'https://catalogue.supabase.co/storage/v1/render/image/public/product-images/admin/photo.png?width=96&quality=75&resize=contain',
     );
+    expect(getProductCardSrcSet(source)).toContain('width=160&quality=75&resize=contain 160w');
     expect(getProductCardSrcSet(source)).toContain('width=480&quality=75&resize=contain 480w');
     expect(getProductCardSrcSet(source)).toContain('width=960&quality=75&resize=contain 960w');
     expect(source).toContain('/object/public/');
@@ -44,7 +45,8 @@ describe('product image delivery', () => {
     );
     expect(getProductImageUrl(r2Image, 1080)).toBe(r2Image);
     expect(getProductCardSrcSet(r2Image)).toBe(
-      'https://images.luviacreations.com/products/admin/abc-w480.webp 480w, ' +
+      'https://images.luviacreations.com/products/admin/abc-w160.webp 160w, ' +
+        'https://images.luviacreations.com/products/admin/abc-w480.webp 480w, ' +
         'https://images.luviacreations.com/products/admin/abc-w960.webp 960w',
     );
     expect(getProductImageUrl('https://pub-1.r2.dev/products/admin/abc.webp', 960)).toBe(

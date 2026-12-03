@@ -97,13 +97,15 @@ describe('Hybrid product navigation', () => {
     ...storeContent.faqGroups.map(group => ['/faq/', group.id]),
     ['/terms-and-conditions/', 'policy-section-3'],
     ['/about/', 'contact-luvia'],
-  ])('preserves the informational section %s#%s through route cleanup', (path, id) => {
+  ])('preserves the informational section %s#%s through route cleanup', async (path, id) => {
     window.history.replaceState(null, '', `${path}#${id}`);
     render(<App />);
-    expect(window.location.hash).toBe(`#${id}`);
-    const target = document.getElementById(id);
-    expect(target).not.toBeNull();
-    if (target instanceof HTMLDetailsElement) expect(target.open).toBe(true);
+    await waitFor(() => {
+      expect(window.location.hash).toBe(`#${id}`);
+      const target = document.getElementById(id);
+      expect(target).not.toBeNull();
+      if (target instanceof HTMLDetailsElement) expect(target.open).toBe(true);
+    });
   });
   it('places Instagram immediately after featured products and Customer Love after the catalogue', () => {
     catalogueProducts = [{ ...product, featured: true, publishedAt: '2020-01-01T00:00:00Z' }];

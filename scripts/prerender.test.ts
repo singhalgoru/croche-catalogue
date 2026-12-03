@@ -12,6 +12,7 @@ import {
   firstBestsellerImageUrls,
   getProductImageUrl as prerenderImageUrl,
   injectImagePreloads,
+  injectHomepageInstagramSnapshot,
   prioritizeAppStyles,
   updateShellCacheRevision,
   injectShell,
@@ -62,10 +63,21 @@ describe('Google review link', () => {
   it('keeps the review link without displaying a store rating', () => {
     expect(renderGoogleReviewLink()).toContain('Review us on Google');
     expect(renderGoogleReviewLink()).toContain('https://g.page/r/CX1zdj6bLPIAEAE/review');
-    expect(renderGoogleReviewLink()).toContain('/images/google-g.png');
+    expect(renderGoogleReviewLink()).toContain('/images/google-g-192.png');
     expect(renderShell([product])).not.toContain('Luvia store rating:');
     expect(renderProductPage(product)).not.toContain('Luvia store rating:');
   });
+});
+
+it('embeds only homepage Instagram posts safely in the homepage shell', () => {
+  const snapshot = { username: 'luvia', posts: Array.from({ length: 8 }, (_, id) => ({ id, caption: '</script><img>' })) };
+  const html = injectHomepageInstagramSnapshot('<html><head></head><body></body></html>', snapshot);
+  expect(html).not.toContain('</script><img>');
+  const document = new DOMParser().parseFromString(html, 'text/html');
+  const embedded = JSON.parse(document.getElementById('instagram-snapshot')!.textContent!);
+  expect(embedded.posts).toHaveLength(6);
+  expect(embedded.posts[0].caption).toBe('</script><img>');
+  expect(injectHomepageInstagramSnapshot('<head></head>', null)).toBe('<head></head>');
 });
 
 describe('fetchProducts', () => {

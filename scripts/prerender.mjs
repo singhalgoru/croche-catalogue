@@ -29,11 +29,18 @@ import { getBestsellerProducts, getFeaturedProducts, getSpotlightProduct } from 
 import { testimonialPath } from '../src/utils/testimonialLink.js';
 import googleReviews from '../src/content/googleReviews.json' with { type: 'json' };
 import { fetchVideoUploadDate, renderVideoPage, videoPath, videoPlayer, videoSchema, videoSitemapEntry } from './video-pages.mjs';
+import { instagramHomepagePostLimit } from '../supabase/functions/_shared/instagramFeed.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
 const ORIGIN = 'https://luviacreations.com';
 const FALLBACK_WHATSAPP_NUMBER = '919205907350';
+
+export const injectHomepageInstagramSnapshot = (html, snapshot) => snapshot
+  ? html.replace('</head>', `<script id="instagram-snapshot" type="application/json">${JSON.stringify({
+    ...snapshot, posts: snapshot.posts.slice(0, instagramHomepagePostLimit),
+  }).replace(/</g, '\\u003c')}</script></head>`)
+  : html;
 
 const PRODUCT_SELECT =
   'id,public_slug,name,category,description,seo_description,materials,dimensions,included_items,care_instructions,google_product_category,price,regular_price,discount_percent,show_price,color,in_stock,featured,image_url,image_path,published,published_at,updated_at,sort_order,created_at,' +
@@ -140,7 +147,7 @@ export const escapeHtml = (value) =>
     .replace(/'/g, '&#39;');
 
 export const renderGoogleReviewLink = (review = googleReviews) =>
-  `<a href="${escapeHtml(review.writeReviewUrl)}" target="_blank" rel="noopener noreferrer"><img src="/images/google-g.png" alt="" width="48" height="48" loading="lazy" style="width:48px;height:48px;background:#fff;border-radius:8px;vertical-align:middle"> Review us on Google</a>`;
+  `<a href="${escapeHtml(review.writeReviewUrl)}" target="_blank" rel="noopener noreferrer"><img src="/images/google-g-192.png" alt="" width="48" height="48" loading="lazy" style="width:48px;height:48px;background:#fff;border-radius:8px;vertical-align:middle"> Review us on Google</a>`;
 
 /** Keeps meta descriptions within the ~160 characters search engines show. */
 export const truncate = (value, limit) => {
@@ -1165,12 +1172,12 @@ const main = async () => {
     ).replace(/(<meta property="og:image:alt" content=")[^"]*(")/,
       (_, before, after) => `${before}${escapeHtml(homeProduct.name)}${after}`);
   }
-  await writeFile(indexPath, indexHtml);
-
   const today = new Date().toISOString().slice(0, 10);
   const { buildContentPages, renderContentSitemap } = await import('./content-pages.mjs');
   const { buildInstagramSnapshot } = await import('./instagram-snapshot.mjs');
   const instagramSnapshot = await buildInstagramSnapshot(supabaseUrl, anonKey, DIST);
+  indexHtml = injectHomepageInstagramSnapshot(indexHtml, instagramSnapshot);
+  await writeFile(indexPath, indexHtml);
   const contentPages = buildContentPages([...products].sort(compareInitialProducts), whatsappNumber, categories, bestsellers, testimonials, instagramSnapshot, socialImages);
   for (const [pathname, html] of contentPages) {
     const dir = path.join(DIST, ...pathname.split('/').filter(Boolean).map(decodeURIComponent));

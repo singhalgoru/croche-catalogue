@@ -1,5 +1,20 @@
-import { expect, test } from '@playwright/test';
+import { expect, test, type Locator } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
+
+async function contrastAgainst(element: Locator, background: [number, number, number]) {
+  return element.evaluate((node, backgroundColor) => {
+    const components = getComputedStyle(node).color.match(/[\d.]+/g)?.map(Number) ?? [];
+    const alpha = components[3] ?? 1;
+    const foreground = backgroundColor.map((channel, index) => components[index] * alpha + channel * (1 - alpha));
+    const luminance = (channels: number[]) => channels.reduce((sum, channel, index) => {
+      const value = channel / 255;
+      return sum + (value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4) * [0.2126, 0.7152, 0.0722][index];
+    }, 0);
+    const light = luminance(backgroundColor);
+    const dark = luminance(foreground);
+    return (Math.max(light, dark) + 0.05) / (Math.min(light, dark) + 0.05);
+  }, background);
+}
 
 test('makes the Google review link accessible without showing a store rating', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
@@ -16,7 +31,7 @@ test('makes the Google review link accessible without showing a store rating', a
   await expect(reviewLink).toHaveAttribute('href', 'https://g.page/r/CX1zdj6bLPIAEAE/review');
   await expect(reviewLink).toHaveAttribute('target', '_blank');
   await expect(reviewLink.locator('img')).toBeVisible();
-  await expect(reviewLink.locator('img')).toHaveAttribute('src', '/images/google-g.png');
+  await expect(reviewLink.locator('img')).toHaveAttribute('src', '/images/google-g-192.png');
   if (isMobile) {
     const imageBox = await reviewLink.locator('img').boundingBox();
     const messageBox = await reviewLink.getByText('Luvia Creations would love your feedback.').boundingBox();
@@ -36,6 +51,53 @@ test('makes the Google review link accessible without showing a store rating', a
   await expect(page.locator('a[aria-label^="Luvia store rating:"]')).toHaveCount(0);
 });
 
+test('homepage uses saved responsive Instagram images without losing the live post link', async ({ page }) => {
+  await installMockSupabase(page);
+  const timestamp = new Date().toISOString();
+  const post = { id: '123', permalink: 'https://www.instagram.com/p/example/', caption: 'Crochet flowers',
+    mediaType: 'IMAGE', timestamp, previewUrl: 'https://scontent.cdninstagram.com/example.jpg' };
+  const feed = { username: 'luvia', posts: [post], fetchedAt: timestamp, stale: false };
+  const saved = { ...feed, posts: [{ ...post, previewUrl: '/instagram-snapshot/123.webp' }] };
+  await page.route('http://127.0.0.1:4187/', async route => {
+    const response = await route.fetch();
+    const html = (await response.text()).replace('</head>', `<script id="instagram-snapshot" type="application/json">${JSON.stringify(saved)}</script></head>`);
+    await route.fulfill({ response, body: html });
+  });
+  await page.route('**/functions/v1/instagram-feed', route => route.fulfill({ json: feed }));
+  await page.route('**/instagram-snapshot/*.webp', route =>
+    route.fulfill({ path: 'public/images/google-g-192.png', contentType: 'image/png' }));
+  await page.goto('/');
+  const carousel = page.getByRole('region', { name: 'From Instagram' });
+  await expect(carousel.getByText('@luvia')).toBeVisible();
+  expect(await contrastAgainst(carousel.getByText('@luvia'), [255, 255, 255])).toBeGreaterThanOrEqual(4.5);
+  const link = carousel.getByRole('link', { name: /View photo from @luvia on Instagram/ }).first();
+  const image = link.locator('img');
+  await expect(image).toHaveAttribute('src', '/instagram-snapshot/123.webp');
+  await expect(image).toHaveAttribute('srcset', '/instagram-snapshot/123-w480.webp 480w, /instagram-snapshot/123.webp 960w');
+  await expect(link).toHaveAttribute('href', post.permalink);
+  await image.scrollIntoViewIfNeeded();
+  await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+});
+
+test('caches versioned fonts for repeat visits', async ({ page, context }) => {
+  await installMockSupabase(page);
+  await page.goto('/');
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await expect.poll(() => page.evaluate(() => Boolean(navigator.serviceWorker.controller))).toBe(true);
+  await expect.poll(() => page.evaluate(() =>
+    performance.getEntriesByType('resource').some(entry => /\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.woff2$/.test(entry.name)))).toBe(true);
+  const font = await page.evaluate(() =>
+    performance.getEntriesByType('resource').find(entry => /\/assets\/[^/]+-[A-Za-z0-9_-]{8}\.woff2$/.test(entry.name))!.name);
+  await page.evaluate(url => fetch(url, { cache: 'no-store' }), font);
+  await expect.poll(() => page.evaluate(async url => Boolean(await (await caches.open('versioned-assets')).match(url)), font)).toBe(true);
+  try {
+    await context.setOffline(true);
+    expect(await page.evaluate(async url => (await fetch(url, { cache: 'no-store' })).ok, font)).toBe(true);
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
 test('homepage initially shows eight products and can reveal the rest', async ({ page, isMobile }) => {
   const state = await installMockSupabase(page);
   const sample = state.products[0];
@@ -51,6 +113,7 @@ test('homepage initially shows eight products and can reveal the rest', async ({
   await expect(cards).toHaveCount(12);
   await expect(cards.filter({ visible: true })).toHaveCount(8);
   await expect(page.getByText('Showing 8 of 12 products')).toBeVisible();
+  expect(await contrastAgainst(page.getByText('Showing 8 of 12 products'), [255, 250, 240])).toBeGreaterThanOrEqual(4.5);
   await page.getByRole('button', { name: 'View all 12 products' }).click();
   await expect(cards.filter({ visible: true })).toHaveCount(12);
   await page.getByRole('button', { name: 'Show fewer products' }).click();

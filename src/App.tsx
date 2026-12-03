@@ -21,7 +21,6 @@ import { getFeaturedProducts, productCollections } from './utils/productCollecti
 import CategoryTiles from './components/CategoryTiles';
 import QuickCollectionLinks from './components/QuickCollectionLinks';
 import ProductDetailPreview from './components/ProductDetailPreview';
-import StorePages from './components/StorePages';
 import { isStorePage } from './utils/storePageRoute';
 import CategoryFilter from './components/CategoryFilter';
 import PriceFilter from './components/PriceFilter';
@@ -74,6 +73,7 @@ const ProductModal = lazy(() => import('./components/ProductModal'));
 const CustomerOrders = lazy(() => import('./components/CustomerOrders'));
 const AccountDialog = lazy(() => import('./components/AccountDialog'));
 const FeedbackForm = lazy(() => import('./components/FeedbackForm'));
+const StorePages = lazy(() => import('./components/StorePages'));
 const readCheckoutStep = () => {
   const value = new URLSearchParams(window.location.search).get('checkout');
   return (['cart','delivery','review','confirmation'] as const).find(step => step === value) ?? null;
@@ -742,6 +742,7 @@ function App() {
   if (isStorePage()) {
     return <>
       {cartNotifications}
+      <Suspense fallback={<main className="p-4" role="status">Loading page…</main>}>
       <StorePages key={routePath} products={products} categorySettings={categorySettings} isLoading={isLoading}
         initialBestsellerIds={initialBestsellerIds}
         loadError={loadError} hasCatalogueSnapshot={hasCatalogueSnapshot} onRetry={refreshProducts}
@@ -750,6 +751,7 @@ function App() {
           .filter(item => item.productId === productId).reduce((total, item) => total + item.quantity, 0) ?? 0}
         cartItemCount={cart.itemCount} cartUpdateCount={cart.cartUpdateCount}
         onOpenCart={() => setIsCartOpen(true)} onOpenAccount={openAccount} onOpenOrders={openOrders} accountName={customerName} />
+      </Suspense>
       <BackToTopButton />
       {cartDrawer}
       {accountDialog}
@@ -992,7 +994,7 @@ function App() {
         </div>
         {isDefaultCatalogueView && filteredProducts.length > HOME_PRODUCT_LIMIT && (
           <div className="grid justify-items-center gap-2">
-            <p aria-live="polite" className="text-xs text-cocoa/70">
+            <p aria-live="polite" className="text-xs text-cocoa">
               {showAllHomeProducts
                 ? `Showing all ${filteredProducts.length} products`
                 : `Showing ${HOME_PRODUCT_LIMIT} of ${filteredProducts.length} products`}

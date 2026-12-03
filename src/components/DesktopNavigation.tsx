@@ -116,7 +116,7 @@ export default function DesktopNavigation({
             <a href="/collections/" className={linkClass}>Explore collection pages</a>
             <a href="/customer-love/" className={linkClass}>Customer Love</a>
             <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer" className={`${linkClass} gap-2`}>
-              <img src="/images/google-g.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
+              <img src="/images/google-g-192.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />
               Review us on Google
             </a>
             <a href="/about/" className={linkClass}>Our Story &amp; Contact</a>
