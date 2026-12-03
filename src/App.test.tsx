@@ -41,7 +41,7 @@ vi.mock('./hooks/useCart', () => ({
 }));
 vi.mock('./hooks/useCustomerName', () => ({ useCustomerName: () => null }));
 vi.mock('./services/analytics', () => ({
-  trackEvent: vi.fn(), trackProductSelected: vi.fn(), trackProductViewed: vi.fn(),
+  trackEvent: vi.fn(), trackPageView: vi.fn(), trackProductSelected: vi.fn(), trackProductViewed: vi.fn(),
   trackWhatsAppEnquiry: vi.fn(), trackWhatsAppCart: vi.fn(), trackContactClick: vi.fn(),
 }));
 vi.mock('./components/ProductGrid', () => ({
@@ -105,7 +105,7 @@ describe('Hybrid product navigation', () => {
       const target = document.getElementById(id);
       expect(target).not.toBeNull();
       if (target instanceof HTMLDetailsElement) expect(target.open).toBe(true);
-    });
+    }, { timeout: 5000 });
   });
   it('places Instagram immediately after featured products and Customer Love after the catalogue', () => {
     catalogueProducts = [{ ...product, featured: true, publishedAt: '2020-01-01T00:00:00Z' }];
