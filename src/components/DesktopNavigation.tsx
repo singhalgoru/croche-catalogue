@@ -79,6 +79,9 @@ export default function DesktopNavigation({
           <button ref={closeRef} type="button" aria-label="Close menu" onClick={() => onClose(true)}
             className="flex h-11 w-11 items-center justify-center rounded-full text-2xl hover:bg-cocoa/5 focus-visible:outline-2 focus-visible:outline-cocoa">×</button>
         </div>
+        {onOpenAccount && accountName && <p className="shrink-0 truncate border-b border-cocoa/10 px-5 py-3 text-sm text-cocoa/70">
+          Signed in as <span className="font-semibold text-cocoa">{accountName}</span>
+        </p>}
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-5 py-4">
           <form action={`${import.meta.env.BASE_URL}search/`} method="get" role="search" className="flex rounded-xl border border-cocoa/20 bg-white">
             <label htmlFor={`${id}-search`} className="sr-only">Search products</label>
@@ -137,7 +140,6 @@ export default function DesktopNavigation({
         </div>
         {(onOpenAccount || showSocialLinks || signOutError || signOutMessage) && <div className="shrink-0 border-t border-cocoa/10 bg-cream px-5 py-3">
           {onOpenAccount && (accountName ? <>
-            <p className="truncate text-sm text-cocoa/70">Signed in as <span className="font-semibold text-cocoa">{accountName}</span></p>
             <div className="flex flex-wrap items-center gap-2">
               <button type="button" onClick={() => { onClose(true); onOpenAccount('signin'); }} className="min-h-11 px-2 text-sm font-semibold underline">My account</button>
               {onOpenOrders && <button type="button" onClick={() => { onClose(true); onOpenOrders(); }} className="min-h-11 px-2 text-sm font-semibold underline">My orders</button>}

@@ -299,6 +299,74 @@ test('admin can choose and customize the homepage spotlight', async ({ page, isM
   await expect(layout.getByRole('link', { name: 'View the gift' })).toBeVisible();
 });
 
+test('admin can review and adjust inventory in the Products workspace', async ({ page, isMobile }) => {
+  const state = await installMockSupabase(page);
+  await page.route('**/rest/v1/rpc/update_variant_inventory', async route => {
+    const request = route.request().postDataJSON() as {
+      target_variant_id: string; expected_quantity: number; expected_in_stock: boolean; new_quantity: number;
+    };
+    const variant = state.products.flatMap(product => product.product_variants).find(item => item.id === request.target_variant_id);
+    if (!variant || variant.available_quantity !== request.expected_quantity || variant.in_stock !== request.expected_in_stock) {
+      await route.fulfill({ status: 409, json: { message: 'Stock changed. Reload the latest inventory.' } });
+      return;
+    }
+    variant.in_stock = request.new_quantity > 0 && (variant.in_stock || variant.available_quantity === 0);
+    variant.available_quantity = request.new_quantity;
+    await route.fulfill({ json: null });
+  });
+  if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/#admin');
+  await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Product tools' }).getByRole('button', { name: 'Inventory' }).click();
+  const inventory = page.getByRole('region', { name: 'Inventory', exact: true });
+  await inventory.getByText('Rose Charm', { exact: true }).click();
+  const quantity = inventory.getByLabel('Quantity for Rose Charm - Rose Pink');
+  await expect(quantity).toHaveValue('3');
+  await inventory.getByRole('button', { name: 'Increase Rose Charm - Rose Pink' }).click();
+  await quantity.locator('..').getByRole('button', { name: 'Save' }).click();
+  await expect(inventory.getByText('Inventory saved.')).toBeVisible();
+  expect(state.products[0].product_variants[0].available_quantity).toBe(4);
+  await expect(quantity.locator('../..').getByText('In stock', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(isMobile ? 320 : 1280);
+});
+
+test('admin can save a private hamper draft', async ({ page, isMobile }) => {
+  await installMockSupabase(page);
+  let saved: { name: string; items: { variantId: string; quantity: number }[] } | null = null;
+  await page.route('**/rest/v1/hamper_drafts?*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/rpc/save_hamper_draft', async route => {
+    const body = route.request().postDataJSON() as {
+      p_name: string; p_description: string; p_packaging_label: string;
+      p_packaging_price: number; p_discount_percent: number; p_items: { variantId: string; quantity: number }[];
+    };
+    saved = { name: body.p_name, items: body.p_items };
+    await route.fulfill({ json: {
+      id: 'draft-1', revision: 1, name: body.p_name, description: body.p_description,
+      packaging_label: body.p_packaging_label, packaging_price: body.p_packaging_price,
+      discount_percent: body.p_discount_percent, items: body.p_items,
+    } });
+  });
+  if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/#admin');
+  await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
+  await page.getByRole('navigation', { name: 'Product tools' }).getByRole('button', { name: 'Hampers' }).click();
+  const editor = page.getByRole('region', { name: 'Hamper drafts' });
+  await editor.getByLabel('Hamper name').fill('Birthday box');
+  await editor.getByLabel('Packaging', { exact: true }).fill('Gift box');
+  await editor.getByLabel('Add a product variant').selectOption({ label: 'Rose Charm — Rose Pink' });
+  await editor.getByRole('button', { name: 'Add variant' }).click();
+  await editor.getByRole('button', { name: 'Save draft' }).click();
+  await expect(editor.getByRole('status')).toContainText('not visible to customers');
+  expect(saved).toEqual({ name: 'Birthday box', items: [{ variantId: 'variant-1', quantity: 1 }] });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(isMobile ? 320 : 1280);
+});
+
 test('Instagram gallery opens posts separately from visible product links', async ({ page }) => {
   const state = await installMockSupabase(page);
   const product = state.products[0];

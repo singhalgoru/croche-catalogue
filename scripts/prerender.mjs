@@ -552,7 +552,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     '<details class="shell-navigation"><summary>Browse Luvia</summary><nav aria-label="Main navigation"><a href="/">Shop all</a> · <a href="/search/">Search products</a> · <a href="/collections/">Collections</a> · <a href="/crochet-gift-guide/">Crochet gift guide</a> · <a href="/customer-love/">Customer Love</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a></nav></details>',
     '<main>',
     `<h2 id="products">Explore the Luvia Crochet Collection</h2><p>${escapeHtml(
-      `The catalogue has ${products.length} handmade crochet products across ${categories.length} categories: ${categories.join(', ')}. Add your favourites to the cart, review delivery and pay securely through Razorpay.`,
+      `The catalogue has ${products.length} handmade crochet products across ${categories.length} categories: ${categories.join(', ')}. Add your favourites to the cart, review delivery and pay securely online.`,
     )}</p>`,
     `<section aria-labelledby="brand-story-teaser-title"><img src="${escapeHtml(storeContent.brandStory.portrait.thumbnail)}" alt="${escapeHtml(storeContent.brandStory.portrait.alt)}" width="150" height="200" draggable="false" style="pointer-events:none;user-select:none;-webkit-touch-callout:none"><h2 id="brand-story-teaser-title">${escapeHtml(storeContent.brandStory.teaser.title)}<sup aria-hidden="true">™</sup></h2>`,
     `<p>${escapeHtml(storeContent.brandStory.teaser.text)}</p><a href="/about/">${escapeHtml(storeContent.brandStory.teaser.linkLabel)}</a></section>`,
@@ -566,7 +566,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     '<h2 id="ordering-guide-title">How ordering and delivery work</h2>',
     '<ol><li>Choose your items: select an available product and colour or variant, then add it to your cart.</li>',
     '<li>Review your order: save your delivery address and review items, coupons, shipping and the total. Adding items to your cart or sending a message does not confirm an order.</li>',
-    '<li>Proceed to payment: pay securely through Razorpay. Your online order is confirmed after payment verification. Use WhatsApp for help or assisted ordering if checkout is unavailable.</li></ol>',
+    '<li>Proceed to payment: pay securely online. Your online order is confirmed after payment verification. Use WhatsApp for help or assisted ordering if checkout is unavailable.</li></ol>',
     `<p>${escapeHtml(storeContent.dispatch)}</p>`,
     `<p>${escapeHtml(storeContent.shipping)}</p>`,
     `<p>${escapeHtml(storeContent.international.checkout)}</p><p><a href="/international-quote/">Request an international quote</a></p><p>${escapeHtml(storeContent.international.details)}</p><p>${escapeHtml(storeContent.international.customs)}</p>`,

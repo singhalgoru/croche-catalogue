@@ -342,6 +342,49 @@ begin
   begin perform public.update_order_fulfilment((select id from live_order),'delivered','delivered','','','');
   exception when others then rejected:=true; end;
   if not rejected then raise exception 'FAIL: customer updated fulfilment.'; end if;
+  rejected:=false;
+  begin perform public.update_variant_inventory((select variant_id from live_fixture),1,true,2);
+  exception when insufficient_privilege then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: customer updated inventory.'; end if;
 end;
 $$;
+reset role;
+update public.product_variants set available_quantity=5,in_stock=true where id=(select variant_id from live_fixture);
+update public.payment_orders set status='link_created',paid_at=null,expires_at=now()+interval '30 minutes'
+  where id=(select id from live_order);
+select set_config('request.jwt.claims',pg_temp.admin_claims(),true);
+set local role authenticated;
+do $$
+declare rejected boolean:=false; target uuid:=(select variant_id from live_fixture);
+begin
+  begin perform public.update_variant_inventory(target,5,true,0);
+  exception when others then rejected:=position('reserved for active payments' in sqlerrm)>0; end;
+  if not rejected then raise exception 'FAIL: reserved stock could be removed.'; end if;
+  perform public.update_variant_inventory(target,5,true,4);
+  rejected:=false;
+  begin perform public.update_variant_inventory(target,5,true,3);
+  exception when others then rejected:=position('Stock changed' in sqlerrm)>0; end;
+  if not rejected then raise exception 'FAIL: stale inventory update accepted.'; end if;
+  if not exists(select 1 from public.product_variants where id=target and available_quantity=4 and in_stock) then
+    raise exception 'FAIL: inventory adjustment or conflict handling failed.';
+  end if;
+end $$;
+reset role;
+update public.payment_orders set expires_at=now()-interval '1 minute' where id=(select id from live_order);
+update public.product_variants set available_quantity=4,in_stock=false where id=(select variant_id from live_fixture);
+select set_config('request.jwt.claims',pg_temp.admin_claims(),true);
+set local role authenticated;
+do $$
+declare target uuid:=(select variant_id from live_fixture);
+begin
+  perform public.update_variant_inventory(target,4,false,3);
+  if not exists(select 1 from public.product_variants where id=target and available_quantity=3 and not in_stock) then
+    raise exception 'FAIL: updating paused inventory unpaused it.';
+  end if;
+  perform public.update_variant_inventory(target,3,false,0);
+  perform public.update_variant_inventory(target,0,false,2);
+  if not exists(select 1 from public.product_variants where id=target and available_quantity=2 and in_stock) then
+    raise exception 'FAIL: restocking an empty variant did not make it available.';
+  end if;
+end $$;
 rollback;

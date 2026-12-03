@@ -995,6 +995,20 @@ export async function reduceVariantStock(
   return fetchProductById(product.id);
 }
 
+export async function updateVariantInventory(variant: ProductVariant, quantity: number): Promise<void> {
+  if (!Number.isInteger(quantity) || quantity < 0 || quantity > 2147483647) {
+    throw new Error('Enter a non-negative whole number up to 2,147,483,647.');
+  }
+  const { client } = await getCurrentUser();
+  const { error } = await client.rpc('update_variant_inventory', {
+    target_variant_id: variant.id,
+    expected_quantity: variant.availableQuantity,
+    expected_in_stock: variant.inStock,
+    new_quantity: quantity,
+  });
+  if (error) throw new Error(`Unable to update inventory: ${error.message}`);
+}
+
 export async function setProductDiscount(productId: string, percentOff: number): Promise<void> {
   if (!Number.isInteger(percentOff) || percentOff < 0 || percentOff > 90) {
     throw new Error('Choose a whole percentage from 1 to 90, or 0 to remove the discount.');

@@ -8,6 +8,7 @@ an India-based handmade crochet brand.
 - Browse products and collections, explore product variants in styled looks, search, and share favourites.
 - Shop online within India or enquire about customised and international orders.
 - Manage products, orders, business records and artisan collaborations.
+- Review variant inventory and prepare private hamper drafts in admin.
 - Manage live payment availability and offer WhatsApp ordering when online payments are unavailable.
 - Review verified payment references and verification times in admin online orders.
 - Test CCAvenue, PhonePe and Cashfree hosted checkouts separately in admin sandboxes.

@@ -449,6 +449,9 @@ describe('collection and information pages', () => {
       const doc = new JSDOM(html).window.document;
       expect(doc.querySelector('footer img[alt="American Express"]')?.getAttribute('src'))
         .toBe('/images/payments/amex.png');
+      expect(doc.querySelector('footer section[aria-label="Payment methods"]')?.textContent)
+        .toContain('Secure online payments. Available payment methods are shown at checkout.');
+      expect(doc.querySelector('footer')?.textContent).not.toContain('Razorpay');
     }
   });
   it.each([

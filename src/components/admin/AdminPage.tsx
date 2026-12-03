@@ -12,6 +12,8 @@ import CustomerOrders from '../CustomerOrders';
 import { fetchAdminLiveOrders } from '../../services/customer';
 import CustomerSummary from './CustomerSummary';
 import ProductManager from './ProductManager';
+import InventoryManager from './InventoryManager';
+import HamperDraftManager from './HamperDraftManager';
 import ProductDiscountManager from './ProductDiscountManager';
 import ProductUploadForm from './ProductUploadForm';
 import SellerSalesDashboard from './SellerSalesDashboard';
@@ -57,6 +59,9 @@ export default function AdminPage({ onProductPublished }: Props) {
   }, []);
 
   const [productRefreshKey, setProductRefreshKey] = useState(0);
+  const [productSection, setProductSection] = useState<'products' | 'inventory' | 'hampers'>('products');
+  const [inventoryOpened, setInventoryOpened] = useState(false);
+  const [hampersOpened, setHampersOpened] = useState(false);
   const [pricingRefreshKey, setPricingRefreshKey] = useState(0);
   const [categorySettings, setCategorySettings] = useState<CategorySettings[]>([]);
   const categories = categorySettings.filter(category => !category.isSeasonal).map((category) => category.name);
@@ -313,10 +318,26 @@ export default function AdminPage({ onProductPublished }: Props) {
           if (section === 'Materials') setMaterialsOpened(true);
         }}>{{
           Products: <>
-            <ProductUploadForm categories={categories} onPublished={handleProductChanged} />
-            <ProductManager categories={categories} refreshKey={productRefreshKey} salesRefreshKey={salesRefreshKey} onChanged={handleProductChanged}
-              onPricingChanged={() => setPricingRefreshKey(current => current + 1)} />
-            <ProductDiscountManager refreshKey={productRefreshKey + pricingRefreshKey} onChanged={handleProductChanged} />
+            <nav aria-label="Product tools" className="flex flex-wrap gap-2 rounded-2xl bg-white p-2 shadow-sm">
+              <button type="button" aria-pressed={productSection === 'products'} onClick={() => setProductSection('products')}
+                className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${productSection === 'products' ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>Products</button>
+              <button type="button" aria-pressed={productSection === 'inventory'} onClick={() => { setInventoryOpened(true); setProductSection('inventory'); }}
+                className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${productSection === 'inventory' ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>Inventory</button>
+              <button type="button" aria-pressed={productSection === 'hampers'} onClick={() => { setHampersOpened(true); setProductSection('hampers'); }}
+                className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${productSection === 'hampers' ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>Hampers</button>
+            </nav>
+            <div hidden={productSection !== 'products'} className="space-y-4">
+              <ProductUploadForm categories={categories} onPublished={handleProductChanged} />
+              <ProductManager categories={categories} refreshKey={productRefreshKey} salesRefreshKey={salesRefreshKey} onChanged={handleProductChanged}
+                onPricingChanged={() => setPricingRefreshKey(current => current + 1)} />
+              <ProductDiscountManager refreshKey={productRefreshKey + pricingRefreshKey} onChanged={handleProductChanged} />
+            </div>
+            <div hidden={productSection !== 'inventory'}>
+              {inventoryOpened && <InventoryManager refreshKey={productRefreshKey} onChanged={handleProductChanged} />}
+            </div>
+            <div hidden={productSection !== 'hampers'}>
+              {hampersOpened && <HamperDraftManager />}
+            </div>
           </>,
           Orders: <><CustomerOrders loadOrders={fetchAdminLiveOrders} admin /><CartManager /></>,
           Customers: <CustomerSummary />,

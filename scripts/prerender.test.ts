@@ -365,6 +365,8 @@ describe('renderShell', () => {
   it('includes ordering and delivery guidance after the products for non-JavaScript visitors', () => {
     expect(shell).toContain('How ordering and delivery work');
     expect(shell).toContain('Adding items to your cart or sending a message does not confirm an order.');
+    expect(shell).toContain('pay securely online.');
+    expect(shell).not.toContain('Razorpay');
     expect(shell).toContain('Your online order is confirmed after payment verification.');
     expect(shell).toContain('For orders delivered within India, dispatch is within 5 days');
     expect(shell).toContain('International orders are considered individually.');

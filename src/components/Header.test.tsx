@@ -45,6 +45,8 @@ describe('Header', () => {
     render(<Header showInstallPrompt={false} accountName="Asha" onOpenAccount={account} onOpenOrders={orders} />);
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
     const menu = screen.getByRole('navigation', { name: 'Main navigation' });
+    const signedIn = within(menu).getByText(/Signed in as/);
+    expect(signedIn.compareDocumentPosition(within(menu).getByRole('searchbox')) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     fireEvent.click(within(menu).getByRole('button', { name: 'Sign out' }));
     expect((await within(menu).findByRole('alert')).textContent).toContain('offline');
     fireEvent.click(within(menu).getByRole('button', { name: 'My orders' }));
@@ -195,7 +197,8 @@ describe('Header', () => {
     expect(menu.querySelector('span[aria-hidden="true"]')?.textContent).toBe('A');
     expect(screen.queryByRole('button', { name: 'My account, signed in as Asha' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
-    expect(screen.getByRole('navigation', { name: 'Main navigation' }).textContent).toContain('Signed in as Asha');
+    const navigation = screen.getByRole('navigation', { name: 'Main navigation' });
+    expect(navigation.firstElementChild?.textContent).toBe('Signed in as Asha');
     expect(screen.queryByRole('button', { name: 'Create account' })).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'My account' }));
     expect(onOpenAccount).toHaveBeenCalledWith('signin');

@@ -249,6 +249,9 @@ export default function Header({
               }}
               className="fixed inset-x-2 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] max-h-[72vh] overflow-y-auto rounded-2xl border border-mustard/40 bg-white p-3 text-cocoa shadow-2xl sm:absolute sm:inset-x-auto sm:bottom-auto sm:left-6 sm:top-16 sm:max-h-[70vh] sm:w-80"
             >
+              {onOpenAccount && accountName && <p className="truncate px-3 pb-2 pt-1 text-sm text-cocoa/70">
+                Signed in as <span className="font-semibold text-cocoa">{accountName}</span>
+              </p>}
               {featuredCategory && <a href={collectionPath(featuredCategory)}
                 className="mb-1 flex min-h-11 items-center justify-between rounded-lg bg-cocoa px-3 text-sm font-bold text-cream focus-visible:outline-2 focus-visible:outline-cocoa">
                 {featuredCategory}<span aria-hidden="true">→</span>
@@ -299,7 +302,6 @@ export default function Header({
                 </div>
               </details>
               {onOpenAccount && <div className="border-t border-mustard/20 px-2 pt-2">
-                {accountName && <p className="truncate text-sm text-cocoa/70">Signed in as <span className="font-semibold text-cocoa">{accountName}</span></p>}
                 <div className="flex flex-wrap items-center gap-x-3">
                   {accountName && onOpenOrders && <button type="button" onClick={() => { setIsMenuOpen(false); onOpenOrders(); }}
                     className="min-h-11 text-sm font-semibold underline underline-offset-4">My orders</button>}

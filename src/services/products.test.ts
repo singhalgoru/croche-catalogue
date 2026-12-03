@@ -6,6 +6,7 @@ import {
   readCatalogueBootstrap,
   deleteVariantGalleryImage,
   reduceVariantStock,
+  updateVariantInventory,
   setProductDiscount,
   type NewProduct, type ProductUpdate,
 } from './products';
@@ -169,6 +170,22 @@ describe('product detail loading', () => {
     rpc.mockResolvedValue({ error: { message: 'Stock is reserved for an active payment.' } });
     await expect(reduceVariantStock(product, product.variants[0], 1))
       .rejects.toThrow('Unable to reduce stock: Stock is reserved for an active payment.');
+  });
+
+  it('updates inventory using a baseline and surfaces conflicts', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const variant = { ...product.variants[0], availableQuantity: 4, inStock: true };
+    rpc.mockResolvedValueOnce({ error: null });
+    await updateVariantInventory(variant, 3);
+    expect(rpc).toHaveBeenCalledWith('update_variant_inventory', {
+      target_variant_id: variant.id, expected_quantity: 4, expected_in_stock: true, new_quantity: 3,
+    });
+    rpc.mockResolvedValueOnce({ error: { message: 'Stock changed.' } });
+    await expect(updateVariantInventory(variant, 2)).rejects.toThrow('Stock changed.');
+    for (const quantity of [-1, 1.5, NaN, 2147483648]) {
+      await expect(updateVariantInventory(variant, quantity)).rejects.toThrow('whole number');
+    }
   });
 
   it('derives stock from quantity even when the stored availability flag is true', async () => {
