@@ -361,6 +361,12 @@ test('admin can save a private hamper draft', async ({ page, isMobile }) => {
   await editor.getByLabel('Packaging', { exact: true }).fill('Gift box');
   await editor.getByLabel('Add a product variant').selectOption({ label: 'Rose Charm — Rose Pink' });
   await editor.getByRole('button', { name: 'Add variant' }).click();
+  await editor.getByLabel('Packaging price (₹)').fill('40');
+  await editor.getByLabel('Item discount (%)').fill('5');
+  const estimate = editor.getByRole('region', { name: 'Hamper price estimate' });
+  await expect(estimate).toContainText('₹349');
+  await expect(estimate).toContainText('−₹17');
+  await expect(estimate).toContainText('₹372');
   await editor.getByRole('button', { name: 'Save draft' }).click();
   await expect(editor.getByRole('status')).toContainText('not visible to customers');
   expect(saved).toEqual({ name: 'Birthday box', items: [{ variantId: 'variant-1', quantity: 1 }] });

@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
 import { fetchHamperDrafts, saveHamperDraft } from '../../services/hamperDrafts';
@@ -33,12 +33,55 @@ it('saves a private draft with chosen variant, quantity and packaging', async ()
   fireEvent.change(screen.getByLabelText('Add a product variant'), { target: { value: 'v1' } });
   fireEvent.click(screen.getByRole('button', { name: 'Add variant' }));
   fireEvent.change(screen.getByLabelText('Quantity for Charm — Pink'), { target: { value: '2' } });
+  const estimate = screen.getByRole('region', { name: 'Hamper price estimate' });
+  expect(within(estimate).getByText('₹500')).toBeTruthy();
+  expect(within(estimate).getByText('−₹25')).toBeTruthy();
+  expect(within(estimate).getByText('₹515')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   await waitFor(() => expect(saveHamperDraft).toHaveBeenCalledWith({
     id: null, revision: null, name: 'Birthday box', description: '', packagingLabel: 'Box',
     packagingPrice: 40, discountPercent: 5, items: [{ variantId: 'v1', quantity: 2 }],
   }));
   expect((await screen.findByRole('status')).textContent).toContain('not visible to customers');
+});
+
+it('uses variant prices and updates the total as discount and packaging change', async () => {
+  vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, variants: [{ ...product.variants[0], price: 299 }] }]);
+  render(<HamperDraftManager />);
+  const select = await screen.findByLabelText('Add a product variant');
+  fireEvent.change(select, { target: { value: 'v1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add variant' }));
+  const estimate = screen.getByRole('region', { name: 'Hamper price estimate' });
+  expect(within(estimate).queryByText(/Hamper discount/)).toBeNull();
+  fireEvent.change(screen.getByLabelText('Quantity for Charm — Pink'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Item discount (%)'), { target: { value: '7' } });
+  fireEvent.change(screen.getByLabelText('Packaging price (₹)'), { target: { value: '30' } });
+  expect(within(estimate).getByText('₹598')).toBeTruthy();
+  expect(within(estimate).getByText('−₹41')).toBeTruthy();
+  expect(within(estimate).getByText('₹587')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Packaging price (₹)'), { target: { value: '' } });
+  expect(within(estimate).queryByText('Estimated total')).toBeNull();
+  expect(within(estimate).getByText(/Enter valid quantities/)).toBeTruthy();
+});
+
+it('does not show a total for unpriced or removed variants', async () => {
+  vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, price: null }]);
+  vi.mocked(fetchHamperDrafts).mockResolvedValue([{
+    id: 'd1', revision: 1, name: 'Gift', description: '', packagingLabel: '',
+    packagingPrice: 0, discountPercent: 0, items: [{ variantId: 'v1', quantity: 1 }],
+  }, {
+    id: 'd2', revision: 1, name: 'Old gift', description: '', packagingLabel: '',
+    packagingPrice: 0, discountPercent: 0, items: [{ variantId: 'removed', quantity: 1 }],
+  }]);
+  render(<HamperDraftManager />);
+  const draft = await screen.findByLabelText('Choose a draft');
+  fireEvent.change(draft, { target: { value: 'd1' } });
+  const estimate = screen.getByRole('region', { name: 'Hamper price estimate' });
+  expect(screen.getByText('Price unavailable.')).toBeTruthy();
+  expect(within(estimate).queryByText('Estimated total')).toBeNull();
+  fireEvent.change(draft, { target: { value: 'd2' } });
+  expect(screen.getByText('Removed variant')).toBeTruthy();
+  expect(within(estimate).queryByText('Estimated total')).toBeNull();
 });
 
 it('retains the unsaved draft and reports a stale revision', async () => {

@@ -1,6 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
 import { fetchHamperDrafts, saveHamperDraft, type HamperDraft, type HamperItem } from '../../services/hamperDrafts';
+import { formatINR } from '../../utils/currency';
+import { getVariantPrice } from '../../utils/productPrice';
 
 type Form = {
   id: string | null;
@@ -21,6 +23,7 @@ const toForm = (draft: HamperDraft): Form => ({
   ...draft, packagingPrice: String(draft.packagingPrice), discountPercent: String(draft.discountPercent),
 });
 const fieldClass = 'mt-1 min-h-11 w-full rounded-xl border border-cocoa/25 bg-white px-3 py-2';
+const wholeNumber = (value: string, max: number) => /^\d+$/.test(value) && Number(value) <= max;
 
 export default function HamperDraftManager() {
   const [drafts, setDrafts] = useState<HamperDraft[]>([]);
@@ -36,6 +39,17 @@ export default function HamperDraftManager() {
   const [message, setMessage] = useState('');
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline);
   const options = products.flatMap(product => product.variants.map(variant => ({ product, variant })));
+  const lines = form.items.map(item => {
+    const option = options.find(value => value.variant.id === item.variantId);
+    return { item, option, price: option ? getVariantPrice(option.product, option.variant) : null };
+  });
+  const pricingComplete = lines.length > 0 && wholeNumber(form.packagingPrice, 1000000)
+    && wholeNumber(form.discountPercent, 100)
+    && lines.every(({ item, price }) => Number.isInteger(item.quantity) && item.quantity >= 1 && item.quantity <= 99
+      && price !== null && Number.isSafeInteger(price) && price > 0);
+  const subtotal = lines.reduce((sum, { item, price }) => sum + (price ?? 0) * item.quantity, 0);
+  const discount = Math.floor(subtotal * Number(form.discountPercent) / 100);
+  const total = subtotal - discount + Number(form.packagingPrice);
 
   useEffect(() => {
     let active = true;
@@ -55,7 +69,6 @@ export default function HamperDraftManager() {
   };
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    const wholeNumber = (value: string, max: number) => /^\d+$/.test(value) && Number(value) <= max;
     if (!form.name.trim() || !wholeNumber(form.packagingPrice, 1000000) || !wholeNumber(form.discountPercent, 100)
       || form.items.some(item => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99)) {
       setError('Enter a name, valid whole-number prices and discounts, and item quantities from 1 to 99.');
@@ -120,11 +133,13 @@ export default function HamperDraftManager() {
           <button type="button" disabled={!variantId || busy || form.items.length >= 50} className="mt-2 min-h-11 rounded-xl border border-cocoa/30 px-4 font-semibold disabled:opacity-40"
             onClick={() => { setForm({ ...form, items: [...form.items, { variantId, quantity: 1 }] }); setVariantId(''); }}>Add variant</button>
         </div>
-        {form.items.map(item => {
-          const found = options.find(option => option.variant.id === item.variantId);
+        {lines.map(({ item, option: found, price }) => {
           const label = found ? `${found.product.name} — ${found.variant.name}` : 'Removed variant';
           return <div key={item.variantId} className="flex flex-wrap items-end gap-3 rounded-xl border border-cocoa/15 p-3 sm:col-span-2">
             <div className="min-w-0 flex-1"><p className="font-semibold">{label}</p>
+              {price !== null && Number.isSafeInteger(price) && price > 0
+                ? <p className="text-sm text-cocoa/70">{formatINR(price)} each</p>
+                : <p className="text-sm text-amber-800">Price unavailable.</p>}
               {(!found || !found.product.published || !found.variant.inStock) && <p className="text-sm text-amber-800">Unavailable in the catalogue; review before launch.</p>}
             </div>
             <label className="text-sm font-semibold">Quantity for {label}
@@ -135,6 +150,24 @@ export default function HamperDraftManager() {
               onClick={() => setForm({ ...form, items: form.items.filter(value => value.variantId !== item.variantId) })}>Remove {label}</button>
           </div>;
         })}
+        <section aria-label="Hamper price estimate" className="rounded-xl bg-cream/70 p-4 sm:col-span-2">
+          <h3 className="font-semibold">Price estimate</h3>
+          {pricingComplete ? <>
+            <dl className="mt-2 space-y-1 text-sm">
+              <div className="flex justify-between gap-3"><dt>Items</dt><dd>{formatINR(subtotal)}</dd></div>
+              {Number(form.discountPercent) > 0 && <div className="flex justify-between gap-3">
+                <dt>Hamper discount ({form.discountPercent}%)</dt><dd>−{formatINR(discount)}</dd>
+              </div>}
+              <div className="flex justify-between gap-3"><dt>Packaging</dt><dd>{formatINR(Number(form.packagingPrice))}</dd></div>
+              <div className="flex justify-between gap-3 border-t border-cocoa/15 pt-2 font-bold">
+                <dt>Estimated total</dt><dd>{formatINR(total)}</dd>
+              </div>
+            </dl>
+            <p className="mt-2 text-xs text-cocoa/70">Excludes delivery. Based on catalogue prices loaded when this screen opened; refresh for current prices. The discount applies to items and is rounded down to whole rupees. This is not a checkout quote.</p>
+          </> : <p className="mt-2 text-sm text-cocoa/70">
+            {lines.length === 0 ? 'Add a variant to see an estimate.' : 'Enter valid quantities, discount and packaging price, and set a price for every selected variant.'}
+          </p>}
+        </section>
         <button type="submit" disabled={busy || !dirty} className="min-h-11 justify-self-start rounded-xl bg-cocoa px-5 font-semibold text-cream disabled:opacity-40">
           {busy ? 'Saving…' : 'Save draft'}
         </button>
