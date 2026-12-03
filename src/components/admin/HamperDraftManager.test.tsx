@@ -64,6 +64,23 @@ it('uses variant prices and updates the total as discount and packaging change',
   expect(within(estimate).getByText(/Enter valid quantities/)).toBeTruthy();
 });
 
+it('shows the chosen variant photo before and after adding it, falling back to the product photo', async () => {
+  vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, image: '/product.webp', variants: [
+    { ...product.variants[0], image: '/pink.webp' },
+    { ...product.variants[0], id: 'v2', name: 'Blue', image: '' },
+  ] }]);
+  const { container } = render(<HamperDraftManager />);
+  const select = await screen.findByLabelText('Add a product variant');
+  fireEvent.change(select, { target: { value: 'v1' } });
+  expect(container.querySelector('img')?.getAttribute('src')).toBe('/pink.webp');
+  fireEvent.click(screen.getByRole('button', { name: 'Add variant' }));
+  expect(container.querySelector('img')?.getAttribute('src')).toBe('/pink.webp');
+  fireEvent.change(select, { target: { value: 'v2' } });
+  expect(Array.from(container.querySelectorAll('img')).map(image => image.getAttribute('src'))).toEqual(['/product.webp', '/pink.webp']);
+  fireEvent.click(screen.getByRole('button', { name: 'Add variant' }));
+  expect(Array.from(container.querySelectorAll('img')).map(image => image.getAttribute('src'))).toEqual(['/pink.webp', '/product.webp']);
+});
+
 it('does not show a total for unpriced or removed variants', async () => {
   vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, price: null }]);
   vi.mocked(fetchHamperDrafts).mockResolvedValue([{
@@ -81,6 +98,7 @@ it('does not show a total for unpriced or removed variants', async () => {
   expect(within(estimate).queryByText('Estimated total')).toBeNull();
   fireEvent.change(draft, { target: { value: 'd2' } });
   expect(screen.getByText('Removed variant')).toBeTruthy();
+  expect(screen.getByText('No photo')).toBeTruthy();
   expect(within(estimate).queryByText('Estimated total')).toBeNull();
 });
 

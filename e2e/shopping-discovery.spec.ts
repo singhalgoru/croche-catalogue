@@ -301,6 +301,7 @@ test('admin can choose and customize the homepage spotlight', async ({ page, isM
 
 test('admin can review and adjust inventory in the Products workspace', async ({ page, isMobile }) => {
   const state = await installMockSupabase(page);
+  state.products[1].published = false;
   await page.route('**/rest/v1/rpc/update_variant_inventory', async route => {
     const request = route.request().postDataJSON() as {
       target_variant_id: string; expected_quantity: number; expected_in_stock: boolean; new_quantity: number;
@@ -322,10 +323,17 @@ test('admin can review and adjust inventory in the Products workspace', async ({
   await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
   await page.getByRole('navigation', { name: 'Product tools' }).getByRole('button', { name: 'Inventory' }).click();
   const inventory = page.getByRole('region', { name: 'Inventory', exact: true });
+  await expect(inventory.getByText('Hidden from shop')).toBeVisible();
+  const stockTotals = async () => (await inventory.locator('details > summary').allTextContents())
+    .map(text => Number(text.match(/(\d+) in stock/)?.[1]));
+  expect(await stockTotals()).toEqual([3, 1, 0]);
   await inventory.getByText('Rose Charm', { exact: true }).click();
   const quantity = inventory.getByLabel('Quantity for Rose Charm - Rose Pink');
   await expect(quantity).toHaveValue('3');
   await inventory.getByRole('button', { name: 'Increase Rose Charm - Rose Pink' }).click();
+  await inventory.getByLabel('Sort by stock').selectOption('low');
+  expect(await stockTotals()).toEqual([0, 1, 3]);
+  await expect(quantity).toHaveValue('4');
   await quantity.locator('..').getByRole('button', { name: 'Save' }).click();
   await expect(inventory.getByText('Inventory saved.')).toBeVisible();
   expect(state.products[0].product_variants[0].available_quantity).toBe(4);
@@ -360,7 +368,9 @@ test('admin can save a private hamper draft', async ({ page, isMobile }) => {
   await editor.getByLabel('Hamper name').fill('Birthday box');
   await editor.getByLabel('Packaging', { exact: true }).fill('Gift box');
   await editor.getByLabel('Add a product variant').selectOption({ label: 'Rose Charm — Rose Pink' });
+  await expect(editor.locator('img')).toHaveAttribute('src', /seed\/mock\.png/);
   await editor.getByRole('button', { name: 'Add variant' }).click();
+  await expect(editor.locator('img')).toBeVisible();
   await editor.getByLabel('Packaging price (₹)').fill('40');
   await editor.getByLabel('Item discount (%)').fill('5');
   const estimate = editor.getByRole('region', { name: 'Hamper price estimate' });

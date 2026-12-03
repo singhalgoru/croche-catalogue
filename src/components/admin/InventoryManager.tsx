@@ -5,6 +5,10 @@ import { getProductImageUrl } from '../../utils/productImageUrl';
 
 type StockStatus = 'out' | 'low' | 'in' | 'paused';
 type StockFilter = 'all' | StockStatus;
+type StockOrder = 'high' | 'low';
+
+const availableUnits = (product: ManagedProduct) =>
+  product.variants.reduce((sum, variant) => sum + (variant.inStock ? variant.availableQuantity : 0), 0);
 
 const stockStatus = (variant: ProductVariant): StockStatus => {
   if (variant.availableQuantity === 0) return 'out';
@@ -36,12 +40,10 @@ function VariantInventoryRow({ productName, variant, onSaved }: {
   const status = statusDetails[stockStatus(variant)];
   const label = `${productName} - ${variant.name}`;
 
-  useEffect(() => {
-    if (!dirty) {
-      setBase(variant);
-      setValue(String(variant.availableQuantity));
-    }
-  }, [variant, dirty]);
+  if (!dirty && base !== variant) {
+    setBase(variant);
+    setValue(String(variant.availableQuantity));
+  }
 
   const save = async () => {
     if (!valid || !dirty || changed) return;
@@ -114,6 +116,7 @@ export default function InventoryManager({ refreshKey, onChanged }: {
   const [reloadKey, setReloadKey] = useState(0);
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState<StockFilter>('all');
+  const [sortOrder, setSortOrder] = useState<StockOrder>('high');
 
   useEffect(() => {
     let active = true;
@@ -134,6 +137,10 @@ export default function InventoryManager({ refreshKey, onChanged }: {
       && (filter === 'all' || product.variants.some(variant => stockStatus(variant) === filter)));
   }, [products, search, filter]);
   const visibleIds = new Set(visible.map(product => product.id));
+  const sortedProducts = useMemo(() => [...products].sort((a, b) => {
+    const difference = availableUnits(a) - availableUnits(b);
+    return sortOrder === 'high' ? -difference : difference;
+  }), [products, sortOrder]);
 
   const savedVariant = async (product: ManagedProduct, variant: ProductVariant) => {
     setProducts(current => current.map(item => item.id === product.id
@@ -144,8 +151,8 @@ export default function InventoryManager({ refreshKey, onChanged }: {
 
   return <section aria-label="Inventory" className="rounded-2xl bg-white p-4 shadow-sm sm:p-6">
     <h2 className="font-heading text-xl font-bold text-cocoa">Inventory</h2>
-    <p className="mt-1 text-sm text-cocoa/75">Quickly update variant quantities. Changes are stock adjustments, not sales.</p>
-    <div className="mt-4 grid gap-3 sm:grid-cols-[1fr_auto_auto]">
+    <p className="mt-1 text-sm text-cocoa/75">Quickly update variant quantities. Changes are stock adjustments, not sales. Product totals exclude paused variants.</p>
+    <div className="mt-4 grid gap-3 sm:grid-cols-[minmax(0,1fr)_auto_auto_auto]">
       <label className="text-sm font-semibold text-cocoa">Search products or variants
         <input type="search" value={search} onChange={event => setSearch(event.target.value)} placeholder="Search inventory"
           className="mt-1 min-h-11 w-full rounded-xl border border-cocoa/25 px-3 font-normal" />
@@ -157,6 +164,13 @@ export default function InventoryManager({ refreshKey, onChanged }: {
           <option value="out">Out of stock</option><option value="in">In stock</option><option value="paused">Paused</option>
         </select>
       </label>
+      <label className="text-sm font-semibold text-cocoa">Sort by stock
+        <select value={sortOrder} onChange={event => setSortOrder(event.target.value as StockOrder)}
+          className="mt-1 block min-h-11 w-full rounded-xl border border-cocoa/25 bg-white px-3 font-normal">
+          <option value="high">High to low</option>
+          <option value="low">Low to high</option>
+        </select>
+      </label>
       <button type="button" onClick={() => setReloadKey(current => current + 1)}
         className="min-h-11 self-end rounded-xl border border-cocoa/40 px-4 text-sm font-semibold text-cocoa">Reload inventory</button>
     </div>
@@ -164,13 +178,14 @@ export default function InventoryManager({ refreshKey, onChanged }: {
     {error && <p role="alert" className="mt-4 text-sm text-red-700">{error}</p>}
     {!loading && !error && !visible.length && <p className="mt-4 text-sm text-cocoa/70">No products match this inventory view.</p>}
     <div className="mt-4 space-y-3">
-      {products.map(product => {
-        const total = product.variants.reduce((sum, variant) => sum + (variant.inStock ? variant.availableQuantity : 0), 0);
+      {sortedProducts.map(product => {
+        const total = availableUnits(product);
         return <details key={product.id} hidden={!visibleIds.has(product.id)} className="overflow-hidden rounded-xl border border-cocoa/15">
           <summary className="flex min-h-16 cursor-pointer items-center gap-3 px-4 py-3">
             {product.image && <img src={getProductImageUrl(product.image, 80)} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />}
             <span className="min-w-0 flex-1"><span className="block font-semibold text-cocoa">{product.name}</span>
-              <span className="block text-xs text-cocoa/70">{total} in stock · {product.variants.length} variant{product.variants.length === 1 ? '' : 's'}{!product.published ? ' · Hidden product' : ''}</span>
+              {!product.published && <span className="my-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">Hidden from shop</span>}
+              <span className="block text-xs text-cocoa/70">{total} in stock · {product.variants.length} variant{product.variants.length === 1 ? '' : 's'}</span>
             </span>
             <span aria-hidden="true" className="text-cocoa">⌄</span>
           </summary>

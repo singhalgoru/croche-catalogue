@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
 import { fetchHamperDrafts, saveHamperDraft, type HamperDraft, type HamperItem } from '../../services/hamperDrafts';
 import { formatINR } from '../../utils/currency';
+import { getProductImageUrl } from '../../utils/productImageUrl';
 import { getVariantPrice } from '../../utils/productPrice';
 
 type Form = {
@@ -25,6 +26,12 @@ const toForm = (draft: HamperDraft): Form => ({
 const fieldClass = 'mt-1 min-h-11 w-full rounded-xl border border-cocoa/25 bg-white px-3 py-2';
 const wholeNumber = (value: string, max: number) => /^\d+$/.test(value) && Number(value) <= max;
 
+function HamperThumbnail({ image }: { image: string }) {
+  return image
+    ? <img src={getProductImageUrl(image, 160)} alt="" loading="lazy" className="h-14 w-14 shrink-0 rounded-lg object-cover" />
+    : <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-cream text-center text-xs text-cocoa/70">No photo</span>;
+}
+
 export default function HamperDraftManager() {
   const [drafts, setDrafts] = useState<HamperDraft[]>([]);
   const [products, setProducts] = useState<ManagedProduct[]>([]);
@@ -39,6 +46,7 @@ export default function HamperDraftManager() {
   const [message, setMessage] = useState('');
   const dirty = JSON.stringify(form) !== JSON.stringify(baseline);
   const options = products.flatMap(product => product.variants.map(variant => ({ product, variant })));
+  const selectedOption = options.find(option => option.variant.id === variantId);
   const lines = form.items.map(item => {
     const option = options.find(value => value.variant.id === item.variantId);
     return { item, option, price: option ? getVariantPrice(option.product, option.variant) : null };
@@ -130,17 +138,24 @@ export default function HamperDraftManager() {
                 <option key={variant.id} value={variant.id}>{product.name} — {variant.name}{!product.published || !variant.inStock ? ' (unavailable)' : ''}</option>)}
             </select>
           </label>
+          {selectedOption && <div className="mt-2 flex items-center gap-3">
+            <HamperThumbnail image={selectedOption.variant.image || selectedOption.product.image} />
+            <span className="text-sm font-semibold">{selectedOption.product.name} — {selectedOption.variant.name}</span>
+          </div>}
           <button type="button" disabled={!variantId || busy || form.items.length >= 50} className="mt-2 min-h-11 rounded-xl border border-cocoa/30 px-4 font-semibold disabled:opacity-40"
             onClick={() => { setForm({ ...form, items: [...form.items, { variantId, quantity: 1 }] }); setVariantId(''); }}>Add variant</button>
         </div>
         {lines.map(({ item, option: found, price }) => {
           const label = found ? `${found.product.name} — ${found.variant.name}` : 'Removed variant';
           return <div key={item.variantId} className="flex flex-wrap items-end gap-3 rounded-xl border border-cocoa/15 p-3 sm:col-span-2">
-            <div className="min-w-0 flex-1"><p className="font-semibold">{label}</p>
-              {price !== null && Number.isSafeInteger(price) && price > 0
-                ? <p className="text-sm text-cocoa/70">{formatINR(price)} each</p>
-                : <p className="text-sm text-amber-800">Price unavailable.</p>}
-              {(!found || !found.product.published || !found.variant.inStock) && <p className="text-sm text-amber-800">Unavailable in the catalogue; review before launch.</p>}
+            <div className="flex min-w-0 flex-1 items-start gap-3">
+              <HamperThumbnail image={found ? found.variant.image || found.product.image : ''} />
+              <div className="min-w-0"><p className="font-semibold">{label}</p>
+                {price !== null && Number.isSafeInteger(price) && price > 0
+                  ? <p className="text-sm text-cocoa/70">{formatINR(price)} each</p>
+                  : <p className="text-sm text-amber-800">Price unavailable.</p>}
+                {(!found || !found.product.published || !found.variant.inStock) && <p className="text-sm text-amber-800">Unavailable in the catalogue; review before launch.</p>}
+              </div>
             </div>
             <label className="text-sm font-semibold">Quantity for {label}
               <input type="number" min="1" max="99" step="1" required className={`${fieldClass} max-w-24`} value={item.quantity} disabled={busy}

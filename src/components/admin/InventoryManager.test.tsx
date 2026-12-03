@@ -43,13 +43,52 @@ it('shows labelled inventory statuses and filters by stock and variant name', as
   expect(screen.getByText('Muffler').closest('details')?.hidden).toBe(true);
 });
 
+it('sorts by available product stock in both directions without losing unsaved edits', async () => {
+  const hidden = { ...other, id: 'p3', name: 'Hidden bear', published: false, variants: [
+    { ...other.variants[0], id: 'v6', inStock: false, availableQuantity: 20 },
+  ] };
+  vi.mocked(fetchManagedProducts).mockResolvedValue([other, hidden, product]);
+  const { container } = render(<InventoryManager refreshKey={0} onChanged={vi.fn()} />);
+  await screen.findByText('Muffler');
+  const names = () => Array.from(container.querySelectorAll('details > summary'))
+    .map(summary => summary.querySelector('.font-semibold')?.textContent);
+  expect(names()).toEqual(['Muffler', 'Bunny', 'Hidden bear']);
+  const hiddenProduct = screen.getByText('Hidden bear').closest('summary')!;
+  expect(within(hiddenProduct).getByText('Hidden from shop')).toBeTruthy();
+  fireEvent.click(screen.getByText('Muffler'));
+  const input = screen.getByLabelText('Quantity for Muffler - Burgundy');
+  fireEvent.change(input, { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Sort by stock'), { target: { value: 'low' } });
+  expect(names()).toEqual(['Hidden bear', 'Bunny', 'Muffler']);
+  expect(input).toHaveProperty('value', '2');
+  fireEvent.change(screen.getByLabelText('Sort by stock'), { target: { value: 'high' } });
+  expect(names()).toEqual(['Muffler', 'Bunny', 'Hidden bear']);
+  expect(input).toHaveProperty('value', '2');
+});
+
+it('updates the order after an inventory save', async () => {
+  render(<InventoryManager refreshKey={0} onChanged={vi.fn().mockResolvedValue(undefined)} />);
+  fireEvent.click(await screen.findByText('Muffler'));
+  const input = screen.getByLabelText('Quantity for Muffler - Burgundy');
+  fireEvent.change(input, { target: { value: '0' } });
+  fireEvent.click(within(input.closest('div')!).getByRole('button', { name: 'Save' }));
+  await screen.findByText('Inventory saved.');
+  const details = screen.getByText('Muffler').closest('details')!;
+  expect(details.previousElementSibling?.textContent).toContain('Bunny');
+});
+
 it('saves an explicit quantity using the loaded baseline and keeps paused stock paused', async () => {
   const onChanged = vi.fn().mockResolvedValue(undefined);
   render(<InventoryManager refreshKey={0} onChanged={onChanged} />);
   fireEvent.click(await screen.findByText('Muffler'));
   const row = screen.getByText('Blue').closest('div')!.parentElement!;
   fireEvent.click(within(row).getByRole('button', { name: 'Increase Muffler - Blue' }));
-  fireEvent.click(within(row).getByRole('button', { name: 'Save' }));
+  const save = within(row).getByRole('button', { name: 'Save' });
+  await waitFor(() => {
+    expect(within(row).getByLabelText('Quantity for Muffler - Blue')).toHaveProperty('value', '6');
+    expect(save).toHaveProperty('disabled', false);
+  });
+  fireEvent.click(save);
   await waitFor(() => expect(updateVariantInventory).toHaveBeenCalledWith(product.variants[3], 6));
   await screen.findByText('Inventory saved.');
   expect(onChanged).toHaveBeenCalledOnce();
@@ -84,4 +123,18 @@ it('keeps unsaved changes on reload and requires using the latest stock before s
   fireEvent.click(screen.getByRole('button', { name: 'Use latest stock' }));
   expect(input).toHaveProperty('value', '3');
   expect(updateVariantInventory).not.toHaveBeenCalled();
+});
+
+it('uses refreshed stock as the baseline for a new edit', async () => {
+  render(<InventoryManager refreshKey={0} onChanged={vi.fn().mockResolvedValue(undefined)} />);
+  fireEvent.click(await screen.findByText('Muffler'));
+  const updated = { ...product.variants[0], availableQuantity: 3 };
+  vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, variants: [updated, ...product.variants.slice(1)] }]);
+  fireEvent.click(screen.getByRole('button', { name: 'Reload inventory' }));
+  const input = screen.getByLabelText('Quantity for Muffler - Burgundy');
+  await waitFor(() => expect(input).toHaveProperty('value', '3'));
+  fireEvent.change(input, { target: { value: '2' } });
+  fireEvent.click(within(input.closest('div')!).getByRole('button', { name: 'Save' }));
+  await waitFor(() => expect(updateVariantInventory).toHaveBeenCalledWith(updated, 2));
+  await screen.findByText('Inventory saved.');
 });
