@@ -14,6 +14,8 @@ export const initializeBrowserMonitoring = () => {
       distributed_tracing: { enabled: false },
       browser_consent_mode: { enabled: true },
     },
+    // Grant before initialization to avoid a second page-view harvest.
+    runtime: { consented: true },
     features: [PageViewTiming],
   });
   const stopOnPrivateRoute = () => {
@@ -24,5 +26,4 @@ export const initializeBrowserMonitoring = () => {
   };
   window.addEventListener('hashchange', stopOnPrivateRoute);
   window.addEventListener('popstate', stopOnPrivateRoute);
-  agent.consent(true);
 };

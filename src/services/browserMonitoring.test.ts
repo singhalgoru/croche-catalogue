@@ -33,15 +33,16 @@ it('initializes only page performance monitoring without cookies or distributed 
       distributed_tracing: { enabled: false },
       browser_consent_mode: { enabled: true },
     },
+    runtime: { consented: true },
     features: [timingFeature],
   });
-  expect(consent).toHaveBeenCalledWith(true);
+  expect(consent).not.toHaveBeenCalled();
   history.replaceState(null, '', '/#admin');
   window.dispatchEvent(new Event('hashchange'));
   expect(consent).toHaveBeenLastCalledWith(false);
   history.replaceState(null, '', '/');
   window.dispatchEvent(new Event('hashchange'));
-  expect(consent).toHaveBeenCalledTimes(2);
+  expect(consent).toHaveBeenCalledTimes(1);
 });
 
 it('does not initialize if navigation enters a private route before the agent loads', () => {
