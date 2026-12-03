@@ -5,6 +5,19 @@ export interface HamperItem {
   quantity: number;
 }
 
+export interface HamperPricing {
+  labourCost: number | null;
+  materialCost: number | null;
+  packagingCost: number | null;
+  shippingCost: number;
+  gstPercent: number;
+  gatewayFeePercent: number;
+  gatewayFeeGstPercent: number;
+  marketingPercent: number;
+  returnsReservePercent: number;
+  overheadPercent: number;
+}
+
 export interface HamperDraft {
   id: string;
   revision: number;
@@ -14,6 +27,21 @@ export interface HamperDraft {
   packagingPrice: number;
   discountPercent: number;
   items: HamperItem[];
+  pricing: HamperPricing;
+}
+
+const pricingFields = ['labourCost', 'materialCost', 'packagingCost', 'shippingCost', 'gstPercent',
+  'gatewayFeePercent', 'gatewayFeeGstPercent', 'marketingPercent', 'returnsReservePercent', 'overheadPercent'] as const;
+const optionalCosts = new Set<string>(['labourCost', 'materialCost', 'packagingCost']);
+export function isHamperPricing(value: unknown): value is HamperPricing {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+  const record = value as Record<string, unknown>;
+  return Object.keys(record).length === pricingFields.length && pricingFields.every(key => {
+    const number = record[key];
+    if (number === null && optionalCosts.has(key)) return true;
+    return typeof number === 'number' && Number.isFinite(number) && number >= 0
+      && number <= (key.endsWith('Percent') ? 100 : 1000000);
+  });
 }
 
 function parseDraft(value: unknown): HamperDraft {
@@ -22,7 +50,8 @@ function parseDraft(value: unknown): HamperDraft {
   if (typeof row.id !== 'string' || typeof row.revision !== 'number' || !Number.isInteger(row.revision)
     || typeof row.name !== 'string' || typeof row.description !== 'string'
     || typeof row.packaging_label !== 'string' || typeof row.packaging_price !== 'number' || !Number.isInteger(row.packaging_price)
-    || typeof row.discount_percent !== 'number' || !Number.isInteger(row.discount_percent) || !Array.isArray(row.items)) {
+    || typeof row.discount_percent !== 'number' || !Number.isInteger(row.discount_percent) || !Array.isArray(row.items)
+    || !isHamperPricing(row.pricing)) {
     throw new Error('Invalid hamper draft response.');
   }
   const items = row.items.map((item: unknown) => {
@@ -37,7 +66,7 @@ function parseDraft(value: unknown): HamperDraft {
   return {
     id: row.id, revision: row.revision, name: row.name, description: row.description,
     packagingLabel: row.packaging_label, packagingPrice: row.packaging_price,
-    discountPercent: row.discount_percent, items,
+    discountPercent: row.discount_percent, items, pricing: row.pricing,
   };
 }
 
@@ -57,6 +86,7 @@ export async function saveHamperDraft(draft: Omit<HamperDraft, 'id' | 'revision'
     p_id: draft.id, p_revision: draft.revision, p_name: draft.name,
     p_description: draft.description, p_packaging_label: draft.packagingLabel,
     p_packaging_price: draft.packagingPrice, p_discount_percent: draft.discountPercent, p_items: draft.items,
+    p_pricing: draft.pricing,
   });
   if (error) throw new Error(`Unable to save hamper draft: ${error.message}`);
   return parseDraft(data);

@@ -1,9 +1,43 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
-import { fetchHamperDrafts, saveHamperDraft, type HamperDraft, type HamperItem } from '../../services/hamperDrafts';
+import { fetchHamperDrafts, isHamperPricing, saveHamperDraft, type HamperDraft, type HamperItem, type HamperPricing } from '../../services/hamperDrafts';
 import { formatINR } from '../../utils/currency';
 import { getProductImageUrl } from '../../utils/productImageUrl';
 import { getVariantPrice } from '../../utils/productPrice';
+import { calculateHamperMargin, DEFAULT_HAMPER_PRICING, productCosts } from './hamperPricing';
+import { DEFAULT_PRICE_DISCOVERY_DEFAULTS } from './priceDiscovery';
+
+type PricingForm = { [K in keyof HamperPricing]: string };
+const pricingFields: { key: keyof HamperPricing; label: string; optional?: boolean }[] = [
+  { key: 'labourCost', label: 'Total labour cost (₹)', optional: true },
+  { key: 'materialCost', label: 'Total material cost (₹)', optional: true },
+  { key: 'packagingCost', label: 'Packaging cost (₹)', optional: true },
+  { key: 'shippingCost', label: 'Shipping cost (₹)' },
+  { key: 'gstPercent', label: 'GST (%)' },
+  { key: 'gatewayFeePercent', label: 'Payment gateway fee (%)' },
+  { key: 'gatewayFeeGstPercent', label: 'GST on gateway fee (%)' },
+  { key: 'marketingPercent', label: 'Marketing (%)' },
+  { key: 'returnsReservePercent', label: 'Returns reserve (%)' },
+  { key: 'overheadPercent', label: 'Overheads (%)' },
+];
+const pricingToForm = (pricing: HamperPricing): PricingForm => ({
+  labourCost: pricing.labourCost?.toString() ?? '', materialCost: pricing.materialCost?.toString() ?? '',
+  packagingCost: pricing.packagingCost?.toString() ?? '', shippingCost: String(pricing.shippingCost),
+  gstPercent: String(pricing.gstPercent), gatewayFeePercent: String(pricing.gatewayFeePercent),
+  gatewayFeeGstPercent: String(pricing.gatewayFeeGstPercent), marketingPercent: String(pricing.marketingPercent),
+  returnsReservePercent: String(pricing.returnsReservePercent), overheadPercent: String(pricing.overheadPercent),
+});
+const parsePricing = (form: PricingForm): HamperPricing | null => {
+  const number = (key: keyof PricingForm) => form[key].trim() ? Number(form[key]) : null;
+  const pricing = {
+    labourCost: number('labourCost'), materialCost: number('materialCost'), packagingCost: number('packagingCost'),
+    shippingCost: number('shippingCost'), gstPercent: number('gstPercent'),
+    gatewayFeePercent: number('gatewayFeePercent'), gatewayFeeGstPercent: number('gatewayFeeGstPercent'),
+    marketingPercent: number('marketingPercent'), returnsReservePercent: number('returnsReservePercent'),
+    overheadPercent: number('overheadPercent'),
+  };
+  return isHamperPricing(pricing) ? pricing : null;
+};
 
 type Form = {
   id: string | null;
@@ -14,14 +48,15 @@ type Form = {
   packagingPrice: string;
   discountPercent: string;
   items: HamperItem[];
+  pricing: PricingForm;
 };
 
 const blankForm = (): Form => ({
   id: null, revision: null, name: '', description: '', packagingLabel: '',
-  packagingPrice: '0', discountPercent: '0', items: [],
+  packagingPrice: '0', discountPercent: '0', items: [], pricing: pricingToForm(DEFAULT_HAMPER_PRICING),
 });
 const toForm = (draft: HamperDraft): Form => ({
-  ...draft, packagingPrice: String(draft.packagingPrice), discountPercent: String(draft.discountPercent),
+  ...draft, packagingPrice: String(draft.packagingPrice), discountPercent: String(draft.discountPercent), pricing: pricingToForm(draft.pricing),
 });
 const fieldClass = 'mt-1 min-h-11 w-full rounded-xl border border-cocoa/25 bg-white px-3 py-2';
 const wholeNumber = (value: string, max: number) => /^\d+$/.test(value) && Number(value) <= max;
@@ -58,6 +93,9 @@ export default function HamperDraftManager() {
   const subtotal = lines.reduce((sum, { item, price }) => sum + (price ?? 0) * item.quantity, 0);
   const discount = Math.floor(subtotal * Number(form.discountPercent) / 100);
   const total = subtotal - discount + Number(form.packagingPrice);
+  const pricing = parsePricing(form.pricing);
+  const costs = lines.length ? productCosts(lines.map(({ item, option }) => ({ product: option?.product, quantity: item.quantity }))) : null;
+  const margin = pricingComplete && pricing ? calculateHamperMargin(total, pricing, costs) : null;
 
   useEffect(() => {
     let active = true;
@@ -77,15 +115,15 @@ export default function HamperDraftManager() {
   };
   const save = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!form.name.trim() || !wholeNumber(form.packagingPrice, 1000000) || !wholeNumber(form.discountPercent, 100)
+    if (!form.name.trim() || !wholeNumber(form.packagingPrice, 1000000) || !wholeNumber(form.discountPercent, 100) || !pricing
       || form.items.some(item => !Number.isInteger(item.quantity) || item.quantity < 1 || item.quantity > 99)) {
-      setError('Enter a name, valid whole-number prices and discounts, and item quantities from 1 to 99.');
+      setError('Enter a name, valid prices, discounts and margin inputs, and item quantities from 1 to 99.');
       return;
     }
     setBusy(true); setError(''); setMessage('');
     try {
       const saved = await saveHamperDraft({
-        ...form, packagingPrice: Number(form.packagingPrice), discountPercent: Number(form.discountPercent),
+        ...form, packagingPrice: Number(form.packagingPrice), discountPercent: Number(form.discountPercent), pricing,
       });
       setDrafts(current => [saved, ...current.filter(draft => draft.id !== saved.id)]);
       const next = toForm(saved);
@@ -181,6 +219,31 @@ export default function HamperDraftManager() {
             <p className="mt-2 text-xs text-cocoa/70">Excludes delivery. Based on catalogue prices loaded when this screen opened; refresh for current prices. The discount applies to items and is rounded down to whole rupees. This is not a checkout quote.</p>
           </> : <p className="mt-2 text-sm text-cocoa/70">
             {lines.length === 0 ? 'Add a variant to see an estimate.' : 'Enter valid quantities, discount and packaging price, and set a price for every selected variant.'}
+          </p>}
+        </section>
+        <section aria-label="Hamper profit estimate" className="rounded-xl border border-cocoa/15 p-4 sm:col-span-2">
+          <h3 className="font-semibold">Estimated profit margin</h3>
+          <p className="mt-1 text-xs text-cocoa/70">Adjust the assumptions for this hamper. Labour and materials use saved product price-discovery costs unless overridden. Packaging cost is separate from the packaging price charged.</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {pricingFields.map(({ key, label, optional }) => <label key={key} className="text-sm font-semibold">{label}
+              <input type="number" min="0" max={key.endsWith('Percent') ? 100 : 1000000} step="0.01"
+                placeholder={key === 'labourCost' ? (costs ? `Product total: ${costs.labourCost}` : 'Use saved product costs')
+                  : key === 'materialCost' ? (costs ? `Product total: ${costs.materialCost}` : 'Use saved product costs')
+                    : optional ? 'Enter actual cost' : undefined}
+                className={fieldClass} value={form.pricing[key]} disabled={busy}
+                onChange={event => setForm({ ...form, pricing: { ...form.pricing, [key]: event.target.value } })} />
+            </label>)}
+          </div>
+          {margin ? <>
+            <dl className="mt-4 space-y-1 text-sm">
+              <div className="flex justify-between gap-3"><dt>Estimated profit</dt><dd>{formatINR(margin.profit)}</dd></div>
+              <div className="flex justify-between gap-3 font-bold"><dt>Estimated margin</dt><dd>{margin.margin.toFixed(1)}%</dd></div>
+            </dl>
+            <p className="mt-2 text-xs text-cocoa/70">Calculated after the hamper discount, GST, gateway fees, shipping, packaging and allowances. Margin is profit divided by sales excluding GST. Uses the default ₹{DEFAULT_PRICE_DISCOVERY_DEFAULTS.labourRate}/hour where a product has no saved labour rate. Estimates are not actual settlement or tax advice.</p>
+          </> : <p className="mt-3 text-sm text-cocoa/70">
+            {!pricing ? 'Enter valid margin inputs.' : !pricingComplete ? 'Complete the price estimate first.'
+              : total <= 0 ? 'Margin is unavailable when the total is zero.'
+                : 'Enter packaging cost and save product labour and material costs, or enter totals above.'}
           </p>}
         </section>
         <button type="submit" disabled={busy || !dirty} className="min-h-11 justify-self-start rounded-xl bg-cocoa px-5 font-semibold text-cream disabled:opacity-40">

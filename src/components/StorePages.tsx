@@ -40,6 +40,7 @@ import BudgetGiftGuide from './BudgetGiftGuide';
 import { InstagramIcon, MailIcon, WhatsAppIcon } from './SocialIcons';
 import InstagramFeed from './InstagramFeed';
 import { instagramPageTitle, instagramPageDescription, instagramPageIntro } from '../utils/instagramContent.js';
+import { trackPageView } from '../services/analytics';
 
 const ArtisanApplicationForm = lazy(() => import('./ArtisanApplicationForm'));
 const ArtisanPaymentForm = lazy(() => import('./ArtisanPaymentForm'));
@@ -194,6 +195,7 @@ export default function StorePages({
         robots.content = 'noindex,follow';
         if (!robots.isConnected) document.head.append(robots);
       }
+      trackPageView();
       return;
     }
     document.title = getBoundedMetaTitle(title);
@@ -269,6 +271,7 @@ export default function StorePages({
       });
     }
     if (incomingCollection && category) window.history.replaceState(null, '', collectionPath(category));
+    trackPageView();
   }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, products]);
 
   const categoryLinks = (

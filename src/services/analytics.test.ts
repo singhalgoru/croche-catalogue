@@ -86,15 +86,20 @@ it('tracks initial and SPA page changes once while stripping auth and request pa
   expect(JSON.stringify(pages)).not.toContain('private@example.test');
   expect(meta.mock.calls.filter(call => call[1] === 'PageView')).toHaveLength(3);
 
-  replaceState.call(history, null, '', '/collections/');
   ga.mockClear();
   let pendingFrame: FrameRequestCallback | undefined;
   vi.mocked(window.requestAnimationFrame).mockImplementation(callback => { pendingFrame = callback; return 1; });
+  history.replaceState(null, '', '/?account=orders');
+  replaceState.call(history, null, '', '/collections/');
+  pendingFrame?.(0);
+  expect(ga).not.toHaveBeenCalled();
+  pendingFrame = undefined;
   window.dispatchEvent(new PopStateEvent('popstate'));
   expect(ga).not.toHaveBeenCalled();
   const previousTitle = document.title;
   document.title = 'Collections';
-  pendingFrame?.(0);
+  expect(pendingFrame).toBeUndefined();
+  trackPageView();
   expect(ga).toHaveBeenCalledWith('event', 'page_view', expect.objectContaining({
     page_path: '/collections/', page_title: 'Collections',
   }));

@@ -1,7 +1,8 @@
 begin;
 do $$ begin
   if has_table_privilege('anon','public.hamper_drafts','select')
-    or has_function_privilege('anon','public.save_hamper_draft(uuid,integer,text,text,text,integer,integer,jsonb)','execute') then
+    or has_function_privilege('anon','public.save_hamper_draft(uuid,integer,text,text,text,integer,integer,jsonb)','execute')
+    or has_function_privilege('anon','public.save_hamper_draft(uuid,integer,text,text,text,integer,integer,jsonb,jsonb)','execute') then
     raise exception 'FAIL: anonymous access to hamper drafts';
   end if;
 end $$;
@@ -30,12 +31,17 @@ begin
     perform public.save_hamper_draft(null,null,'Not an admin','','',0,0,'[]'::jsonb);
   exception when others then rejected := true; end;
   if not rejected then raise exception 'FAIL: non-admin saved a hamper draft'; end if;
+  rejected := false;
+  begin
+    perform public.save_hamper_draft(null,null,'Not an admin','','',0,0,'[]'::jsonb,'{}'::jsonb);
+  exception when others then rejected := true; end;
+  if not rejected then raise exception 'FAIL: non-admin saved hamper pricing'; end if;
   if exists(select 1 from public.hamper_drafts) then raise exception 'FAIL: non-admin can read hamper drafts'; end if;
 end $$;
 select set_config('request.jwt.claims',pg_temp.hamper_claims(true),true);
 do $$
 declare
-  result jsonb; next_result jsonb; items jsonb; rejected boolean;
+  result jsonb; next_result jsonb; items jsonb; pricing jsonb; rejected boolean;
 begin
   rejected := false;
   begin insert into public.hamper_drafts(name) values ('Direct write');
@@ -44,9 +50,18 @@ begin
   items := jsonb_build_array(jsonb_build_object('variantId',(select variant_id from hamper_fixture),'quantity',2));
   result := public.save_hamper_draft(null,null,'Gift box','A gift','Box',25,5,items);
   if result->>'name' <> 'Gift box' or (result->>'revision')::int <> 1
-    or result->'items' <> items then raise exception 'FAIL: invalid saved draft'; end if;
-  next_result := public.save_hamper_draft((result->>'id')::uuid,1,'Edited','A gift','Box',25,5,items);
-  if (next_result->>'revision')::int <> 2 then raise exception 'FAIL: draft revision did not advance'; end if;
+    or result->'items' <> items or (result->'pricing'->>'shippingCost')::numeric <> 150 then raise exception 'FAIL: invalid saved draft'; end if;
+  pricing := jsonb_set(result->'pricing','{shippingCost}','200'::jsonb);
+  next_result := public.save_hamper_draft((result->>'id')::uuid,1,'Edited','A gift','Box',25,5,items,pricing);
+  if (next_result->>'revision')::int <> 2 or next_result->'pricing' <> pricing then raise exception 'FAIL: draft pricing was not saved'; end if;
+  rejected := false;
+  begin
+    perform public.save_hamper_draft((result->>'id')::uuid,2,'Invalid','','',0,0,items,
+      jsonb_set(pricing,'{gstPercent}','101'::jsonb));
+  exception when others then rejected := true; end;
+  if not rejected or (select revision from public.hamper_drafts where id=(result->>'id')::uuid) <> 2 then
+    raise exception 'FAIL: invalid pricing changed the draft';
+  end if;
   rejected := false;
   begin
     perform public.save_hamper_draft((result->>'id')::uuid,1,'Stale','','',0,0,'[]'::jsonb);

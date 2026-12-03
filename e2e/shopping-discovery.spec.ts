@@ -412,12 +412,13 @@ test('admin can save a private hamper draft', async ({ page, isMobile }) => {
     const body = route.request().postDataJSON() as {
       p_name: string; p_description: string; p_packaging_label: string;
       p_packaging_price: number; p_discount_percent: number; p_items: { variantId: string; quantity: number }[];
+      p_pricing: Record<string, number | null>;
     };
     saved = { name: body.p_name, items: body.p_items };
     await route.fulfill({ json: {
       id: 'draft-1', revision: 1, name: body.p_name, description: body.p_description,
       packaging_label: body.p_packaging_label, packaging_price: body.p_packaging_price,
-      discount_percent: body.p_discount_percent, items: body.p_items,
+      discount_percent: body.p_discount_percent, items: body.p_items, pricing: body.p_pricing,
     } });
   });
   if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
@@ -436,6 +437,11 @@ test('admin can save a private hamper draft', async ({ page, isMobile }) => {
   await expect(editor.locator('img')).toBeVisible();
   await editor.getByLabel('Packaging price (₹)').fill('40');
   await editor.getByLabel('Item discount (%)').fill('5');
+  await editor.getByLabel('Total labour cost (₹)').fill('80');
+  await editor.getByLabel('Total material cost (₹)').fill('40');
+  await editor.getByLabel('Packaging cost (₹)').fill('20');
+  await editor.getByLabel('Shipping cost (₹)').fill('100');
+  await expect(editor.getByRole('region', { name: 'Hamper profit estimate' })).toContainText('Estimated margin');
   const estimate = editor.getByRole('region', { name: 'Hamper price estimate' });
   await expect(estimate).toContainText('₹349');
   await expect(estimate).toContainText('−₹17');
@@ -462,6 +468,8 @@ test('hamper items keep aligned controls for different product name lengths', as
   await page.route('**/rest/v1/hamper_drafts?*', route => route.fulfill({ json: [{
     id: 'layout-draft', revision: 1, name: 'Layout test', description: '', packaging_label: '',
     packaging_price: 0, discount_percent: 0,
+    pricing: { labourCost: null, materialCost: null, packagingCost: null, shippingCost: 150, gstPercent: 5,
+      gatewayFeePercent: 2.5, gatewayFeeGstPercent: 18, marketingPercent: 15, returnsReservePercent: 4, overheadPercent: 5 },
     items: names.map((_, index) => ({ variantId: `layout-variant-${index}`, quantity: 1 })),
   }] }));
   if (isMobile) await page.setViewportSize({ width: 320, height: 800 });

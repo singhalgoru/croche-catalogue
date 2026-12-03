@@ -11,6 +11,7 @@ import { getCartTotals } from '../utils/cartMessage';
 import { productPromotion, rememberPromotion } from './promotionAttribution';
 import { getSiteIntegrations } from './siteIntegrations';
 import { trackPinterestPage } from './pinterestTag';
+import { isStorePage } from '../utils/storePageRoute';
 
 type AnalyticsParameters = Record<string, unknown>;
 
@@ -63,6 +64,7 @@ export const trackEvent = (name: string, parameters: AnalyticsParameters = {}) =
 };
 
 let lastPage = '';
+let lastPathname = '';
 let pageTrackingStarted = false;
 export const trackPageView = () => {
   if (isAdminRoute() || isAutomatedVisit()) return;
@@ -75,6 +77,7 @@ export const trackPageView = () => {
     return;
   }
   lastPage = page.page_location;
+  lastPathname = window.location.pathname;
   trackEvent('page_view', { page_title: document.title });
   trackMetaEvent('PageView');
   trackPinterestPage();
@@ -84,14 +87,22 @@ export const initializePageTracking = () => {
   if (pageTrackingStarted) return;
   pageTrackingStarted = true;
   trackPageView();
+  const trackNavigation = () => {
+    if (!isStorePage() || window.location.pathname === lastPathname) {
+      const pathname = window.location.pathname;
+      window.requestAnimationFrame(() => {
+        if (window.location.pathname === pathname && (!isStorePage() || pathname === lastPathname)) trackPageView();
+      });
+    }
+  };
   for (const method of ['pushState', 'replaceState'] as const) {
     const original = window.history[method].bind(window.history);
     window.history[method] = (data: unknown, unused: string, url?: string | URL | null) => {
       original(data, unused, url);
-      window.requestAnimationFrame(trackPageView);
+      trackNavigation();
     };
   }
-  window.addEventListener('popstate', () => window.requestAnimationFrame(trackPageView));
+  window.addEventListener('popstate', trackNavigation);
   window.addEventListener('hashchange', trackPageView);
 };
 

@@ -3,9 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
 import { fetchHamperDrafts, saveHamperDraft } from '../../services/hamperDrafts';
 import HamperDraftManager from './HamperDraftManager';
+import { DEFAULT_HAMPER_PRICING } from './hamperPricing';
 
 vi.mock('../../services/products', () => ({ fetchManagedProducts: vi.fn() }));
-vi.mock('../../services/hamperDrafts', () => ({ fetchHamperDrafts: vi.fn(), saveHamperDraft: vi.fn() }));
+vi.mock('../../services/hamperDrafts', async importOriginal => ({
+  ...await importOriginal<typeof import('../../services/hamperDrafts')>(),
+  fetchHamperDrafts: vi.fn(), saveHamperDraft: vi.fn(),
+}));
 
 const product: ManagedProduct = {
   id: 'p1', name: 'Charm', category: 'Gifts', description: '', price: 250,
@@ -23,7 +27,7 @@ afterEach(cleanup);
 it('saves a private draft with chosen variant, quantity and packaging', async () => {
   vi.mocked(saveHamperDraft).mockResolvedValue({
     id: 'd1', revision: 1, name: 'Birthday box', description: '', packagingLabel: 'Box',
-    packagingPrice: 40, discountPercent: 5, items: [{ variantId: 'v1', quantity: 2 }],
+    packagingPrice: 40, discountPercent: 5, items: [{ variantId: 'v1', quantity: 2 }], pricing: DEFAULT_HAMPER_PRICING,
   });
   render(<HamperDraftManager />);
   fireEvent.change(await screen.findByLabelText('Hamper name'), { target: { value: 'Birthday box' } });
@@ -40,7 +44,7 @@ it('saves a private draft with chosen variant, quantity and packaging', async ()
   fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
   await waitFor(() => expect(saveHamperDraft).toHaveBeenCalledWith({
     id: null, revision: null, name: 'Birthday box', description: '', packagingLabel: 'Box',
-    packagingPrice: 40, discountPercent: 5, items: [{ variantId: 'v1', quantity: 2 }],
+    packagingPrice: 40, discountPercent: 5, items: [{ variantId: 'v1', quantity: 2 }], pricing: DEFAULT_HAMPER_PRICING,
   }));
   expect((await screen.findByRole('status')).textContent).toContain('not visible to customers');
 });
@@ -64,6 +68,55 @@ it('uses variant prices and updates the total as discount and packaging change',
   expect(within(estimate).getByText(/Enter valid quantities/)).toBeTruthy();
 });
 
+it('estimates discounted profit with saved product costs and editable hamper expenses', async () => {
+  const inputs = { timeSpent: '1', timeUnit: 'hours' as const, labourRate: '80', materialCost: '40',
+    shippingCost: '100', packagingCost: '10', gstPercent: '5', targetMarginPercent: '20' };
+  vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, priceDiscoveryInputs: inputs }]);
+  render(<HamperDraftManager />);
+  fireEvent.change(await screen.findByLabelText('Add a product variant'), { target: { value: 'v1' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Add variant' }));
+  fireEvent.change(screen.getByLabelText('Quantity for Charm — Pink'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Item discount (%)'), { target: { value: '10' } });
+  fireEvent.change(screen.getByLabelText('Packaging price (₹)'), { target: { value: '50' } });
+  const profit = screen.getByRole('region', { name: 'Hamper profit estimate' });
+  expect(within(profit).getByText(/Enter packaging cost/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Packaging cost (₹)'), { target: { value: '20' } });
+  fireEvent.change(screen.getByLabelText('Shipping cost (₹)'), { target: { value: '100' } });
+  fireEvent.change(screen.getByLabelText('GST (%)'), { target: { value: '0' } });
+  fireEvent.change(screen.getByLabelText('Payment gateway fee (%)'), { target: { value: '0' } });
+  fireEvent.change(screen.getByLabelText('Marketing (%)'), { target: { value: '10' } });
+  fireEvent.change(screen.getByLabelText('Returns reserve (%)'), { target: { value: '0' } });
+  fireEvent.change(screen.getByLabelText('Overheads (%)'), { target: { value: '0' } });
+  expect(within(profit).getByText('₹90')).toBeTruthy();
+  expect(within(profit).getByText('18.0%')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Total labour cost (₹)'), { target: { value: '200' } });
+  expect(within(profit).getByText('₹50')).toBeTruthy();
+  expect(within(profit).getByText('10.0%')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Shipping cost (₹)'), { target: { value: '600' } });
+  expect(within(profit).getByText('-90.0%')).toBeTruthy();
+});
+
+it('saves and restores editable pricing assumptions with the draft', async () => {
+  const pricing = { ...DEFAULT_HAMPER_PRICING, shippingCost: 240, packagingCost: 35, marketingPercent: 12 };
+  vi.mocked(fetchHamperDrafts).mockResolvedValue([{
+    id: 'd1', revision: 1, name: 'Gift', description: '', packagingLabel: '',
+    packagingPrice: 0, discountPercent: 0, items: [], pricing,
+  }]);
+  vi.mocked(saveHamperDraft).mockResolvedValue({
+    id: 'd1', revision: 2, name: 'Gift', description: '', packagingLabel: '',
+    packagingPrice: 0, discountPercent: 0, items: [], pricing: { ...pricing, shippingCost: 200 },
+  });
+  render(<HamperDraftManager />);
+  fireEvent.change(await screen.findByLabelText('Choose a draft'), { target: { value: 'd1' } });
+  expect(screen.getByLabelText('Shipping cost (₹)')).toHaveProperty('value', '240');
+  expect(screen.getByLabelText('Marketing (%)')).toHaveProperty('value', '12');
+  fireEvent.change(screen.getByLabelText('Shipping cost (₹)'), { target: { value: '200' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save draft' }));
+  await waitFor(() => expect(saveHamperDraft).toHaveBeenCalledWith(expect.objectContaining({
+    pricing: { ...pricing, shippingCost: 200 },
+  })));
+});
+
 it('shows the chosen variant photo before and after adding it, falling back to the product photo', async () => {
   vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, image: '/product.webp', variants: [
     { ...product.variants[0], image: '/pink.webp' },
@@ -85,10 +138,10 @@ it('does not show a total for unpriced or removed variants', async () => {
   vi.mocked(fetchManagedProducts).mockResolvedValue([{ ...product, price: null }]);
   vi.mocked(fetchHamperDrafts).mockResolvedValue([{
     id: 'd1', revision: 1, name: 'Gift', description: '', packagingLabel: '',
-    packagingPrice: 0, discountPercent: 0, items: [{ variantId: 'v1', quantity: 1 }],
+    packagingPrice: 0, discountPercent: 0, items: [{ variantId: 'v1', quantity: 1 }], pricing: DEFAULT_HAMPER_PRICING,
   }, {
     id: 'd2', revision: 1, name: 'Old gift', description: '', packagingLabel: '',
-    packagingPrice: 0, discountPercent: 0, items: [{ variantId: 'removed', quantity: 1 }],
+    packagingPrice: 0, discountPercent: 0, items: [{ variantId: 'removed', quantity: 1 }], pricing: DEFAULT_HAMPER_PRICING,
   }]);
   render(<HamperDraftManager />);
   const draft = await screen.findByLabelText('Choose a draft');
@@ -105,7 +158,7 @@ it('does not show a total for unpriced or removed variants', async () => {
 it('retains the unsaved draft and reports a stale revision', async () => {
   vi.mocked(fetchHamperDrafts).mockResolvedValue([{
     id: 'd1', revision: 1, name: 'Gift', description: '', packagingLabel: '',
-    packagingPrice: 0, discountPercent: 0, items: [],
+    packagingPrice: 0, discountPercent: 0, items: [], pricing: DEFAULT_HAMPER_PRICING,
   }]);
   vi.mocked(saveHamperDraft).mockRejectedValue(new Error('This draft changed or was removed.'));
   render(<HamperDraftManager />);
@@ -120,7 +173,7 @@ it('retains the unsaved draft and reports a stale revision', async () => {
 it('does not discard an edited draft when the user cancels switching', async () => {
   vi.mocked(fetchHamperDrafts).mockResolvedValue([{
     id: 'd1', revision: 1, name: 'Gift', description: '', packagingLabel: '',
-    packagingPrice: 0, discountPercent: 0, items: [],
+    packagingPrice: 0, discountPercent: 0, items: [], pricing: DEFAULT_HAMPER_PRICING,
   }]);
   vi.spyOn(window, 'confirm').mockReturnValue(false);
   render(<HamperDraftManager />);
