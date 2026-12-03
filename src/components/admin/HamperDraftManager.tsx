@@ -147,22 +147,22 @@ export default function HamperDraftManager() {
         </div>
         {lines.map(({ item, option: found, price }) => {
           const label = found ? `${found.product.name} — ${found.variant.name}` : 'Removed variant';
-          return <div key={item.variantId} className="flex flex-wrap items-end gap-3 rounded-xl border border-cocoa/15 p-3 sm:col-span-2">
-            <div className="flex min-w-0 flex-1 items-start gap-3">
+          return <div key={item.variantId} className="grid grid-cols-[minmax(0,1fr)_auto] items-end gap-3 rounded-xl border border-cocoa/15 p-3 sm:col-span-2 sm:grid-cols-[minmax(0,1fr)_6rem_auto] sm:items-center">
+            <div className="col-span-2 flex min-w-0 items-start gap-3 sm:col-span-1">
               <HamperThumbnail image={found ? found.variant.image || found.product.image : ''} />
-              <div className="min-w-0"><p className="font-semibold">{label}</p>
+              <div className="min-w-0 break-words"><p className="font-semibold">{label}</p>
                 {price !== null && Number.isSafeInteger(price) && price > 0
                   ? <p className="text-sm text-cocoa/70">{formatINR(price)} each</p>
                   : <p className="text-sm text-amber-800">Price unavailable.</p>}
                 {(!found || !found.product.published || !found.variant.inStock) && <p className="text-sm text-amber-800">Unavailable in the catalogue; review before launch.</p>}
               </div>
             </div>
-            <label className="text-sm font-semibold">Quantity for {label}
-              <input type="number" min="1" max="99" step="1" required className={`${fieldClass} max-w-24`} value={item.quantity} disabled={busy}
+            <label className="w-24 max-w-full text-sm font-semibold">Quantity
+              <input type="number" min="1" max="99" step="1" required aria-label={`Quantity for ${label}`} className={fieldClass} value={item.quantity} disabled={busy}
                 onChange={event => setForm({ ...form, items: form.items.map(value => value.variantId === item.variantId ? { ...value, quantity: Number(event.target.value) } : value) })} />
             </label>
-            <button type="button" disabled={busy} className="min-h-11 px-2 text-sm font-semibold underline"
-              onClick={() => setForm({ ...form, items: form.items.filter(value => value.variantId !== item.variantId) })}>Remove {label}</button>
+            <button type="button" disabled={busy} aria-label={`Remove ${label}`} className="min-h-11 px-2 text-sm font-semibold underline"
+              onClick={() => setForm({ ...form, items: form.items.filter(value => value.variantId !== item.variantId) })}>Remove</button>
           </div>;
         })}
         <section aria-label="Hamper price estimate" className="rounded-xl bg-cream/70 p-4 sm:col-span-2">

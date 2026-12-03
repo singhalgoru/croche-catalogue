@@ -383,6 +383,55 @@ test('admin can save a private hamper draft', async ({ page, isMobile }) => {
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(isMobile ? 320 : 1280);
 });
 
+test('hamper items keep aligned controls for different product name lengths', async ({ page, isMobile }) => {
+  const state = await installMockSupabase(page);
+  const sample = state.products[0];
+  const names = ['Bunny Toy', 'Handmade Crochet Lotus Flower Decoration', 'Crochet Muffler'];
+  const variants = ['Pink', 'A Very Long Floral Variant Name', 'Burgundy Mesh Muffler'];
+  state.products = names.map((name, index) => {
+    const id = `layout-product-${index}`;
+    return {
+      ...sample, id, name, product_variants: [{
+        ...sample.product_variants[0], id: `layout-variant-${index}`, product_id: id, name: variants[index],
+      }],
+    };
+  });
+  await page.route('**/rest/v1/hamper_drafts?*', route => route.fulfill({ json: [{
+    id: 'layout-draft', revision: 1, name: 'Layout test', description: '', packaging_label: '',
+    packaging_price: 0, discount_percent: 0,
+    items: names.map((_, index) => ({ variantId: `layout-variant-${index}`, quantity: 1 })),
+  }] }));
+  if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
+  await page.goto('/#admin');
+  await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password', { exact: true }).fill('test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Product tools' }).getByRole('button', { name: 'Hampers' }).click();
+  const editor = page.getByRole('region', { name: 'Hamper drafts' });
+  await editor.getByLabel('Choose a draft').selectOption({ label: 'Layout test' });
+  const quantities = names.map((name, index) => editor.getByLabel(`Quantity for ${name} — ${variants[index]}`));
+  const removes = names.map((name, index) => editor.getByRole('button', { name: `Remove ${name} — ${variants[index]}` }));
+  const quantityBoxes = await Promise.all(quantities.map(input => input.boundingBox()));
+  const removeBoxes = await Promise.all(removes.map(button => button.boundingBox()));
+  for (let index = 0; index < names.length; index++) {
+    expect(quantityBoxes[index]).not.toBeNull();
+    expect(removeBoxes[index]).not.toBeNull();
+    expect(Math.abs(quantityBoxes[index]!.x - quantityBoxes[0]!.x)).toBeLessThan(1);
+    expect(Math.abs(removeBoxes[index]!.x - removeBoxes[0]!.x)).toBeLessThan(1);
+    expect(quantityBoxes[index]!.x + quantityBoxes[index]!.width).toBeLessThanOrEqual(removeBoxes[index]!.x);
+    if (isMobile) {
+      const image = await quantities[index].locator('..').locator('..').locator('img').boundingBox();
+      expect(image).not.toBeNull();
+      expect(image!.y + image!.height).toBeLessThanOrEqual(quantityBoxes[index]!.y);
+    }
+  }
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(isMobile ? 320 : 1280);
+  await quantities[1].fill('2');
+  await removes[2].click();
+  await expect(quantities[1]).toHaveValue('2');
+  await expect(quantities[2]).toHaveCount(0);
+});
+
 test('Instagram gallery opens posts separately from visible product links', async ({ page }) => {
   const state = await installMockSupabase(page);
   const product = state.products[0];
