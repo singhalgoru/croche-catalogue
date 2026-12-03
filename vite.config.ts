@@ -4,6 +4,23 @@ import { defineConfig, type Plugin } from 'vite'
 import { VitePWA } from 'vite-plugin-pwa'
 import { PRODUCT_COLUMNS } from './src/services/productColumns.js'
 import { readFileSync } from 'node:fs'
+import { parseBrowserMonitoringConfig } from './src/services/browserMonitoringConfig.js'
+
+const browserMonitoring = (): Plugin => {
+  let enabled = false
+  return {
+    name: 'browser-monitoring-csp',
+    configResolved(config) {
+      enabled = config.env.VITE_NEW_RELIC_ENABLED === 'true'
+      if (enabled) parseBrowserMonitoringConfig(config.env.VITE_NEW_RELIC_BROWSER_CONFIG || '')
+    },
+    transformIndexHtml(html) {
+      return enabled
+        ? html.replace("connect-src 'self'", "connect-src 'self' https://bam.nr-data.net https://bam-cell.nr-data.net")
+        : html
+    },
+  }
+}
 
 const localOcrLanguage = (): Plugin => {
   const pathname = 'ocr/eng-v1/eng.traineddata.gz'
@@ -83,6 +100,16 @@ export default defineConfig({
     // No source maps in the deployed build: the shipped JS should be
     // minified/mangled, not a readable 1:1 copy of the source.
     sourcemap: false,
+    rolldownOptions: {
+      output: {
+        chunkFileNames(chunk) {
+          const monitoring = chunk.moduleIds.some(id =>
+            id.includes('/@newrelic/browser-agent/') || id.includes('/web-vitals/')
+            || id.includes('/src/services/browserMonitoring'))
+          return monitoring ? 'assets/monitoring-[name]-[hash].js' : 'assets/[name]-[hash].js'
+        },
+      },
+    },
     minify: 'terser',
     terserOptions: {
       mangle: true,
@@ -96,6 +123,7 @@ export default defineConfig({
     },
   },
   plugins: [
+    browserMonitoring(),
     localOcrLanguage(),
     webpEncoderNotices(),
     supabasePreconnect(),
@@ -108,7 +136,7 @@ export default defineConfig({
       injectRegister: false,
       workbox: {
         // Keep the lazy admin console out of public visitors' background downloads.
-        globIgnores: ['**/AdminPage-*.js', '**/StorePages-*.js', '**/photoQuoteOcr-*.js', '**/worker.min-*.js', '**/tesseract-core-*.js', '**/*.traineddata*.gz', '**/webpEncoder-*.js', '**/encode-*.js', '**/webp_enc*.js', '**/webp_enc*.wasm', '**/google-g.png', '**/meta-oauth-callback.html'],
+        globIgnores: ['**/AdminPage-*.js', '**/StorePages-*.js', '**/monitoring-*.js', '**/photoQuoteOcr-*.js', '**/worker.min-*.js', '**/tesseract-core-*.js', '**/*.traineddata*.gz', '**/webpEncoder-*.js', '**/encode-*.js', '**/webp_enc*.js', '**/webp_enc*.wasm', '**/google-g.png', '**/meta-oauth-callback.html'],
         // Activate new versions immediately; otherwise an installed app can
         // keep running a stale bundle until every window is closed.
         skipWaiting: true,

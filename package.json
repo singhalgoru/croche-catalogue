@@ -21,9 +21,10 @@
     "backup:images": "node --env-file=.env.r2.local scripts/backup-r2-images.mjs"
   },
   "dependencies": {
-    "@jsquash/webp": "^1.5.0",
     "@fontsource-variable/baloo-2": "^5.3.0",
     "@fontsource-variable/quicksand": "^5.3.0",
+    "@jsquash/webp": "^1.5.0",
+    "@newrelic/browser-agent": "^1.324.1",
     "@supabase/supabase-js": "^2.116.0",
     "@tesseract.js-data/eng": "^1.0.0",
     "buffer": "^6.0.3",
