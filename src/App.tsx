@@ -73,7 +73,12 @@ const ProductModal = lazy(() => import('./components/ProductModal'));
 const CustomerOrders = lazy(() => import('./components/CustomerOrders'));
 const AccountDialog = lazy(() => import('./components/AccountDialog'));
 const FeedbackForm = lazy(() => import('./components/FeedbackForm'));
-const StorePages = lazy(() => import('./components/StorePages'));
+let loadedStorePages: typeof import('./components/StorePages').default | undefined;
+const loadStorePages = () => import('./components/StorePages').then(module => {
+  loadedStorePages = module.default;
+  return module;
+});
+const StorePages = lazy(loadStorePages);
 const readCheckoutStep = () => {
   const value = new URLSearchParams(window.location.search).get('checkout');
   return (['cart','delivery','review','confirmation'] as const).find(step => step === value) ?? null;
@@ -98,6 +103,9 @@ function App() {
   const [checkoutStep, setCheckoutStep] = useState(readCheckoutStep);
   const [isCartOpen, setCartOpen] = useState(() => Boolean(readCheckoutStep()));
   const [chunkLoadFailed, setChunkLoadFailed] = useState(false);
+  const [openingCollection, setOpeningCollection] = useState(false);
+  const collectionNavigationAttempt = useRef(0);
+  const collectionPopState = useRef<(event: PopStateEvent) => void>(() => {});
   const navigateCheckout = useCallback((step: 'cart' | 'delivery' | 'review' | 'confirmation', requestId?: string) => {
     const url = new URL(window.location.href);
     url.searchParams.set('checkout', step);
@@ -128,7 +136,12 @@ function App() {
   }, [navigateCheckout]);
   const [accountMode, setAccountMode] = useState<'signin' | 'signup' | 'reset' | null>(
     () => (isPasswordRecoveryLink(window.location.hash) ? 'reset' : null));
-  const openAccount = useCallback((mode: 'signin' | 'signup') => { setIsCartOpen(false); setAccountMode(mode); }, [setIsCartOpen]);
+  const openAccount = useCallback((mode: 'signin' | 'signup') => {
+    collectionNavigationAttempt.current += 1;
+    setOpeningCollection(false);
+    setIsCartOpen(false);
+    setAccountMode(mode);
+  }, [setIsCartOpen]);
   const closeAccount = useCallback(() => setAccountMode(null), []);
   const openOrders = useCallback(() => {
     window.location.assign(`${import.meta.env.BASE_URL}?account=orders`);
@@ -148,6 +161,8 @@ function App() {
     window.addEventListener('vite:preloadErrorExhausted', showRecovery);
     return () => window.removeEventListener('vite:preloadErrorExhausted', showRecovery);
   }, []);
+
+  useEffect(() => () => { collectionNavigationAttempt.current += 1; }, []);
 
   useEffect(() => {
     const updateRoute = () => setIsAdminPage(window.location.hash === '#admin');
@@ -362,6 +377,8 @@ function App() {
     const isCollectionPath = (path: string) => path.replace(/\/?$/, '/') === '/collections/'
       || Boolean(collectionCategory(path));
     const onPopState = (event: PopStateEvent) => {
+      collectionNavigationAttempt.current += 1;
+      setOpeningCollection(false);
       setRoutePath(window.location.pathname);
       const reference = readProductPageReference();
       setPageReference(reference);
@@ -382,6 +399,7 @@ function App() {
         }
       }
     };
+    collectionPopState.current = onPopState;
     const navigateCollection = (event: MouseEvent) => {
       if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey
         || !window.matchMedia('(max-width: 639px)').matches) return;
@@ -392,12 +410,29 @@ function App() {
         || !(window.location.pathname === '/' || isCollectionPath(window.location.pathname))) return;
       event.preventDefault();
       if (url.pathname !== window.location.pathname || window.location.search || window.location.hash) {
-        productReturnScrollY.current = null;
-        window.history.replaceState({ ...window.history.state, collectionScrollY: window.scrollY }, '', window.location.href);
-        window.history.pushState(null, '', url.pathname);
-        onPopState(new PopStateEvent('popstate'));
+        const from = window.location.href;
+        const attempt = ++collectionNavigationAttempt.current;
+        setOpeningCollection(true);
+        void loadStorePages().then(() => {
+          if (attempt !== collectionNavigationAttempt.current) return;
+          if (window.location.href !== from) {
+            setOpeningCollection(false);
+            return;
+          }
+          productReturnScrollY.current = null;
+          window.history.replaceState({ ...window.history.state, collectionScrollY: window.scrollY }, '', window.location.href);
+          window.history.pushState(null, '', url.pathname);
+          collectionPopState.current(new PopStateEvent('popstate'));
+          window.scrollTo({ top: 0, behavior: 'auto' });
+        }).catch(error => {
+          if (attempt !== collectionNavigationAttempt.current) return;
+          console.error('Unable to load the collection page:', error);
+          setOpeningCollection(false);
+          setChunkLoadFailed(true);
+        });
+      } else {
+        window.scrollTo({ top: 0, behavior: 'auto' });
       }
-      window.scrollTo({ top: 0, behavior: 'auto' });
     };
     window.addEventListener('popstate', onPopState);
     document.addEventListener('click', navigateCollection);
@@ -590,6 +625,7 @@ function App() {
 
   const cartNotifications = <>
       <CartCaptcha />
+      {openingCollection && <p role="status" className="fixed left-1/2 top-24 z-[130] -translate-x-1/2 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream shadow-lg">Opening collection…</p>}
       {chunkLoadFailed && <div role="alert" className="fixed left-1/2 top-24 z-[130] w-[calc(100%-2rem)] max-w-md -translate-x-1/2 rounded-2xl border border-red-200 bg-red-50 p-4 text-red-700 shadow-lg">
         <p>The page could not load an app update. Please reload to try again.</p>
         <button type="button" onClick={reloadWithFreshAssets}
@@ -740,10 +776,11 @@ function App() {
   }
 
   if (isStorePage()) {
+    const StorePage = loadedStorePages ?? StorePages;
     return <>
       {cartNotifications}
       <Suspense fallback={<main className="p-4" role="status">Loading page…</main>}>
-      <StorePages key={routePath} products={products} categorySettings={categorySettings} isLoading={isLoading}
+      <StorePage key={routePath} products={products} categorySettings={categorySettings} isLoading={isLoading}
         initialBestsellerIds={initialBestsellerIds}
         loadError={loadError} hasCatalogueSnapshot={hasCatalogueSnapshot} onRetry={refreshProducts}
         onAddToCart={async (product, variant) => Boolean(await cart.addItem(product, variant))}
@@ -978,6 +1015,7 @@ function App() {
           ) : (
             <ProductGrid
               products={filteredProducts}
+              prioritizeFirst={!isDefaultCatalogueView}
               onSelect={selectProduct}
               onAddToCart={async (product, variant) =>
                 Boolean(await cart.addItem(product, variant))

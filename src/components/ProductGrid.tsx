@@ -8,6 +8,7 @@ interface Props {
   isCartBusy?: boolean;
   getCartQuantity: (productId: string, variantId: string) => number;
   limit?: number;
+  prioritizeFirst?: boolean;
 }
 
 export default function ProductGrid({
@@ -17,6 +18,7 @@ export default function ProductGrid({
   isCartBusy = false,
   getCartQuantity,
   limit,
+  prioritizeFirst = true,
 }: Props) {
   if (products.length === 0) {
     return (
@@ -32,7 +34,7 @@ export default function ProductGrid({
         <div key={product.id} className={limit !== undefined && index >= limit ? 'hidden' : 'contents'}>
           <ProductCard
             product={product}
-            isFirstProduct={index === 0}
+            isFirstProduct={prioritizeFirst && index === 0}
             isFeatured={product.featured === true}
             onSelect={onSelect}
             onAddToCart={onAddToCart}

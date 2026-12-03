@@ -73,16 +73,16 @@ it('logs API failures without displaying misleading bestsellers', async () => {
   log.mockRestore();
 });
 
-it('renders the build-time ranking on first paint with eager above-the-fold photos', () => {
+it('renders the build-time ranking without prioritizing below-the-fold photos', () => {
   rpc.mockReturnValue(new Promise(() => {}));
   const items = ['a', 'b', 'c', 'd'].map(product);
   render(<Bestsellers products={items} initialIds={['c', 'a', 'b', 'd']} onSelect={vi.fn()} />);
   expect(screen.getByRole('heading', { name: 'Bestsellers' })).toBeTruthy();
   const photos = screen.getAllByRole('img');
   expect(photos.map(image => image.getAttribute('alt'))).toEqual(['Product c', 'Product a', 'Product b', 'Product d']);
-  expect(photos.map(image => image.getAttribute('loading'))).toEqual(['eager', 'eager', 'eager', 'lazy']);
-  expect(photos[0].getAttribute('fetchpriority')).toBe('high');
-  expect(photos[0].previousElementSibling?.getAttribute('loading')).toBe('eager');
+  expect(photos.map(image => image.getAttribute('loading'))).toEqual(['lazy', 'lazy', 'lazy', 'lazy']);
+  expect(photos[0].getAttribute('fetchpriority')).not.toBe('high');
+  expect(photos[0].previousElementSibling?.getAttribute('loading')).toBe('lazy');
 });
 
 it('keeps the build-time ranking when the live refresh fails', async () => {

@@ -16,6 +16,79 @@ async function contrastAgainst(element: Locator, background: [number, number, nu
   }, background);
 }
 
+test.describe('mobile collection loading', () => {
+test.use({ serviceWorkers: 'block' });
+
+test('mobile collection navigation keeps the homepage visible while the page code loads', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Mobile navigation');
+  await installMockSupabase(page);
+  let releaseChunk!: () => void;
+  const chunkReady = new Promise<void>(resolve => { releaseChunk = resolve; });
+  let chunkRequested!: () => void;
+  const chunkStarted = new Promise<void>(resolve => { chunkRequested = resolve; });
+  await page.route('**/assets/StorePages-*.js', async route => {
+    chunkRequested();
+    await chunkReady;
+    await route.continue();
+  });
+  try {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    const collections = page.getByRole('navigation', { name: 'Explore collections' });
+    await collections.getByRole('link', { name: 'Charms', exact: true }).click();
+    await chunkStarted;
+    await expect(page.getByRole('status').filter({ hasText: 'Opening collection' })).toBeVisible();
+    await expect(collections).toBeVisible();
+    await expect(page.getByText('Loading page…')).toHaveCount(0);
+    await expect(page).toHaveURL('/');
+    await collections.getByRole('link', { name: 'Home Decor', exact: true }).click();
+    releaseChunk();
+    await expect(page).toHaveURL(/\/collections\/home-decor\/$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Handmade Home Decor' })).toBeVisible();
+    await expect(page).toHaveTitle(/Handmade Home Decor/);
+    await page.goBack();
+    await expect(page).toHaveURL('/');
+    await expect(collections).toBeVisible();
+    await collections.getByRole('link', { name: 'Charms', exact: true }).click();
+    await expect(page).toHaveURL(/\/collections\/charms\/$/);
+    await expect(page.getByRole('heading', { level: 1, name: 'Handmade Charms' })).toBeVisible();
+  } finally {
+    releaseChunk();
+  }
+});
+
+test('opening an account cancels a pending mobile collection navigation', async ({ page, isMobile }) => {
+  test.skip(!isMobile, 'Mobile navigation');
+  await installMockSupabase(page);
+  let releaseChunk!: () => void;
+  const chunkReady = new Promise<void>(resolve => { releaseChunk = resolve; });
+  let chunkRequested!: () => void;
+  const chunkStarted = new Promise<void>(resolve => { chunkRequested = resolve; });
+  await page.route('**/assets/StorePages-*.js', async route => {
+    chunkRequested();
+    await chunkReady;
+    await route.continue();
+  });
+  try {
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('navigation', { name: 'Explore collections' }).getByRole('link', { name: 'Charms', exact: true }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Opening collection' })).toBeVisible();
+    await chunkStarted;
+    await page.getByRole('button', { name: 'Sign in or create account' }).click();
+    await expect(page.getByRole('status').filter({ hasText: 'Opening collection' })).toHaveCount(0);
+    const response = page.waitForResponse(/\/assets\/StorePages-[^/]+\.js/);
+    releaseChunk();
+    await response;
+    await page.waitForTimeout(500);
+    await expect(page).toHaveURL('/');
+    await expect(page.getByRole('dialog')).toBeVisible();
+  } finally {
+    releaseChunk();
+  }
+});
+});
+
 test('makes the Google review link accessible without showing a store rating', async ({ page, isMobile }) => {
   if (isMobile) await page.setViewportSize({ width: 320, height: 800 });
   await installMockSupabase(page);
@@ -111,6 +184,8 @@ test('homepage initially shows eight products and can reveal the rest', async ({
   await page.goto('/');
   const cards = page.locator('article[aria-label^="Product: Home test item"]');
   await expect(cards).toHaveCount(12);
+  await expect(cards.first().getByRole('img', { name: 'Home test item 1' })).toHaveAttribute('loading', 'lazy');
+  await expect(cards.first().getByRole('img', { name: 'Home test item 1' })).not.toHaveAttribute('fetchpriority', 'high');
   await expect(cards.filter({ visible: true })).toHaveCount(8);
   await expect(page.getByText('Showing 8 of 12 products')).toBeVisible();
   expect(await contrastAgainst(page.getByText('Showing 8 of 12 products'), [255, 250, 240])).toBeGreaterThanOrEqual(4.5);
@@ -127,6 +202,8 @@ test('homepage initially shows eight products and can reveal the rest', async ({
     await page.getByLabel('Search crochet items').fill('Home test item 12');
     await expect(cards.filter({ visible: true })).toHaveCount(1);
     await expect(page.getByRole('article', { name: 'Product: Home test item 12' })).toBeVisible();
+    await expect(page.getByRole('article', { name: 'Product: Home test item 12' }).getByRole('img', { name: 'Home test item 12' }))
+      .toHaveAttribute('fetchpriority', 'high');
     await expect(page.getByRole('button', { name: /View all 12 products/ })).toHaveCount(0);
   }
 });
