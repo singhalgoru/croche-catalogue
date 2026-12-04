@@ -33,6 +33,31 @@ test('empty cart Shop now link returns directly to homepage products', async ({ 
   await expect(page.getByRole('button', { name: 'View Rose Charm', exact: true })).toBeInViewport();
 });
 
+test('catalogue cart badge counts all variants of the product', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  Object.assign(state.products[0].product_variants[1], { in_stock: true, available_quantity: 3 });
+  await page.goto('/');
+
+  const card = page.getByRole('article', { name: 'Product: Rose Charm' });
+  await card.getByRole('button', { name: 'Show Ivory variant image for Rose Charm' }).click();
+  await card.getByRole('button', { name: 'Add to cart — Rose Charm', exact: true }).click();
+  await expect(card.getByLabel('1 in cart', { exact: true })).toBeVisible();
+  await page.reload();
+  await expect(card.getByLabel('1 in cart', { exact: true })).toBeVisible();
+
+  await card.getByRole('button', { name: 'Show Rose Pink variant image for Rose Charm' }).click();
+  await card.getByRole('button', { name: 'Add to cart — Rose Charm (1 in cart)' }).click();
+  await expect(card.getByLabel('2 in cart', { exact: true })).toBeVisible();
+
+  await page.getByRole('button', { name: 'Open cart with 2 items' }).click();
+  await expect(page.getByText('Variant: Ivory')).toBeVisible();
+  await expect(page.getByText('Variant: Rose Pink')).toBeVisible();
+  await page.getByRole('button', { name: 'Remove Rose Charm — Ivory from cart' }).click();
+  await expect(page.getByText('Variant: Ivory')).toHaveCount(0);
+  await page.goto('/');
+  await expect(card.getByLabel('1 in cart', { exact: true })).toBeVisible();
+});
+
 test('zero quantity shows out of stock and cannot be added even with a stale stock flag', async ({ page }) => {
   const state = await installMockSupabase(page);
   for (const variant of state.products[0].product_variants) {

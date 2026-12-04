@@ -148,6 +148,11 @@ function App() {
   }, []);
   const customerName = useCustomerName();
   const cart = useCart(!isAdminPage);
+  const getProductCartQuantity = (productId: string) =>
+    cart.cart?.items.reduce(
+      (total, item) => total + (item.productId === productId ? item.quantity : 0),
+      0,
+    ) ?? 0;
   const tickerMessages = useTickerMessages(!isAdminPage);
 
   // Registered once for the whole app so both the shop and admin console
@@ -784,8 +789,7 @@ function App() {
         initialBestsellerIds={initialBestsellerIds}
         loadError={loadError} hasCatalogueSnapshot={hasCatalogueSnapshot} onRetry={refreshProducts}
         onAddToCart={async (product, variant) => Boolean(await cart.addItem(product, variant))}
-        isCartBusy={cart.isBusy} getCartQuantity={productId => cart.cart?.items
-          .filter(item => item.productId === productId).reduce((total, item) => total + item.quantity, 0) ?? 0}
+        isCartBusy={cart.isBusy} getCartQuantity={getProductCartQuantity}
         cartItemCount={cart.itemCount} cartUpdateCount={cart.cartUpdateCount}
         onOpenCart={() => setIsCartOpen(true)} onOpenAccount={openAccount} onOpenOrders={openOrders} accountName={customerName} />
       </Suspense>
@@ -1021,11 +1025,7 @@ function App() {
                 Boolean(await cart.addItem(product, variant))
               }
               isCartBusy={cart.isBusy || isLoading}
-              getCartQuantity={(productId, variantId) =>
-                cart.cart?.items.find(
-                  (item) => item.productId === productId && item.variantId === variantId,
-                )?.quantity ?? 0
-              }
+              getCartQuantity={getProductCartQuantity}
               limit={homeProductLimit}
             />
           )}
