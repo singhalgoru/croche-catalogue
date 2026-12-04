@@ -252,17 +252,29 @@ export async function matchInstagramPosts(
   products: InstagramMatchProduct[],
   apiKey: string | undefined,
   fetcher: Fetcher = fetch,
+  previousPosts: InstagramFeedPost[] = [],
 ): Promise<InstagramFeedPost[]> {
   const availableProducts = products.filter(productIsAvailable);
+  const previousById = new Map(previousPosts.map(post => [post.id, post]));
   return Promise.all(posts.map(async post => {
     if (post.productMatchStatus !== undefined) return post;
     const curatedId = instagramProductIds[post.id];
-    if (curatedId && availableProducts.some(product => product.id === curatedId)) {
-      return { ...post, productId: curatedId, productMatchStatus: 'matched' };
+    if (curatedId) {
+      return availableProducts.some(product => product.id === curatedId)
+        ? { ...post, productId: curatedId, productMatchStatus: 'matched' }
+        : { ...post, productId: null, productMatchStatus: 'unmatched' };
     }
     const exactMatches = exactCaptionMatches(post.caption, availableProducts);
     if (exactMatches.length === 1) {
       return { ...post, productId: exactMatches[0].id, productMatchStatus: 'matched' };
+    }
+    const previous = previousById.get(post.id);
+    if (previous?.productMatchStatus === 'matched' && previous.productId
+      && previous.permalink === post.permalink && previous.caption === post.caption
+      && previous.mediaType === post.mediaType && previous.timestamp === post.timestamp) {
+      return availableProducts.some(product => product.id === previous.productId)
+        ? { ...post, productId: previous.productId, productMatchStatus: 'matched' }
+        : { ...post, productId: null, productMatchStatus: 'unmatched' };
     }
     const candidates = rankCaptionCandidates(post.caption, availableProducts);
     let productId: string | null = null;

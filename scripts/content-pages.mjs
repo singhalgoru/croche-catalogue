@@ -14,6 +14,7 @@ import { testimonialPath } from '../src/utils/testimonialLink.js';
 import { getBoundedMetaTitle } from '../src/utils/productMetaTitle.js';
 import { getBoundedMetaDescription } from '../src/utils/metaDescription.js';
 import { instagramPageTitle, instagramPageDescription, instagramPageIntro, instagramCaptionSummary } from '../src/utils/instagramContent.js';
+import { instagramProductIds } from '../supabase/functions/_shared/instagramProductIds.ts';
 import { richTextToPlainText } from '../src/utils/richText.ts';
 import { PRODUCT_DETAIL_FIELDS } from '../src/utils/productDetails.ts';
 export { collectionPath };
@@ -397,7 +398,8 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
   const instagramCards = (instagramSnapshot?.posts ?? []).map((post, index) => {
     const caption = instagramCaptionSummary(post.caption, 90);
     const fullCaption = post.caption.trim();
-    const product = products.find(item => item.id === post.productId && item.inStock);
+    const productId = instagramProductIds[post.id] ?? post.productId;
+    const product = products.find(item => item.id === productId && item.inStock);
     const productPath = product ? `/p/${toProductSlug(product)}/` : null;
     const price = product && product.showPrice !== false && product.price != null
       ? ` · ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(product.price)}` : '';

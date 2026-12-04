@@ -293,6 +293,36 @@ it('links bunny posts to their matching in-stock catalogue products', async () =
   expect(shopLinks[1].getAttribute('href')).toContain('/p/cute-bunny/');
 });
 
+it.each(['carousel', 'gallery'] as const)('keeps the curated muffler link when the live %s match changes', async presentation => {
+  const muffler = {
+    ...products[0], id: '1012411c-0ac7-434c-a020-095b79b93c11',
+    name: 'Crochet Muffler', publicSlug: 'handmade-maroon-crochet-muffler',
+    inStock: true, showPrice: true, price: 1200,
+  };
+  const other = { ...products[0], id: 'other', name: 'Other product', inStock: true };
+  const feed = {
+    username: 'luvia', posts: [{ ...post, id: '18098446496682883', productId: null, productMatchStatus: 'unmatched' }],
+    fetchedAt: new Date().toISOString(), stale: false,
+  };
+  mocks.fetchInstagramFeed.mockResolvedValue(feed);
+  const { unmount } = render(<InstagramFeed products={[muffler, other]} presentation={presentation} />);
+  const shop = await screen.findByRole('link', { name: presentation === 'gallery' ? 'Shop Crochet Muffler · ₹1,200' : 'Shop this · ₹1,200' });
+  expect(shop.getAttribute('href')).toContain('/p/handmade-maroon-crochet-muffler/');
+  unmount();
+
+  mocks.fetchInstagramFeed.mockResolvedValue({
+    ...feed, posts: [{ ...feed.posts[0], productId: other.id, productMatchStatus: 'matched' }],
+  });
+  const { unmount: unmountMatched } = render(<InstagramFeed products={[muffler, other]} presentation={presentation} />);
+  expect((await screen.findByRole('link', { name: presentation === 'gallery' ? 'Shop Crochet Muffler · ₹1,200' : 'Shop this · ₹1,200' }))
+    .getAttribute('href')).toContain('/p/handmade-maroon-crochet-muffler/');
+  unmountMatched();
+
+  render(<InstagramFeed products={[{ ...muffler, inStock: false }, other]} presentation={presentation} />);
+  await screen.findByRole('link', { name: /View video from @luvia on Instagram/ });
+  expect(screen.queryByRole('link', { name: /Shop this|Shop Crochet Muffler|Shop Other product/ })).toBeNull();
+});
+
 it('does not infer a product link from a caption without a curated post ID', async () => {
   mocks.fetchInstagramFeed.mockResolvedValue({
     username: 'luviacreations',

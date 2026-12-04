@@ -1,5 +1,6 @@
 // Instagram media IDs map to stable catalogue product IDs.
 export const instagramProductIds: Readonly<Record<string, string>> = {
+  '18098446496682883': '1012411c-0ac7-434c-a020-095b79b93c11',
   '18071831963616204': '8ce989f9-95a8-4d23-945d-a49bed84c0b2',
   '18444362995183919': '88d58adb-3573-4c6c-ba3c-791a151c0726',
   '18149349946605802': '8334ea18-9949-43b0-9995-24f2ea0539d9',

@@ -20,6 +20,7 @@ async function matchFeedProducts(
   posts: ReturnType<typeof parseInstagramFeedResponse>['posts'],
   service: ReturnType<typeof createClient>,
   apiKey: string | undefined,
+  previousPosts: ReturnType<typeof parseInstagramFeedResponse>['posts'] = [],
 ) {
   if (posts.every(post => post.productMatchStatus !== undefined)) return posts;
   const { data, error } = await service.from('products')
@@ -30,7 +31,7 @@ async function matchFeedProducts(
     return posts;
   }
   try {
-    return await matchInstagramPosts(posts, data as InstagramMatchProduct[], apiKey);
+    return await matchInstagramPosts(posts, data as InstagramMatchProduct[], apiKey, fetch, previousPosts);
   } catch (failure) {
     console.error('Unable to match Instagram posts to products:', failure instanceof Error ? failure.message : 'Matching failed.');
     return posts;
@@ -98,6 +99,7 @@ export async function handler(request: Request) {
     parseInstagramFeedResponse({ ...fresh, fetchedAt, stale: false }, now).posts,
     service,
     env('GEMINI_API_KEY'),
+    cached?.posts,
   );
   const feed = parseInstagramFeedResponse({ ...fresh, posts, fetchedAt, stale: false }, now);
   const { error: cacheError } = await service.from('instagram_feed_cache').upsert({

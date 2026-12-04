@@ -69,6 +69,45 @@ it('leaves uncertain and invalid visual matches unlinked', async () => {
   expect(result[0]).toMatchObject({ productId: null, productMatchStatus: 'unmatched' });
 });
 
+it('reuses a previous match for the same unchanged post only while the product is available', async () => {
+  const previous = { ...post, productId: 'bunny-toy-id', productMatchStatus: 'matched' as const };
+  const matched = await matchInstagramPosts([post], products, 'gemini-key-fixture', fetcher, [previous]);
+  expect(matched[0]).toMatchObject({ productId: 'bunny-toy-id', productMatchStatus: 'matched' });
+  expect(fetcher).not.toHaveBeenCalled();
+
+  const unavailable = [{ ...products[0], published: false }, products[1]];
+  const result = await matchInstagramPosts([post], unavailable, undefined, fetcher, [previous]);
+  expect(result[0]).toMatchObject({ productId: null, productMatchStatus: 'unmatched' });
+});
+
+it.each([
+  { permalink: 'https://www.instagram.com/p/different/' },
+  { caption: 'Changed caption' },
+  { mediaType: 'VIDEO' as const },
+  { timestamp: new Date(now - 1000).toISOString() },
+])('does not reuse a match when post details change: %o', async change => {
+  const previous = { ...post, productId: 'bunny-toy-id', productMatchStatus: 'matched' as const };
+  const result = await matchInstagramPosts([{ ...post, ...change }], products, undefined, fetcher, [previous]);
+  expect(result[0]).toMatchObject({ productId: null, productMatchStatus: 'unmatched' });
+});
+
+it('prefers a unique exact caption match over a previous match', async () => {
+  const revised = { ...post, caption: 'Meet our Cute Bunny!' };
+  const previous = { ...revised, productId: 'bunny-toy-id', productMatchStatus: 'matched' as const };
+  const result = await matchInstagramPosts([revised], products, undefined, fetcher, [previous]);
+  expect(result[0]).toMatchObject({ productId: 'cute-bunny-id', productMatchStatus: 'matched' });
+});
+
+it('retries an unchanged previously unmatched post', async () => {
+  const previous = { ...post, productId: null, productMatchStatus: 'unmatched' as const };
+  fetcher.mockResolvedValueOnce(imageResponse())
+    .mockResolvedValueOnce(imageResponse())
+    .mockResolvedValueOnce(imageResponse())
+    .mockResolvedValueOnce(modelResponse(visualResult('bunny-toy-id', 0.97)));
+  const result = await matchInstagramPosts([post], products, 'gemini-key-fixture', fetcher, [previous]);
+  expect(result[0]).toMatchObject({ productId: 'bunny-toy-id', productMatchStatus: 'matched' });
+});
+
 it('preserves curated post mappings only when their product is published and in stock', async () => {
   const bunnyPost = { ...post, id: '18444362995183919', caption: 'A lovely handmade bunny' };
   const product = { ...products[1], id: '88d58adb-3573-4c6c-ba3c-791a151c0726' };
@@ -81,4 +120,8 @@ it('preserves curated post mappings only when their product is published and in 
   };
   const unmatched = await matchInstagramPosts([bunnyPost], [unavailable], undefined, fetcher);
   expect(unmatched[0]).toMatchObject({ productId: null, productMatchStatus: 'unmatched' });
+
+  const previous = { ...bunnyPost, productId: 'bunny-toy-id', productMatchStatus: 'matched' as const };
+  const unavailableCurated = await matchInstagramPosts([bunnyPost], [products[0], unavailable], undefined, fetcher, [previous]);
+  expect(unavailableCurated[0]).toMatchObject({ productId: null, productMatchStatus: 'unmatched' });
 });

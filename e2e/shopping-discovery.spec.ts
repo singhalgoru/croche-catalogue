@@ -152,6 +152,28 @@ test('homepage uses saved responsive Instagram images without losing the live po
   await expect.poll(() => image.evaluate(node => (node as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
 });
 
+test('curated Instagram reel keeps its product link when the live feed is unmatched', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  const product = state.products[0];
+  product.id = '1012411c-0ac7-434c-a020-095b79b93c11';
+  product.name = 'Crochet Muffler';
+  for (const variant of product.product_variants) variant.product_id = product.id;
+  const timestamp = new Date().toISOString();
+  await page.route('**/functions/v1/instagram-feed', route => route.fulfill({ json: {
+    username: 'luvia', fetchedAt: timestamp, stale: false,
+    posts: [{ id: '18098446496682883', permalink: 'https://www.instagram.com/reel/Dgc2tdqSP-m/',
+      previewUrl: 'https://scontent.cdninstagram.com/example.jpg', caption: 'Handmade scarf',
+      mediaType: 'VIDEO', timestamp, productId: null, productMatchStatus: 'unmatched' }],
+  } }));
+
+  await page.goto('/');
+  const carousel = page.getByRole('region', { name: 'From Instagram' });
+  await expect(carousel.getByRole('link', { name: 'Shop this · ₹349' })).toHaveAttribute('href', /\/p\/crochet-muffler\//);
+  await page.goto('/from-instagram/');
+  const gallery = page.getByRole('region', { name: 'Instagram post gallery' });
+  await expect(gallery.getByRole('link', { name: 'Shop Crochet Muffler · ₹349' })).toHaveAttribute('href', /\/p\/crochet-muffler\//);
+});
+
 test('caches versioned fonts for repeat visits', async ({ page, context }) => {
   await installMockSupabase(page);
   await page.goto('/');

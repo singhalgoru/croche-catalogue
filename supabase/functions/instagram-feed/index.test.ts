@@ -79,6 +79,21 @@ it('returns explicitly stale cached posts if Meta refresh fails', async () => {
   expect(await response.json()).toMatchObject({ stale: true, posts: [processedPost] });
 });
 
+it('retains a still-available product match when the hourly feed is refreshed', async () => {
+  const previous = { ...post, productId: 'product-1', productMatchStatus: 'matched' };
+  mocks.readCache.mockResolvedValue({
+    data: { username: 'luvia', posts: [previous], fetched_at: new Date(now - 2 * 60 * 60 * 1000).toISOString() }, error: null,
+  });
+  mocks.readProducts.mockResolvedValue({ data: [{
+    id: 'product-1', name: 'Scarf', published: true,
+    product_variants: [{ name: 'Default', color: 'red', image_url: '', in_stock: true, available_quantity: 1, sort_order: 0 }],
+  }], error: null });
+  const response = await handle(request());
+  expect((await response.json()).posts).toEqual([previous]);
+  expect(mocks.fetchInstagramFeed).toHaveBeenCalledOnce();
+  expect(mocks.saveCache).toHaveBeenCalledWith(expect.objectContaining({ posts: [previous] }));
+});
+
 it('refreshes legacy cache entries that have no engagement or match status', async () => {
   const legacyPost = {
     id: '789', permalink: 'https://www.instagram.com/p/abc/', previewUrl: 'https://scontent.cdninstagram.com/preview.jpg',
