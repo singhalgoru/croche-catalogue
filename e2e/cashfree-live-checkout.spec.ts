@@ -76,6 +76,7 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
   waitForBank = true;
   await page.goto(`./?checkout=confirmation&checkoutRequest=${savedRequest}`);
   await expect(page.getByText(/Waiting for bank confirmation of the earlier attempt/)).toBeVisible();
+  await expect(page.getByRole('status').filter({ hasText: /^Resume payment after \d/ })).toBeVisible();
   const resume = page.getByRole('button', { name: 'Resume secure payment' });
   await expect(resume).toBeVisible({ timeout: 10000 });
   await expect(page.getByText(/Waiting for bank confirmation/)).toHaveCount(0);

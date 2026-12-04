@@ -137,14 +137,23 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
         {reference && `Order ${reference}. `}Payment is not confirmed. If money was debited, contact Luvia before paying again.
       </p>}
       {checking && <p className="mt-2 text-xs">Checking payment status…</p>}
-      {attempted && !resumable && resumeAfter && !error && <p className="mt-2 text-sm">
-        Waiting for bank confirmation of the earlier attempt. If no payment is confirmed, you can resume payment here after{' '}
-        {new Date(resumeAfter).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Keep this page open.
-      </p>}
-      {attempted && status === 'expired' && !error && <p className="mt-2 text-sm">
-        This checkout has expired. We are confirming with the bank that no payment was made; you can then start a new payment
-        here, usually within 10 minutes of expiry. Keep this page open.
-      </p>}
+      {attempted && !resumable && resumeAfter && !error && <div role="status" className="mt-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-amber-950">
+        <p className="text-base font-bold">
+          Resume payment after{' '}
+          <span className="whitespace-nowrap">{new Date(resumeAfter).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}</span>
+        </p>
+        <p className="mt-1 text-sm">
+          Waiting for bank confirmation of the earlier attempt. If no payment is confirmed, the resume button appears here
+          automatically. Keep this page open.
+        </p>
+      </div>}
+      {attempted && status === 'expired' && !error && <div role="status" className="mt-3 rounded-lg border-2 border-amber-400 bg-amber-50 p-3 text-amber-950">
+        <p className="text-base font-bold">Checking with your bank</p>
+        <p className="mt-1 text-sm">
+          This checkout has expired. We are confirming with the bank that no payment was made; you can then start a new payment
+          here, usually within 10 minutes of expiry. Keep this page open.
+        </p>
+      </div>}
       {attempted && status === 'cancelled' && confirmationOnly && <p className="mt-2 text-sm">
         This earlier checkout closed without payment. Return to your cart to start a new payment.
       </p>}
