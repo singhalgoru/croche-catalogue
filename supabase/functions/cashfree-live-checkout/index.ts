@@ -91,9 +91,12 @@ Deno.serve(async request => {
     if (!order.cashfree_order_id) return json({ status: order.status, reference: order.reference, resumable: false, testMode: false });
     const provider = await getCashfreeLiveStatus(credentials, order.cashfree_order_id, order.total_paise);
     if (provider.state !== 'PAID' || !provider.paymentId) {
+      const expiresAt = typeof order.expires_at === 'string' ? new Date(order.expires_at).getTime() : 0;
+      const open = order.status === 'link_created' && expiresAt > Date.now();
+      const resumeAfter = open && provider.resumeAfter && new Date(provider.resumeAfter).getTime() < expiresAt
+        ? provider.resumeAfter : undefined;
       return json({ status: order.status, reference: order.reference,
-        resumable: order.status === 'link_created' && typeof order.expires_at === 'string'
-          && new Date(order.expires_at).getTime() > Date.now() && provider.resumable, testMode: false });
+        resumable: open && provider.resumable, ...(resumeAfter ? { resumeAfter } : {}), testMode: false });
     }
     const { data: settled, error: settleError } = await admin.rpc('settle_provider_live_checkout', {
       p_order_id: order.id, p_provider: 'cashfree', payment_id: provider.paymentId,

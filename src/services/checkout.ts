@@ -179,7 +179,7 @@ export async function createCashfreeLiveCheckout(cartId: string, requestKey: str
 
 export async function checkCashfreeLiveCheckout(cartId: string, requestKey: string): Promise<{
   status: 'creating_link' | 'link_created' | 'link_failed' | 'paid' | 'expired' | 'cancelled' | 'review_required';
-  reference: string; resumable: boolean;
+  reference: string; resumable: boolean; resumeAfter?: string;
 }> {
   const data = await invoke('cashfree-live-checkout', { action: 'status', cartId, requestKey });
   if (!data || typeof data !== 'object' || !('testMode' in data) || data.testMode !== false
@@ -191,7 +191,10 @@ export async function checkCashfreeLiveCheckout(cartId: string, requestKey: stri
     throw new Error('Invalid payment status. Contact Luvia before paying again.');
   }
   if (data.resumable && data.status !== 'link_created') throw new Error('Invalid payment status. Contact Luvia before paying again.');
-  return { status: data.status, reference: data.reference, resumable: data.resumable };
+  const resumeAfter = 'resumeAfter' in data && typeof data.resumeAfter === 'string'
+    && Number.isFinite(Date.parse(data.resumeAfter)) && !data.resumable && data.status === 'link_created'
+    ? data.resumeAfter : undefined;
+  return { status: data.status, reference: data.reference, resumable: data.resumable, ...(resumeAfter ? { resumeAfter } : {}) };
 }
 
 export async function verifyCheckoutPayment(payment: PaymentResponse, live = false): Promise<string> {

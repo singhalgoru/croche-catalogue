@@ -50,13 +50,42 @@ export async function createCashfreeLive(
   return order.payment_session_id;
 }
 
-export async function getCashfreeLiveStatus(credentials: CashfreeLiveCredentials, id: string, amountPaise: number) {
+export const CASHFREE_RESUME_GRACE_MS = 10 * 60 * 1000;
+const maxResumableAttempts = 3;
+const closedUnpaidStatuses = new Set(['FAILED', 'USER_DROPPED', 'CANCELLED', 'VOID', 'NOT_ATTEMPTED']);
+
+// Late bank/NPCI confirmations can turn a dropped UPI attempt into SUCCESS, so only
+// closed unpaid attempts that have settled for a grace period may be resumed.
+function resumeAvailableAt(payments: unknown[]): number | null {
+  if (payments.length === 0) return 0;
+  if (payments.length > maxResumableAttempts) return null;
+  let latest = 0;
+  for (const item of payments) {
+    if (!item || typeof item !== 'object') return null;
+    const payment = item as Record<string, unknown>;
+    if (typeof payment.payment_status !== 'string' || !closedUnpaidStatuses.has(payment.payment_status)) return null;
+    const times = [payment.payment_time, payment.payment_completion_time]
+      .filter((value): value is string => typeof value === 'string').map(value => Date.parse(value));
+    if (times.length === 0 || times.some(time => !Number.isFinite(time))) return null;
+    latest = Math.max(latest, ...times);
+  }
+  return latest + CASHFREE_RESUME_GRACE_MS;
+}
+
+export async function getCashfreeLiveStatus(
+  credentials: CashfreeLiveCredentials, id: string, amountPaise: number, now = Date.now(),
+): Promise<{ state: string; paymentId: string | null; resumable: boolean; resumeAfter?: string }> {
   validateOrder(id, amountPaise);
   const order = object(await request(credentials, `/orders/${id}`, { method: 'GET' }));
   const state = parseCashfreeOrder(order, id, amountPaise);
   if (state !== 'PAID' && state !== 'ACTIVE') return { state, paymentId: null, resumable: false };
   const payments = await request(credentials, `/orders/${id}/payments`, { method: 'GET' });
   if (!Array.isArray(payments)) throw new Error('Invalid Cashfree payment details.');
-  if (state === 'ACTIVE') return { state, paymentId: null, resumable: payments.length === 0 };
+  if (state === 'ACTIVE') {
+    const availableAt = resumeAvailableAt(payments);
+    if (availableAt === null) return { state, paymentId: null, resumable: false };
+    if (availableAt <= now) return { state, paymentId: null, resumable: true };
+    return { state, paymentId: null, resumable: false, resumeAfter: new Date(availableAt).toISOString() };
+  }
   return { state, paymentId: parseCashfreeCapturedPayment(payments, id, amountPaise), resumable: false };
 }

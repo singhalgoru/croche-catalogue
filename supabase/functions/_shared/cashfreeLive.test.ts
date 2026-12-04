@@ -35,7 +35,7 @@ it('checks the order and captured payment independently before reporting paid', 
 it('permits resuming only an active order with no payment attempts', async () => {
   const fetchMock = vi.fn()
     .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([]))
-    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([{ payment_status: 'PENDING' }]))
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([{ payment_status: 'PENDING', payment_time: '2026-01-01T00:00:00Z' }]))
     .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([{ payment_status: 'FAILED' }]))
     .mockResolvedValueOnce(ok({ ...order, order_status: 'EXPIRED' }))
     .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok({ error: 'invalid' }));
@@ -45,6 +45,25 @@ it('permits resuming only an active order with no payment attempts', async () =>
   expect((await getCashfreeLiveStatus(credentials, id, 55025)).resumable).toBe(false);
   expect((await getCashfreeLiveStatus(credentials, id, 55025)).resumable).toBe(false);
   await expect(getCashfreeLiveStatus(credentials, id, 55025)).rejects.toThrow('Invalid Cashfree payment details');
+});
+
+it('permits resuming closed unpaid attempts only after the late-confirmation grace period', async () => {
+  const attempt = { payment_status: 'USER_DROPPED', payment_time: '2026-01-01T10:00:00+05:30',
+    payment_completion_time: '2026-01-01T10:01:00+05:30' };
+  const completed = Date.parse(attempt.payment_completion_time);
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([attempt]))
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([attempt, { ...attempt, payment_status: 'FAILED' }]))
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([attempt, { ...attempt, payment_status: 'SUCCESS' }]))
+    .mockResolvedValueOnce(ok(order)).mockResolvedValueOnce(ok([attempt, attempt, attempt, attempt]));
+  vi.stubGlobal('fetch', fetchMock);
+  expect(await getCashfreeLiveStatus(credentials, id, 55025, completed + 9 * 60 * 1000)).toEqual({
+    state: 'ACTIVE', paymentId: null, resumable: false, resumeAfter: new Date(completed + 10 * 60 * 1000).toISOString() });
+  expect((await getCashfreeLiveStatus(credentials, id, 55025, completed + 10 * 60 * 1000)).resumable).toBe(true);
+  expect(await getCashfreeLiveStatus(credentials, id, 55025, completed + 60 * 60 * 1000))
+    .toEqual({ state: 'ACTIVE', paymentId: null, resumable: false });
+  expect(await getCashfreeLiveStatus(credentials, id, 55025, completed + 60 * 60 * 1000))
+    .toEqual({ state: 'ACTIVE', paymentId: null, resumable: false });
 });
 
 it('does not confirm a paid order with an uncaptured payment', async () => {

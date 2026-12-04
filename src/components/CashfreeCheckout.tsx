@@ -26,6 +26,7 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
   const [resumable, setResumable] = useState(false);
+  const [resumeAfter, setResumeAfter] = useState('');
   const [error, setError] = useState('');
   const [attempted, setAttempted] = useState(Boolean(recovery || confirmationRequest));
   const [checkAttempt, setCheckAttempt] = useState(0);
@@ -48,10 +49,12 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
         setReference(result.reference);
         setStatus(result.status);
         setResumable(result.resumable);
+        setResumeAfter(result.resumeAfter ?? '');
         setError('');
       } catch (failure) {
         if (active) {
           setResumable(false);
+          setResumeAfter('');
           setError(failure instanceof Error ? failure.message : 'Unable to confirm payment. Contact Luvia before paying again.');
         }
       } finally {
@@ -128,6 +131,10 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
         {reference && `Order ${reference}. `}Payment is not confirmed. If money was debited, contact Luvia before paying again.
       </p>}
       {checking && <p className="mt-2 text-xs">Checking payment status…</p>}
+      {attempted && !resumable && resumeAfter && !error && <p className="mt-2 text-sm">
+        Waiting for bank confirmation of the earlier attempt. If no payment is confirmed, you can resume payment here after{' '}
+        {new Date(resumeAfter).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Keep this page open.
+      </p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       {needsHelp && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)} target="_blank" rel="noopener noreferrer"
         className="mt-3 inline-flex min-h-11 items-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white">Get payment help on WhatsApp</a>}

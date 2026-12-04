@@ -6,6 +6,7 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
   let paid = false;
   let savedRequest = '';
   let createCount = 0;
+  let waitForBank = false;
   const scripts: string[] = [];
   await page.route('**/rest/v1/checkout_settings*', route => route.fulfill({
     json: { id: true, live_enabled: true, cashfree_live_enabled: true },
@@ -28,6 +29,11 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
       savedRequest = body.requestKey;
       createCount += 1;
       if (createCount === 2) paid = true;
+    }
+    if (body.action !== 'create' && waitForBank && !paid) {
+      waitForBank = false;
+      return route.fulfill({ json: { status: 'link_created', reference: 'LUV-CF', resumable: false,
+        resumeAfter: new Date(Date.now() + 5000).toISOString(), testMode: false } });
     }
     return route.fulfill({ json: body.action === 'create'
       ? { paymentSessionId: 'session_fixture', reference: 'LUV-CF', amount: 44900, testMode: false }
@@ -67,9 +73,12 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
   await action.click();
   await expect.poll(() => createCount).toBe(1);
   await expect.poll(() => scripts.length).toBe(1);
+  waitForBank = true;
   await page.goto(`./?checkout=confirmation&checkoutRequest=${savedRequest}`);
+  await expect(page.getByText(/Waiting for bank confirmation of the earlier attempt/)).toBeVisible();
   const resume = page.getByRole('button', { name: 'Resume secure payment' });
-  await expect(resume).toBeVisible();
+  await expect(resume).toBeVisible({ timeout: 10000 });
+  await expect(page.getByText(/Waiting for bank confirmation/)).toHaveCount(0);
   await expect(resume).toBeEnabled();
   if ((await page.viewportSize())!.width < 640) {
     await expect(resume.locator('..')).toHaveCSS('position', 'fixed');
