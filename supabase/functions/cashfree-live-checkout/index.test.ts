@@ -2,13 +2,14 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), clientRpc: vi.fn(), adminRpc: vi.fn(), from: vi.fn(),
-  create: vi.fn(), status: vi.fn() }));
+  create: vi.fn(), status: vi.fn(), releasable: vi.fn() }));
 vi.mock('https://esm.sh/@supabase/supabase-js@2', () => ({
   createClient: (_url: string, key: string) => key === 'anon'
     ? { auth: { getUser: mocks.getUser }, rpc: mocks.clientRpc }
     : { rpc: mocks.adminRpc, from: mocks.from },
 }));
-vi.mock('../_shared/cashfreeLive.ts', () => ({ createCashfreeLive: mocks.create, getCashfreeLiveStatus: mocks.status }));
+vi.mock('../_shared/cashfreeLive.ts', () => ({ createCashfreeLive: mocks.create, getCashfreeLiveStatus: mocks.status,
+  isCashfreeLiveReleasable: mocks.releasable }));
 
 const id = '11111111-1111-4111-8111-111111111111';
 const merchantId = 'LUVIA_' + 'a'.repeat(32);
@@ -37,6 +38,7 @@ beforeEach(() => {
     return { data: null, error: null };
   });
   mocks.create.mockResolvedValue('session_fixture');
+  mocks.releasable.mockResolvedValue(false);
   mocks.status.mockResolvedValue({ state: 'PAID', paymentId: '12345', resumable: false });
   mocks.from.mockImplementation(() => {
     const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: order, error: null }) };
@@ -93,6 +95,22 @@ it('does not offer an expired local checkout for resume even if Cashfree is acti
   expect(await (await handle(request('status'))).json()).toEqual({
     status: 'link_created', reference: 'LUV-EXAMPLE', resumable: false, testMode: false,
   });
+});
+
+it('releases an expired checkout only after Cashfree confirms it closed unpaid', async () => {
+  order.cashfree_order_id = merchantId;
+  order.status = 'expired';
+  order.expires_at = new Date(Date.now() - 11 * 60 * 1000).toISOString();
+  mocks.status.mockResolvedValue({ state: 'EXPIRED', paymentId: null, resumable: false });
+  expect(await (await handle(request('status'))).json()).toEqual({
+    status: 'expired', reference: 'LUV-EXAMPLE', resumable: false, testMode: false });
+  expect(mocks.adminRpc).not.toHaveBeenCalledWith('release_cashfree_live_checkout', expect.anything());
+  mocks.releasable.mockResolvedValue(true);
+  mocks.adminRpc.mockResolvedValue({ data: true, error: null });
+  expect(await (await handle(request('status'))).json()).toEqual({
+    status: 'cancelled', reference: 'LUV-EXAMPLE', resumable: false, testMode: false });
+  expect(mocks.releasable).toHaveBeenCalledWith({ clientId: 'client', clientSecret: 'secret' }, merchantId, 55025, order.expires_at);
+  expect(mocks.adminRpc).toHaveBeenCalledWith('release_cashfree_live_checkout', { p_order_id: id });
 });
 
 it('restores only the matching cart and refuses an uncertain provider payment', async () => {

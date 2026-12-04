@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, expect, it, vi } from 'vitest';
-import { createCashfreeLive, getCashfreeLiveStatus } from './cashfreeLive';
+import { createCashfreeLive, getCashfreeLiveStatus, isCashfreeLiveReleasable } from './cashfreeLive';
 
 const credentials = { clientId: 'client', clientSecret: 'secret' };
 const id = 'LUVIA_' + 'a'.repeat(32);
@@ -64,6 +64,25 @@ it('permits resuming closed unpaid attempts only after the late-confirmation gra
     .toEqual({ state: 'ACTIVE', paymentId: null, resumable: false });
   expect(await getCashfreeLiveStatus(credentials, id, 55025, completed + 60 * 60 * 1000))
     .toEqual({ state: 'ACTIVE', paymentId: null, resumable: false });
+});
+
+it('releases an expired order only when Cashfree closed it and every attempt ended unpaid', async () => {
+  const expiresAt = '2026-01-01T10:30:00+05:30';
+  const expiry = Date.parse(expiresAt);
+  const later = expiry + 11 * 60 * 1000;
+  const dropped = { payment_status: 'USER_DROPPED', payment_time: '2026-01-01T10:05:00+05:30' };
+  const fetchMock = vi.fn()
+    .mockResolvedValueOnce(ok({ ...order, order_status: 'EXPIRED' })).mockResolvedValueOnce(ok([dropped, dropped, dropped, dropped]))
+    .mockResolvedValueOnce(ok({ ...order, order_status: 'EXPIRED' })).mockResolvedValueOnce(ok([dropped, { payment_status: 'PENDING', payment_time: dropped.payment_time }]))
+    .mockResolvedValueOnce(ok(order))
+    .mockResolvedValueOnce(ok({ ...order, order_status: 'PAID' }));
+  vi.stubGlobal('fetch', fetchMock);
+  expect(await isCashfreeLiveReleasable(credentials, id, 55025, expiresAt, expiry + 5 * 60 * 1000)).toBe(false);
+  expect(fetchMock).not.toHaveBeenCalled();
+  expect(await isCashfreeLiveReleasable(credentials, id, 55025, expiresAt, later)).toBe(true);
+  expect(await isCashfreeLiveReleasable(credentials, id, 55025, expiresAt, later)).toBe(false);
+  expect(await isCashfreeLiveReleasable(credentials, id, 55025, expiresAt, later)).toBe(false);
+  expect(await isCashfreeLiveReleasable(credentials, id, 55025, expiresAt, later)).toBe(false);
 });
 
 it('does not confirm a paid order with an uncaptured payment', async () => {

@@ -7,9 +7,10 @@ const mocks = vi.hoisted(() => ({ recovery: vi.fn(), status: vi.fn() }));
 vi.mock('../services/checkout', () => ({ fetchLiveCheckoutRecovery: mocks.recovery, fetchLiveCheckoutStatus: mocks.status }));
 vi.mock('./RazorpayCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
   <button onClick={onAttempt}>Open Razorpay</button> }));
-vi.mock('./CashfreeCheckout', () => ({ default: ({ onAttempt, recovery, stickyActions }: {
-  onAttempt: () => void; recovery: { requestKey: string } | null; stickyActions?: boolean;
+vi.mock('./CashfreeCheckout', () => ({ default: ({ onAttempt, onReleased, recovery, stickyActions }: {
+  onAttempt: () => void; onReleased?: () => void; recovery: { requestKey: string } | null; stickyActions?: boolean;
 }) => <><button onClick={onAttempt}>Open Cashfree</button>
+  <button onClick={onReleased}>Release Cashfree</button>
   {recovery && <span>Recovered {recovery.requestKey}</span>}
   {stickyActions && <span>Sticky actions</span>}</> }));
 const cart: Cart = { id: 'cart', reference: 'CRT', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null, items: [] };
@@ -65,6 +66,18 @@ it('does not use a different pending checkout for confirmation recovery', async 
   render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} confirmationOnly confirmationRequest="key" />);
   expect(await screen.findByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
   expect(screen.queryByText('Recovered other')).toBeNull();
+});
+
+it('reloads recovery and unlocks new payment after an expired Cashfree checkout is released', async () => {
+  mocks.recovery.mockResolvedValueOnce({ requestKey: 'key', status: 'review_required', reference: 'LUV-1', cartMatches: true, provider: 'cashfree' })
+    .mockResolvedValueOnce(null);
+  render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
+  expect(await screen.findByText('Recovered key')).toBeTruthy();
+  expect(screen.queryByRole('radio', { name: 'Razorpay' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Release Cashfree' }));
+  expect(await screen.findByRole('radio', { name: 'Cashfree' })).toBeTruthy();
+  expect(screen.queryByText('Recovered key')).toBeNull();
+  expect(mocks.recovery).toHaveBeenCalledTimes(2);
 });
 
 it('passes sticky review actions through to Cashfree', async () => {

@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { cors, json, uuid } from '../_shared/razorpay.ts';
-import { createCashfreeLive, getCashfreeLiveStatus } from '../_shared/cashfreeLive.ts';
+import { createCashfreeLive, getCashfreeLiveStatus, isCashfreeLiveReleasable } from '../_shared/cashfreeLive.ts';
 
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
@@ -89,6 +89,13 @@ Deno.serve(async request => {
     if (!order) return json({ error: 'Checkout not found.' }, 404);
     if (order.status === 'paid') return json({ status: 'paid', reference: order.reference, resumable: false, testMode: false });
     if (!order.cashfree_order_id) return json({ status: order.status, reference: order.reference, resumable: false, testMode: false });
+    if ((order.status === 'expired' || order.status === 'link_created') && typeof order.expires_at === 'string'
+      && new Date(order.expires_at).getTime() <= Date.now()
+      && await isCashfreeLiveReleasable(credentials, order.cashfree_order_id, order.total_paise, order.expires_at)) {
+      const { data: released, error: releaseError } = await admin.rpc('release_cashfree_live_checkout', { p_order_id: order.id });
+      if (releaseError) throw new Error('Unable to release expired checkout.');
+      if (released === true) return json({ status: 'cancelled', reference: order.reference, resumable: false, testMode: false });
+    }
     const provider = await getCashfreeLiveStatus(credentials, order.cashfree_order_id, order.total_paise);
     if (provider.state !== 'PAID' || !provider.paymentId) {
       const expiresAt = typeof order.expires_at === 'string' ? new Date(order.expires_at).getTime() : 0;

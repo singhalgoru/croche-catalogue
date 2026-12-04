@@ -24,7 +24,7 @@ update public.products set published=true,show_price=true,minimum_order_quantity
 update public.product_variants set price=500,available_quantity=3,in_stock=true where id=(select variant_id from cashfree_fixture);
 set local role service_role;
 do $$
-declare f record; o public.payment_orders; late public.payment_orders; changed public.payment_orders;
+declare f record; o public.payment_orders; late public.payment_orders; changed public.payment_orders; released public.payment_orders;
   coupon public.welcome_coupons; changed_cart uuid; result jsonb; rejected boolean;
 begin
   select * into f from cashfree_fixture;
@@ -103,6 +103,26 @@ begin
   if result->>'status'<>'paid' or (select quantity from public.cart_items where cart_id=changed_cart)<>2 then
     raise exception 'FAIL: payment did not preserve the edited cart.';
   end if;
+  update public.cart_items set quantity=1 where cart_id=changed_cart;
+  released:=public.prepare_cashfree_live_checkout(changed_cart,f.owner_id,gen_random_uuid());
+  released:=public.claim_cashfree_live_checkout(released.id);
+  perform public.register_cashfree_live_session(released.id,'session_releasefixture');
+  update public.payment_orders set expires_at=now()-interval '5 minutes',status='expired' where id=released.id;
+  if public.release_cashfree_live_checkout(released.id) then raise exception 'FAIL: released inside the grace period.'; end if;
+  rejected:=false;
+  begin perform public.prepare_cashfree_live_checkout(changed_cart,f.owner_id,gen_random_uuid());
+  exception when others then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: claimed expired checkout did not block a new payment.'; end if;
+  update public.payment_orders set expires_at=now()-interval '11 minutes' where id=released.id;
+  if not public.release_cashfree_live_checkout(released.id)
+    or (select status from public.payment_orders where id=released.id)<>'cancelled'
+    or (select provider_claimed_at from public.payment_orders where id=released.id) is not null then
+    raise exception 'FAIL: verified expired checkout was not released.';
+  end if;
+  if public.release_cashfree_live_checkout(released.id) then raise exception 'FAIL: release was repeated.'; end if;
+  perform public.prepare_cashfree_live_checkout(changed_cart,f.owner_id,gen_random_uuid());
+  result:=public.settle_provider_live_checkout(released.id,'cashfree','13579',50000,'INR');
+  if result->>'status'<>'review_required' then raise exception 'FAIL: late payment on a released checkout was confirmed.'; end if;
 end $$;
 reset role;
 select set_config('request.jwt.claims',json_build_object('sub',(select other_id from cashfree_fixture),'role','authenticated')::text,true);

@@ -56,9 +56,9 @@ const closedUnpaidStatuses = new Set(['FAILED', 'USER_DROPPED', 'CANCELLED', 'VO
 
 // Late bank/NPCI confirmations can turn a dropped UPI attempt into SUCCESS, so only
 // closed unpaid attempts that have settled for a grace period may be resumed.
-function resumeAvailableAt(payments: unknown[]): number | null {
+function resumeAvailableAt(payments: unknown[], limit = maxResumableAttempts): number | null {
   if (payments.length === 0) return 0;
-  if (payments.length > maxResumableAttempts) return null;
+  if (payments.length > limit) return null;
   let latest = 0;
   for (const item of payments) {
     if (!item || typeof item !== 'object') return null;
@@ -88,4 +88,21 @@ export async function getCashfreeLiveStatus(
     return { state, paymentId: null, resumable: false, resumeAfter: new Date(availableAt).toISOString() };
   }
   return { state, paymentId: parseCashfreeCapturedPayment(payments, id, amountPaise), resumable: false };
+}
+
+// An expired checkout may be released for a fresh payment only when Cashfree has closed
+// the order and every attempt ended unpaid at least one grace period ago.
+export async function isCashfreeLiveReleasable(
+  credentials: CashfreeLiveCredentials, id: string, amountPaise: number, expiresAt: string, now = Date.now(),
+): Promise<boolean> {
+  validateOrder(id, amountPaise);
+  const expiry = Date.parse(expiresAt);
+  if (!Number.isFinite(expiry) || expiry + CASHFREE_RESUME_GRACE_MS > now) return false;
+  const order = object(await request(credentials, `/orders/${id}`, { method: 'GET' }));
+  const state = parseCashfreeOrder(order, id, amountPaise);
+  if (state !== 'EXPIRED' && state !== 'TERMINATED') return false;
+  const payments = await request(credentials, `/orders/${id}/payments`, { method: 'GET' });
+  if (!Array.isArray(payments)) throw new Error('Invalid Cashfree payment details.');
+  const availableAt = resumeAvailableAt(payments, Number.MAX_SAFE_INTEGER);
+  return availableAt !== null && availableAt <= now;
 }

@@ -16,10 +16,11 @@ interface Props {
   stickyActions?: boolean;
   onAttempt: () => void;
   onConfirmed?: (requestId: string | undefined, purchasedCart: Cart) => void;
+  onReleased?: () => void;
 }
 
 export default function CashfreeCheckout({ cart, disabled, allowNewPayments, recovery, confirmationRequest,
-  confirmationOnly = false, stickyActions = false, onAttempt, onConfirmed }: Props) {
+  confirmationOnly = false, stickyActions = false, onAttempt, onConfirmed, onReleased }: Props) {
   const [requestKey, setRequestKey] = useState(confirmationRequest ?? recovery?.requestKey ?? '');
   const [reference, setReference] = useState(recovery?.reference ?? '');
   const [status, setStatus] = useState(recovery?.status ?? '');
@@ -35,6 +36,11 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
   const purchaseCart = useRef(cart);
   const confirmedCallback = useRef(onConfirmed);
   useEffect(() => { confirmedCallback.current = onConfirmed; }, [onConfirmed]);
+  const releasedCallback = useRef(onReleased);
+  useEffect(() => { releasedCallback.current = onReleased; }, [onReleased]);
+  useEffect(() => {
+    if (status === 'cancelled' && attempted && !confirmationOnly) releasedCallback.current?.();
+  }, [status, attempted, confirmationOnly]);
 
   useEffect(() => {
     if (!requestKey || status === 'paid') return;
@@ -134,6 +140,13 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
       {attempted && !resumable && resumeAfter && !error && <p className="mt-2 text-sm">
         Waiting for bank confirmation of the earlier attempt. If no payment is confirmed, you can resume payment here after{' '}
         {new Date(resumeAfter).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}. Keep this page open.
+      </p>}
+      {attempted && status === 'expired' && !error && <p className="mt-2 text-sm">
+        This checkout has expired. We are confirming with the bank that no payment was made; you can then start a new payment
+        here, usually within 10 minutes of expiry. Keep this page open.
+      </p>}
+      {attempted && status === 'cancelled' && confirmationOnly && <p className="mt-2 text-sm">
+        This earlier checkout closed without payment. Return to your cart to start a new payment.
       </p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
       {needsHelp && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)} target="_blank" rel="noopener noreferrer"

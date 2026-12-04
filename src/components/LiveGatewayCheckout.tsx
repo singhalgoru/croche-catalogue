@@ -85,6 +85,7 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
       onAttempt={lockProvider} onConfirmed={onConfirmed} />
       : <CashfreeCheckout cart={cart} disabled={disabled} allowNewPayments={settings.cashfree} recovery={recovery}
         confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
-        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed} />}
+        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed}
+        onReleased={() => { setLocked(false); setRecovery(null); setAttempt(value => value + 1); }} />}
   </>;
 }
