@@ -2,10 +2,12 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import DtdcSandbox from './DtdcSandbox';
 import { bookDtdcTest, clearDtdcTest, listDtdcTests, trackDtdcTest } from '../../services/dtdcSandbox';
+import { quoteDtdcRate } from '../../services/dtdcRateQuote';
 
 vi.mock('../../services/dtdcSandbox', () => ({
   bookDtdcTest: vi.fn(), clearDtdcTest: vi.fn(), labelDtdcTest: vi.fn(), listDtdcTests: vi.fn(), trackDtdcTest: vi.fn(),
 }));
+vi.mock('../../services/dtdcRateQuote', () => ({ quoteDtdcRate: vi.fn() }));
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => { cleanup(); vi.resetAllMocks(); });
 const open = () => fireEvent.click(screen.getByText('DTDC sandbox tests'));
@@ -50,4 +52,26 @@ it('shows provider errors and tracking status', async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('Tracking unavailable');
   fireEvent.click(track);
   expect((await screen.findByRole('status')).textContent).toContain('Booked');
+});
+
+it('requires explicit production confirmation and displays the live quote response', async () => {
+  vi.mocked(listDtdcTests).mockResolvedValue([]);
+  vi.mocked(quoteDtdcRate).mockResolvedValue({ status: true, serviceCode: [{ serviceCode: 'P7X', totalAmount: '123.00' }] });
+  render(<DtdcSandbox />);
+  open();
+  await screen.findByText('No DTDC test bookings yet.');
+
+  const submit = screen.getByRole('button', { name: 'Get live rate quote' });
+  expect(submit).toHaveProperty('disabled', true);
+  fireEvent.change(screen.getByLabelText('Origin pincode'), { target: { value: '500032' } });
+  fireEvent.change(screen.getByLabelText('Destination pincode'), { target: { value: '400001' } });
+  fireEvent.change(screen.getByLabelText('Weight (kg)'), { target: { value: '0.5' } });
+  fireEvent.change(screen.getByLabelText('Invoice value (INR)'), { target: { value: '1100' } });
+  fireEvent.click(screen.getByRole('checkbox', { name: /production rate API/ }));
+  fireEvent.click(submit);
+
+  await waitFor(() => expect(quoteDtdcRate).toHaveBeenCalledWith(expect.objectContaining({
+    originPincode: '500032', destPincode: '400001', weight: 0.5, invoiceValue: 1100, pieces: 1,
+  })));
+  expect((await screen.findByRole('status')).textContent).toContain('P7X');
 });
