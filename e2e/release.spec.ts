@@ -696,13 +696,19 @@ test('international quote page selects products and quantities and prepares emai
   await expect(footer.getByRole('link', { name: 'International quotes', exact: true })).toHaveAttribute('href', '/international-quote/');
 });
 
-test('shared pages show bulk gifting beside collaboration without duplicating the enquiry page', async ({ page }) => {
+test('homepage and shared pages link to bulk gifting without duplicating the enquiry page', async ({ page }) => {
   for (const pathname of ['/', '/p/rose-charm/', '/collections/', '/featured/', '/about/', '/faq/']) {
     await page.goto(pathname);
     await expect(page.getByRole('region', { name: 'Create with Luvia', exact: true })).toHaveCount(1);
     const invitation = page.getByRole('region', { name: 'Bulk Orders & Corporate Gifting', exact: true });
-    await expect(invitation).toHaveCount(1);
-    await expect(invitation.getByRole('link', { name: 'Explore bulk gifting' })).toHaveAttribute('href', '/bulk-orders/');
+    if (pathname === '/') {
+      await expect(invitation).toHaveCount(0);
+      const tiles = page.getByRole('region', { name: 'Explore gifting and customisation' });
+      await expect(tiles.getByRole('link', { name: /Bulk orders & gifting/ })).toHaveAttribute('href', '/bulk-orders/');
+    } else {
+      await expect(invitation).toHaveCount(1);
+      await expect(invitation.getByRole('link', { name: 'Explore bulk gifting' })).toHaveAttribute('href', '/bulk-orders/');
+    }
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   }
   await page.getByRole('link', { name: 'Explore bulk gifting', exact: true }).click();
