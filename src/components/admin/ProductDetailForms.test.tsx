@@ -261,7 +261,7 @@ describe('Product detail admin integration', () => {
     try {
       render(<ProductUploadForm categories={['Home']} onPublished={refresh} />);
       await screen.findByDisplayValue('Coaster');
-      fireEvent.submit(screen.getByRole('button', { name: 'Publish product with 1 variant' }).closest('form')!);
+      fireEvent.submit((await screen.findByRole('button', { name: 'Publish product with 1 variant' })).closest('form')!);
       await screen.findByRole('button', { name: 'Retry catalogue refresh' });
       expect(deleteSharedProductDraft).toHaveBeenCalledWith('published-draft');
       expect(publishProduct).toHaveBeenCalledTimes(1);
