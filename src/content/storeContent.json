@@ -1,4 +1,5 @@
 {
+  "collaborationMessage": "Hi Luvia! I'd like to explore working with you as a maker, content creator or partner.\n\nMy name / brand: \nInterested in: \nAbout my work: \nPhotos or portfolio link: ",
   "homepage": {
     "title": "Premium Handmade Crochet Gifts & Accessories India | Luvia",
     "headline": "Premium Handmade Crochet Gifts, Accessories & Cute Creations",
@@ -114,6 +115,8 @@
     "teaser": {
       "title": "The driving force behind Luvia",
       "text": "After a 20-year corporate career, Tanushree Mithal chose to follow her creative passion. Discover how that new chapter became Luvia, a brand rooted in handmade craft and a purpose to support local artisans.",
+      "mobileText": "After 20 years in corporate life, Tanushree followed her passion for handmade craft and supporting local artisans.",
+      "communityLabel": "A growing community of artisans",
       "linkLabel": "Read the story behind Luvia"
     },
     "sections": [

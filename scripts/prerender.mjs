@@ -508,6 +508,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
   const latestVariant = latest?.variants.find(item => item.inStock && item.availableQuantity > 0);
   const latestImage = latestVariant?.image || latest?.image;
   const customisationUrl = `https://wa.me/${whatsappContactDetails(whatsappNumber).digits}?text=${encodeURIComponent(storeContent.customisation.message)}`;
+  const collaborationUrl = `https://wa.me/${whatsappContactDetails(whatsappNumber).digits}?text=${encodeURIComponent(storeContent.collaborationMessage)}`;
   const firstProductId = orderedProducts[0]?.id;
   const groups = groupByCategory(orderedProducts);
   const categories = groups.map(([category]) => category);
@@ -562,12 +563,12 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
       `The catalogue has ${products.length} handmade crochet products across ${categories.length} categories: ${categories.join(', ')}. Add your favourites to the cart, review delivery and pay securely online.`,
     )}</p>`,
     `<section aria-labelledby="brand-story-teaser-title"><img src="${escapeHtml(storeContent.brandStory.portrait.thumbnail)}" alt="${escapeHtml(storeContent.brandStory.portrait.alt)}" width="150" height="200" draggable="false" style="pointer-events:none;user-select:none;-webkit-touch-callout:none"><h2 id="brand-story-teaser-title">${escapeHtml(storeContent.brandStory.teaser.title)}<sup aria-hidden="true">™</sup></h2>`,
-    `<p>${escapeHtml(storeContent.brandStory.teaser.text)}</p><a href="/about/">${escapeHtml(storeContent.brandStory.teaser.linkLabel)}</a></section>`,
+    `<p>${escapeHtml(storeContent.brandStory.teaser.text)}</p><p>${escapeHtml(storeContent.brandStory.teaser.communityLabel)}</p><a href="/about/">${escapeHtml(storeContent.brandStory.teaser.linkLabel)}</a> · <a href="#collaborate">Create with Luvia</a></section>`,
     '<section aria-labelledby="collections-heading"><h2 id="collections-heading">Explore collections</h2>',
     `<nav aria-label="Explore collections"><ul>${collectionNames.map(name =>
       `<li><a href="${collectionPath(name)}">${escapeHtml(name)}</a></li>`).join('')}</ul></nav></section>`,
     latest && latestImage ? `<section aria-labelledby="latest-product-title"><p>${escapeHtml(wording?.eyebrow || 'Product spotlight')}</p><h2 id="latest-product-title">${wording?.heading ? escapeHtml(wording.heading) : 'Latest from Luvia<sup aria-hidden="true">™</sup>'}</h2><a href="/p/${escapeHtml(toProductSlug(latest))}/"><img src="${escapeHtml(getProductImageUrl(latestImage, 480))}" alt="${escapeHtml(latest.name)}" width="160" height="160" loading="lazy"><span>${escapeHtml(latest.name)}</span></a>${wording?.description ? `<p>${escapeHtml(wording.description)}</p>` : ''}<a href="/p/${escapeHtml(toProductSlug(latest))}/">${escapeHtml(wording?.link_label || 'Explore this piece')}</a></section>` : '',
-    `<section aria-labelledby="customisation-title"><h2 id="customisation-title">${escapeHtml(storeContent.customisation.title)}</h2><p>${escapeHtml(storeContent.customisation.description)}</p><a href="${escapeHtml(customisationUrl)}">${escapeHtml(storeContent.customisation.linkLabel)}</a></section>`,
+    `<section aria-label="Explore gifting and customisation"><p><a href="${escapeHtml(storeContent.giftGuide.path)}">Festive &amp; wedding gifts — Browse the gift guide</a></p><p><a id="bulk-orders" href="${escapeHtml(bulkOrders.path)}">Bulk orders &amp; gifting — Request a quote</a></p><p><a href="${escapeHtml(customisationUrl)}">Make it your own — Chat on WhatsApp</a></p></section>`,
     sections,
     '<section aria-labelledby="ordering-guide-title">',
     '<h2 id="ordering-guide-title">How ordering and delivery work</h2>',
@@ -581,9 +582,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     `<p>${escapeHtml(storeContent.orderingDisclosure.price)}</p>`,
     '<p><a href="mailto:orders@luviacreations.com">Email about an order</a></p>',
     '</section>',
-    `<section id="bulk-orders" aria-labelledby="bulk-orders-heading"><h2 id="bulk-orders-heading">${escapeHtml(bulkOrders.title)}</h2>`,
-    `<p>${escapeHtml(bulkOrders.invitation)}</p>`,
-    `<p><a href="${bulkOrders.path}">${escapeHtml(bulkOrders.invitationCta)}</a></p></section>`,
+    `<section id="collaborate"><h2>Create with Luvia<sup aria-hidden="true">™</sup></h2><p>We welcome expressions of interest from crochet makers, content creators and brands who would like to grow with Luvia.</p><a href="${escapeHtml(collaborationUrl)}">Introduce yourself</a></section>`,
     '</main>',
     `<footer><a href="/collections/">Explore collections</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/return-policy/">Return and refund policy</a> · <a href="/terms-and-conditions/">Terms &amp; Conditions</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a> · <a href="/international-quote/">International quotes</a> · ${renderGoogleReviewLink()}</footer>`,
     '</div>',

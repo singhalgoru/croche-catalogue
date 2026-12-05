@@ -104,6 +104,9 @@ describe('fetchProducts', () => {
   it('links the founder teaser to About without a homepage LinkedIn link', () => {
     const shell = renderShell([product]);
     expect(shell).toContain('The driving force behind Luvia<sup aria-hidden="true">™</sup>');
+    expect(shell).toContain('A growing community of artisans');
+    expect(shell).toContain('href="#collaborate"');
+    expect(shell).toContain('id="collaborate"');
     expect(shell).toContain('href="/about/"');
     expect(shell).not.toContain('linkedin.com/in/tanushreemithal');
   });
@@ -395,16 +398,15 @@ describe('renderShell', () => {
     expect(shell).toContain('hand-crocheted ivory roses');
   });
 
-  it('renders a compact bulk gifting invitation without JavaScript', () => {
+  it('renders campaign links without duplicate bulk gifting blocks', () => {
     const html = renderShell([product]);
     const page = new DOMParser().parseFromString(html, 'text/html');
-    const section = page.querySelector('#bulk-orders')!;
-    expect(section.textContent).toContain('Bulk Orders & Corporate Gifting');
-    expect(section.textContent).toContain('Gifting for a team or celebration? Make it personal with handmade crochet.');
-    expect(section.querySelectorAll('a')).toHaveLength(1);
-    expect(section.querySelector('a')?.textContent).toBe('Explore bulk gifting');
-    expect(section.querySelector('a')?.getAttribute('href')).toBe('/bulk-orders/');
-    expect(section.textContent).not.toContain('Sending an enquiry');
+    const section = page.querySelector('[aria-label="Explore gifting and customisation"]')!;
+    expect(section.querySelectorAll('a')).toHaveLength(3);
+    expect(section.querySelector('#bulk-orders')?.getAttribute('href')).toBe('/bulk-orders/');
+    expect(section.querySelector('a[href="/crochet-gift-guide/"]')).toBeTruthy();
+    expect(section.querySelector('a[href^="https://wa.me/"]')).toBeTruthy();
+    expect(page.querySelectorAll('#bulk-orders')).toHaveLength(1);
     expect(page.querySelector('footer a[href="/bulk-orders/"]')).toBeTruthy();
   });
   it('includes the shopping and gifting introduction without JavaScript', () => {

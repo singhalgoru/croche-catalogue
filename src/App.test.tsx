@@ -113,16 +113,22 @@ describe('Hybrid product navigation', () => {
     const spotlight = screen.getByRole('region', { name: 'Latest from Luvia' });
     const featured = screen.getByRole('region', { name: 'Featured products' });
     const instagram = screen.getByRole('region', { name: 'Instagram feed test stub' });
-    const customisation = screen.getByRole('region', { name: 'Make it your own' });
+    const campaigns = screen.getByRole('region', { name: 'Explore gifting and customisation' });
     const catalogueHeading = screen.getByRole('heading', { name: 'Shop the Collection' });
     const customerLove = screen.getByRole('region', { name: 'Customer Love test stub' });
     const founder = screen.getByRole('heading', { name: storeContent.brandStory.teaser.title });
     const collections = screen.getByRole('navigation', { name: 'Explore collections' });
+    expect(within(founder.closest('section')!).getByText('A growing community of artisans')).toBeTruthy();
+    expect(within(founder.closest('section')!).getByRole('link', { name: /Create with Luvia/ }).getAttribute('href')).toBe('#collaborate');
+    expect(document.getElementById('collaborate')).not.toBeNull();
     expect(founder.compareDocumentPosition(collections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(spotlight.compareDocumentPosition(featured) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(featured.nextElementSibling).toBe(instagram);
-    expect(featured.compareDocumentPosition(customisation) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(customisation.compareDocumentPosition(catalogueHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(spotlight.compareDocumentPosition(campaigns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(campaigns.compareDocumentPosition(featured) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(screen.queryByRole('region', { name: 'Make it your own' })).toBeNull();
+    expect(screen.queryByRole('region', { name: 'Bulk orders & corporate gifting' })).toBeNull();
+    expect(featured.compareDocumentPosition(catalogueHeading) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(catalogueHeading.compareDocumentPosition(customerLove) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   });
   it.each(['collaborate', 'bulk-orders', 'products'])('anchors #%s after delayed catalogue loading while retaining PWA parameters', async id => {
@@ -187,8 +193,9 @@ describe('Hybrid product navigation', () => {
     const teaser = screen.getByRole('region', { name: storeContent.brandStory.teaser.title });
     expect(teaser.querySelector('h2')?.textContent).toBe(`${storeContent.brandStory.teaser.title}™`);
     expect(within(teaser).getByText(storeContent.brandStory.teaser.text)).toBeTruthy();
+    expect(within(teaser).getByText(storeContent.brandStory.teaser.mobileText)).toBeTruthy();
     expect(within(teaser).getByRole('img', { name: storeContent.brandStory.portrait.alt }).getAttribute('src')).toBe(storeContent.brandStory.portrait.thumbnail);
-    expect(within(teaser).getByRole('link', { name: storeContent.brandStory.teaser.linkLabel }).getAttribute('href')).toBe('/about/');
+    expect(within(teaser).getByRole('link', { name: /Read.*story/ }).getAttribute('href')).toBe('/about/');
     expect(within(teaser).queryByRole('link', { name: 'Connect with Tanushree on LinkedIn' })).toBeNull();
     expect(teaser.parentElement?.firstElementChild).toBe(teaser);
   });

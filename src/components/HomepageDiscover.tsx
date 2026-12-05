@@ -12,14 +12,23 @@ import { productImageProtection } from '../utils/imageProtection';
 import CartIconButton from './CartIconButton';
 import { richTextToPlainText } from '../utils/richText';
 
-export function HomepageCustomisation() {
-  return <section aria-labelledby="customisation-title" className="flex flex-col items-start justify-center gap-3 rounded-2xl border border-mustard/40 bg-cream-dark p-5 text-cocoa sm:p-7">
-    <p className="text-xs font-semibold uppercase tracking-wider">Thoughtfully handmade</p>
-    <h2 id="customisation-title" className="font-heading text-2xl font-bold">{storeContent.customisation.title}</h2>
-    <p className="text-sm leading-relaxed">{storeContent.customisation.description}</p>
-    <a href={getHomepageCustomisationWhatsAppLink()} target="_blank" rel="noopener noreferrer"
-      className="inline-flex min-h-11 items-center rounded-full bg-cocoa px-5 py-3 text-sm font-semibold text-cream">
-      {storeContent.customisation.linkLabel}
+export function HomepageCampaignTiles() {
+  const tileClass = 'flex min-h-36 flex-col justify-end rounded-2xl border border-cocoa/15 p-5 text-cocoa transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa';
+  return <section aria-label="Explore gifting and customisation" className="grid gap-3 sm:grid-cols-3">
+    <a href={storeContent.giftGuide.path} className={`${tileClass} bg-[#f8dcd2]`}>
+      <span className="text-xs font-bold uppercase tracking-wider text-cocoa/70">Gifting</span>
+      <span className="font-heading text-xl font-bold">Festive &amp; wedding gifts</span>
+      <span className="text-sm font-bold">Browse the gift guide &rarr;</span>
+    </a>
+    <a id="bulk-orders" href="/bulk-orders/" className={`${tileClass} scroll-mt-24 bg-[#f6e7b5]`}>
+      <span className="text-xs font-bold uppercase tracking-wider text-cocoa/70">Corporate</span>
+      <span className="font-heading text-xl font-bold">Bulk orders &amp; gifting</span>
+      <span className="text-sm font-bold">Request a quote &rarr;</span>
+    </a>
+    <a href={getHomepageCustomisationWhatsAppLink()} target="_blank" rel="noopener noreferrer" className={`${tileClass} bg-[#dfe8d2]`}>
+      <span className="text-xs font-bold uppercase tracking-wider text-cocoa/70">Personal</span>
+      <span className="font-heading text-xl font-bold">Make it your own</span>
+      <span className="text-sm font-bold">Chat on WhatsApp &rarr;</span>
     </a>
   </section>;
 }

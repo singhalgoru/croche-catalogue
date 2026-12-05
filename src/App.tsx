@@ -15,7 +15,7 @@ import Bestsellers from './components/Bestsellers';
 import CustomerLove from './components/CustomerLove';
 import InstagramFeed from './components/InstagramFeed';
 import ProductCarousel from './components/ProductCarousel';
-import { HomepageCustomisation, HomepageSpotlight } from './components/HomepageDiscover';
+import { HomepageCampaignTiles, HomepageSpotlight } from './components/HomepageDiscover';
 import { useSpotlightSettings } from './hooks/useSpotlightSettings';
 import { getFeaturedProducts, productCollections } from './utils/productCollections.js';
 import CategoryTiles from './components/CategoryTiles';
@@ -933,12 +933,23 @@ function App() {
       <main className="max-w-6xl w-full mx-auto px-4 py-3 sm:py-8 flex-1 space-y-3 sm:space-y-6">
         {effectiveActiveCategory === 'All' && !query.trim() && <section aria-labelledby="brand-story-teaser-title" className="grid grid-cols-[80px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 rounded-2xl border border-mustard/40 bg-white/70 p-4 text-cocoa sm:grid-cols-[128px_minmax(0,1fr)] sm:p-6">
           <img {...productImageProtection} src={storeContent.brandStory.portrait.thumbnail} alt={storeContent.brandStory.portrait.alt} width={150} height={200}
-            className="row-span-2 w-full rounded-xl sm:row-span-4" decoding="async" />
+            className="row-span-2 w-full rounded-xl sm:row-span-5" decoding="async" />
           <p className="text-xs font-semibold uppercase tracking-wider">Meet Luvia &amp; our founder</p>
           <h2 id="brand-story-teaser-title" className="font-heading text-xl font-bold sm:text-2xl">{storeContent.brandStory.teaser.title}<sup aria-hidden="true">™</sup></h2>
-          <p className="col-span-2 text-sm leading-relaxed sm:col-span-1 sm:col-start-2">{storeContent.brandStory.teaser.text}</p>
-          <div className="col-span-2 sm:col-span-1 sm:col-start-2 sm:mt-1">
-            <a href="/about/" className="inline-flex min-h-11 items-center rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream hover:bg-cocoa-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">{storeContent.brandStory.teaser.linkLabel}</a>
+          <p className="col-span-2 text-sm leading-relaxed sm:col-span-1 sm:col-start-2">
+            <span className="sm:hidden">{storeContent.brandStory.teaser.mobileText}</span>
+            <span className="hidden sm:inline">{storeContent.brandStory.teaser.text}</span>
+          </p>
+          <p className="col-span-2 w-fit rounded-full border border-mustard bg-mustard/20 px-3 py-1 text-sm font-bold sm:col-span-1 sm:col-start-2">
+            {storeContent.brandStory.teaser.communityLabel}
+          </p>
+          <div className="col-span-2 flex flex-wrap items-center gap-x-4 gap-y-1 sm:col-span-1 sm:col-start-2 sm:mt-1">
+            <a href="/about/" className="inline-flex min-h-11 items-center rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream hover:bg-cocoa-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
+              <span className="sm:hidden">Read our story</span><span className="hidden sm:inline">{storeContent.brandStory.teaser.linkLabel}</span>
+            </a>
+            <a href="#collaborate" className="inline-flex min-h-11 items-center text-sm font-semibold text-cocoa underline underline-offset-4 hover:text-cocoa-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
+              Create with Luvia &rarr;
+            </a>
           </div>
         </section>}
         {categories.length > 0 && (!isLoading || hasCatalogueSnapshot) && effectiveActiveCategory === 'All' && !query.trim() &&
@@ -946,12 +957,12 @@ function App() {
         {effectiveActiveCategory === 'All' && !query.trim() && <HomepageSpotlight products={products} settings={spotlightSettings} onSelect={selectProduct}
           onAddToCart={async (product, variant) => Boolean(await cart.addItem(product, variant))}
           isCartBusy={cart.isBusy || isLoading} />}
+        {effectiveActiveCategory === 'All' && !query.trim() && <HomepageCampaignTiles />}
         {effectiveActiveCategory === 'All' && !query.trim() && <Bestsellers products={products} initialIds={initialBestsellerIds} onSelect={selectProduct} />}
         {effectiveActiveCategory === 'All' && !query.trim() && <ProductCarousel products={getFeaturedProducts(products)}
           onSelect={selectProduct} title={productCollections[1].title} label="featured product"
           viewAll={productCollections[1].path} description={productCollections[1].description} />}
         {window.location.pathname === '/' && isDefaultCatalogueView && <InstagramFeed products={products} />}
-        {effectiveActiveCategory === 'All' && !query.trim() && <HomepageCustomisation />}
           <div
             ref={catalogueToolsRef}
             className={`space-y-3 sm:sticky sm:top-0 sm:z-30 sm:-mx-4 sm:border-b sm:border-mustard/30 sm:bg-cream/95 sm:px-4 sm:py-3 sm:backdrop-blur-md ${categories.length > 0 ? 'lg:top-14' : ''}`}
@@ -1048,7 +1059,7 @@ function App() {
       </main>
       )}
 
-      <Footer />
+      <Footer showBulkOrders={Boolean(pageReference || watchReference || effectiveActiveCategory !== 'All' || query.trim())} />
       {(!selectedProduct || pageReference) && <BackToTopButton raised={Boolean(pageReference && selectedProduct)} />}
 
       {selectedProduct && !pageReference && (

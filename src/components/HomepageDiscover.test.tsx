@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types/product';
-import { HomepageCustomisation, HomepageSpotlight } from './HomepageDiscover';
+import { HomepageCampaignTiles, HomepageSpotlight } from './HomepageDiscover';
 
 const product: Product = {
   id: 'one', name: 'Crochet flower', publicSlug: 'crochet-flower', category: 'Gifts',
@@ -14,13 +14,18 @@ const product: Product = {
 afterEach(cleanup);
 
 describe('HomepageDiscover', () => {
-  it('links to a customisation draft and opens the latest product', () => {
-    const onSelect = vi.fn();
-    render(<><HomepageCustomisation /><HomepageSpotlight products={[product]} onSelect={onSelect} onAddToCart={vi.fn()} /></>);
-    const link = screen.getByRole('link', { name: /discuss your idea/i });
-    const url = new URL(link.getAttribute('href')!);
+  it('links campaign tiles to the gift guide, bulk orders and customisation', () => {
+    render(<HomepageCampaignTiles />);
+    expect(screen.getByRole('link', { name: /festive & wedding gifts/i }).getAttribute('href')).toBe('/crochet-gift-guide/');
+    expect(screen.getByRole('link', { name: /bulk orders & gifting/i }).getAttribute('href')).toBe('/bulk-orders/');
+    const url = new URL(screen.getByRole('link', { name: /make it your own/i }).getAttribute('href')!);
     expect(url.hostname).toBe('wa.me');
     expect(url.searchParams.get('text')).toContain('price and dispatch estimate');
+  });
+
+  it('opens the latest product', () => {
+    const onSelect = vi.fn();
+    render(<HomepageSpotlight products={[product]} onSelect={onSelect} onAddToCart={vi.fn()} />);
     const section = screen.getByRole('region', { name: 'Latest from Luvia' });
     expect(section.querySelector('h2')?.textContent).toBe('Latest from Luvia™');
     const mobile = section.querySelector<HTMLElement>('[data-spotlight-mobile]')!;
@@ -35,11 +40,10 @@ describe('HomepageDiscover', () => {
   });
 
   it('hides private prices and omits the spotlight when no eligible product exists', () => {
-    const { rerender } = render(<><HomepageCustomisation /><HomepageSpotlight products={[{ ...product, showPrice: false }]} onSelect={vi.fn()} onAddToCart={vi.fn()} /></>);
+    const { rerender } = render(<HomepageSpotlight products={[{ ...product, showPrice: false }]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
     expect(screen.queryByText('₹300')).toBeNull();
-    rerender(<><HomepageCustomisation /><HomepageSpotlight products={[{ ...product, publishedAt: null }]} onSelect={vi.fn()} onAddToCart={vi.fn()} /></>);
+    rerender(<HomepageSpotlight products={[{ ...product, publishedAt: null }]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
     expect(screen.queryByRole('region', { name: 'Latest from Luvia' })).toBeNull();
-    expect(screen.getByRole('heading', { name: 'Make it your own' })).toBeTruthy();
   });
 
   it('uses the selected product and custom wording, falling back safely if it is unavailable', () => {

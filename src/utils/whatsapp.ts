@@ -33,7 +33,7 @@ export const getCustomerStoryWhatsAppLink = () =>
   whatsappLink("Hi Luvia! I'd love to share my experience with my order.\n\nMy name and city: \nProduct: \nMy experience: \n\nI'll attach a photo if I'm happy for it to be featured.");
 
 export const getCollaborationWhatsAppLink = () =>
-  whatsappLink("Hi Luvia! I'd like to explore working with you as a maker, content creator or partner.\n\nMy name / brand: \nInterested in: \nAbout my work: \nPhotos or portfolio link: ");
+  whatsappLink(storeContent.collaborationMessage);
 
 export const getProductWhatsAppLink = (product: Product, variant?: ProductVariant) => {
   const url = new URL(toProductPageUrl(product));
