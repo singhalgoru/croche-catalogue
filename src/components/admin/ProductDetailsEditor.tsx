@@ -8,6 +8,9 @@ import RequiredMark from './RequiredMark';
 import { richTextToPlainText } from '../../utils/richText';
 
 export interface DetailDraft {
+  cardName?: string;
+  seoHeading?: string;
+  seoTitle?: string;
   seoDescription?: string;
   materials: string;
   dimensions: string;
@@ -116,6 +119,19 @@ export default function ProductDetailsEditor({
 
   return (
     <div className="space-y-4 rounded-xl border border-mustard/40 bg-cream/30 p-3 sm:p-4">
+      {([
+        ['cardName', 'Catalogue card name', 160],
+        ['seoHeading', 'Product page heading', 160],
+        ['seoTitle', 'Search title', 60],
+      ] as const).map(([field, label, maxLength]) => (
+        <label key={field} className="block text-sm font-semibold text-cocoa">
+          {label}
+          <input value={value[field] ?? ''} onChange={(event) => onChange({ [field]: event.target.value })}
+            maxLength={maxLength} disabled={disabled || busy}
+            className="mt-1 w-full rounded-xl border border-mustard/60 bg-white px-3 py-2" />
+        </label>
+      ))}
+      <p className="text-xs text-cocoa/70">Optional. Leave blank to use the product name or automatic search title.</p>
       <label className="block text-sm font-semibold text-cocoa">
         SEO description
         <textarea

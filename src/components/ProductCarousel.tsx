@@ -35,8 +35,9 @@ export default function ProductCarousel({ products, onSelect, title, label, view
               className="relative h-full w-full object-contain" {...productImageProtection} />
           </div>
           <div className="space-y-1 p-3">
-            <h3 className="break-words font-heading font-bold">{product.name}</h3>
+            <h3 className="break-words font-heading font-bold">{product.cardName || product.name}</h3>
             {price !== null && <p className="text-sm font-semibold">{formatINR(price)}</p>}
+            {variant && product.variants.length > 1 && <p className="text-xs">Variant: {variant.name}</p>}
           </div>
         </a>
         {product.makingVideo && <MakingVideoBadge product={product} compact />}

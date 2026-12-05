@@ -33,7 +33,7 @@ import CustomerLove from './CustomerLove';
 import type { Testimonial } from '../services/customerLove';
 import { readTestimonialSlug } from '../utils/testimonialLink';
 import { getBoundedMetaTitle } from '../utils/productMetaTitle.js';
-import { getBoundedMetaDescription } from '../utils/metaDescription.js';
+import { getBoundedMetaDescription, getCollectionMetaDescription } from '../utils/metaDescription.js';
 import { getProductImageUrl } from '../utils/productImageUrl';
 import { getCategoryImage } from '../utils/categoryImage.js';
 import BudgetGiftGuide from './BudgetGiftGuide';
@@ -227,7 +227,7 @@ export default function StorePages({
           meta.content = collectionShareImageUrl || `${window.location.origin}/images/luvia-logo.jpg`;
         }
       }
-      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) meta.content = getBoundedMetaDescription(summary);
+      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) meta.content = getCollectionMetaDescription(category ?? '', summary, descriptions);
       for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]')) meta.content = document.title;
       const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]') ?? document.createElement('meta');
       robots.name = 'robots';
@@ -272,7 +272,7 @@ export default function StorePages({
     }
     if (incomingCollection && category) window.history.replaceState(null, '', collectionPath(category));
     trackPageView();
-  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, products]);
+  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, products]);
 
   const categoryLinks = (
     <nav aria-label="Explore collections">

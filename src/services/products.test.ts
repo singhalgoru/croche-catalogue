@@ -411,6 +411,21 @@ describe('product detail persistence', () => {
     await expect(updateProduct(product, { ...update, seoDescription: `${seoDescription}x` }))
       .rejects.toThrow('SEO description');
   });
+  it('saves and reloads separately editable search copy and validates its limits', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const write = queueQuery({ id: row.id });
+    queueQuery({ ...row, card_name: 'Card name', seo_heading: 'Page heading', seo_title: 'Search title' });
+    const saved = await updateProduct(product, {
+      ...update, cardName: ' Card name ', seoHeading: ' Page heading ', seoTitle: ' Search title ',
+    });
+    expect(write.update).toHaveBeenCalledWith(expect.objectContaining({
+      card_name: 'Card name', seo_heading: 'Page heading', seo_title: 'Search title',
+    }));
+    expect(saved).toMatchObject({ cardName: 'Card name', seoHeading: 'Page heading', seoTitle: 'Search title' });
+    await expect(updateProduct(product, { ...update, seoTitle: 'x'.repeat(61) }))
+      .rejects.toThrow('seoTitle');
+  });
   it('stores trimmed snake-case details during upload and returns them on reload', async () => {
     queueQuery([]);
     const insert = queueQuery({ id: row.id });

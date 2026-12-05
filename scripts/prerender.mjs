@@ -30,6 +30,7 @@ import { testimonialPath } from '../src/utils/testimonialLink.js';
 import googleReviews from '../src/content/googleReviews.json' with { type: 'json' };
 import { fetchVideoUploadDate, renderVideoPage, videoPath, videoPlayer, videoSchema, videoSitemapEntry } from './video-pages.mjs';
 import { instagramHomepagePostLimit } from '../supabase/functions/_shared/instagramFeed.ts';
+import { getProductFaq } from '../src/utils/productFaq.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -43,7 +44,7 @@ export const injectHomepageInstagramSnapshot = (html, snapshot) => snapshot
   : html;
 
 const PRODUCT_SELECT =
-  'id,public_slug,name,category,description,seo_description,materials,dimensions,included_items,care_instructions,google_product_category,price,regular_price,discount_percent,show_price,color,in_stock,featured,image_url,image_path,published,published_at,updated_at,sort_order,created_at,' +
+  'id,public_slug,name,card_name,seo_heading,seo_title,category,description,seo_description,materials,dimensions,included_items,care_instructions,google_product_category,price,regular_price,discount_percent,show_price,color,in_stock,featured,image_url,image_path,published,published_at,updated_at,sort_order,created_at,' +
   'product_variants(id,public_slug,name,color,price,regular_price,in_stock,available_quantity,image_url,image_path,sort_order,product_variant_images(id,image_url,image_path,sort_order)),product_making_videos(video_url,poster_url,duration_seconds,width,height,title)';
 
 // --- helpers mirrored from src/ (scripts/prerender.test.ts asserts parity) ---
@@ -81,6 +82,8 @@ export const toVariantSlug = (variant) => !variant ? 'standard' : variant.public
 
 export const variantShareProduct = (product, variant) => ({
   ...product,
+  seoTitle: undefined,
+  seoHeading: undefined,
   name: product.variants.length > 1 ? `${product.name} — ${variant.name}` : product.name,
   image: variant.image || product.image,
   price: product.price === null ? null : variant.price ?? product.price,
@@ -169,6 +172,9 @@ const toProduct = (row) => {
     id: row.id,
     publicSlug: row.public_slug ?? undefined,
     name: row.name.trim(),
+    cardName: row.card_name?.trim() || undefined,
+    seoHeading: row.seo_heading?.trim() || undefined,
+    seoTitle: row.seo_title?.trim() || undefined,
     category: row.category ?? 'Crochet',
     description: row.description ?? '',
     seoDescription: row.seo_description?.trim() || undefined,
@@ -535,7 +541,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
             : '';
           return [
             '<li>',
-            `<article>${image}<h4><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.name)}</a></h4>`,
+            `<article>${image}<h4><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h4>`,
             `<p>${escapeHtml(truncate(product.description, 150))}</p>`,
             `<p>${escapeHtml(`${price.trim()} ${stock}`)}</p>`,
             discountMarkup(product),
@@ -717,7 +723,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
     </header>
     <main id="main" class="wrap">
       <nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> › ${showCategoryLink ? `<a href="${collectionPath(product.category)}">${escapeHtml(product.category)}</a>` : escapeHtml(product.category)} › <span aria-current="page">${escapeHtml(product.name)}</span></nav>
-      <h1>${escapeHtml(product.name)}</h1>
+      <h1>${escapeHtml(product.seoHeading || product.name)}</h1>
       <p class="cat">Handmade crochet from the ${escapeHtml(product.category)} collection by Luvia Creations</p>
       <img class="hero" src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" width="460" height="460" fetchpriority="high" decoding="async" />
       ${gallery.length ? `<div class="gallery" aria-label="Product photos">${gallery.map(photo =>
@@ -732,6 +738,9 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
       ${product.category.toLowerCase() === 'toys' ? `<aside aria-labelledby="toy-suitability-title"><h2 id="toy-suitability-title">Toy suitability</h2><p>${escapeHtml(storeContent.toySafetyNotice)}</p></aside>` : ''}
       ${product.category.toLowerCase() === 'hair accessories' ? `<p><a href="/how-to-style-crochet-gajra/">Read our guide to styling a crochet gajra</a></p>` : ''}
       ${details}
+      <section aria-labelledby="product-questions-title"><h2 id="product-questions-title">Product questions</h2>
+        ${getProductFaq(product).map(item => `<details><summary>${escapeHtml(item.question)}</summary><p style="white-space:pre-line">${escapeHtml(item.answer)}</p></details>`).join('')}
+      </section>
       ${product.makingVideo ? `<section id="making-video"><h2>See how it is made</h2>${videoPlayer(product)}<p><a href="${videoPath(product)}">Open making video page</a></p></section>` : ''}
       ${
         variantNames.length > 1

@@ -49,7 +49,7 @@ export default function BudgetGiftGuide({ article, products, showCatalogue, onAd
       <div className="space-y-2 p-3 sm:p-4">
         <p className="truncate text-[10px] font-semibold uppercase tracking-wider text-cocoa/55">{product.category}</p>
         <h3 className="min-h-10 text-sm font-semibold leading-5 sm:text-base">
-          <a href={toProductPageUrl(product)} className="line-clamp-2 hover:underline">{product.name}</a>
+          <a href={toProductPageUrl(product)} className="line-clamp-2 hover:underline">{product.cardName || product.name}</a>
         </h3>
         <div className="flex min-h-11 items-center justify-between gap-1">
           <p className="min-w-0 font-heading text-base font-bold sm:text-lg">{low !== high ? 'From ' : ''}{formatINR(low)}</p>

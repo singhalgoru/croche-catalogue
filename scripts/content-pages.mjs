@@ -12,7 +12,7 @@ import { getBestsellerProducts, getFeaturedProducts, productCollections } from '
 import { publicContentPages } from './public-discovery.mjs';
 import { testimonialPath } from '../src/utils/testimonialLink.js';
 import { getBoundedMetaTitle } from '../src/utils/productMetaTitle.js';
-import { getBoundedMetaDescription } from '../src/utils/metaDescription.js';
+import { getBoundedMetaDescription, getCollectionMetaDescription } from '../src/utils/metaDescription.js';
 import { instagramPageTitle, instagramPageDescription, instagramPageIntro, instagramCaptionSummary } from '../src/utils/instagramContent.js';
 import { instagramProductIds } from '../supabase/functions/_shared/instagramProductIds.ts';
 import { richTextToPlainText } from '../src/utils/richText.ts';
@@ -80,7 +80,7 @@ const productCards = items => items.map((product, index) => {
   return `<li class="card product-card" style="position:relative"><a class="product-photo" href="/p/${toProductSlug(product)}/" aria-label="View ${escapeHtml(product.name)}">
   ${product.image ? `<img class="photo-backdrop" src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" alt="" aria-hidden="true" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">
   <img src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" alt="${escapeHtml(product.name)}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">` : ''}
-  </a>${product.makingVideo ? `<a href="/p/${toProductSlug(product)}/?watch=making-video#making-video" aria-label="Watch making video for ${escapeHtml(product.name)}" title="Watch making video" style="position:absolute;top:8px;right:8px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:1px solid #60423933;background:#fffaf0f2;color:#604239;box-shadow:0 1px 2px #0002"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5a1 1 0 0 1 1.5-.86l10 6.5a1 1 0 0 1 0 1.72l-10 6.5A1 1 0 0 1 8 18.5z"/></svg></a>` : ''}<div class="product-copy"><h2><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.name)}</a></h2><p class="product-price">${price}</p>
+  </a>${product.makingVideo ? `<a href="/p/${toProductSlug(product)}/?watch=making-video#making-video" aria-label="Watch making video for ${escapeHtml(product.name)}" title="Watch making video" style="position:absolute;top:8px;right:8px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:1px solid #60423933;background:#fffaf0f2;color:#604239;box-shadow:0 1px 2px #0002"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5a1 1 0 0 1 1.5-.86l10 6.5a1 1 0 0 1 0 1.72l-10 6.5A1 1 0 0 1 8 18.5z"/></svg></a>` : ''}<div class="product-copy"><h2><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h2><p class="product-price">${price}</p>
   <p>View photos, product details and current availability.</p>
   <a class="button" href="/p/${toProductSlug(product)}/">Choose options &amp; add to cart</a>
   <a class="button" href="https://wa.me/?text=${encodeURIComponent(`${product.name} — ${ORIGIN}/p/${toProductSlug(product)}/`)}" aria-label="Share ${escapeHtml(product.name)}">Share</a></div></li>`;
@@ -101,7 +101,7 @@ const budgetGiftGuide = (article, products) => {
     `<li class="budget-card"><a class="product-photo" href="/p/${toProductSlug(product)}/" aria-label="View ${escapeHtml(product.name)}">
       ${product.image ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}" alt="${escapeHtml(product.name)}" width="480" height="480" loading="lazy" decoding="async">` : ''}</a>
       <div class="product-copy"><p class="budget-category">${escapeHtml(product.category)}</p>
-        <h3><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.name)}</a></h3>
+        <h3><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h3>
         <div class="budget-purchase"><p class="product-price">${low !== high ? 'From ' : ''}${money(low)}</p>
           ${product.inStock ? `<a class="budget-cart" href="/p/${toProductSlug(product)}/" aria-label="Choose options for ${escapeHtml(product.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H7M14 9v4M12 11h4"/></svg></a>` : ''}</div>
         <p class="note">${product.inStock ? 'Choose colours &amp; add to cart' : 'Currently out of stock'}</p></div></li>`).join('')}</ul>`;
@@ -179,7 +179,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       })),
     } };
     const guidance = storeContent.collectionGuidance[category];
-    const collectionHtml = page(pathname, title, getBoundedMetaDescription(description), `<p class="intro">${escapeHtml(description)}</p>
+    const collectionHtml = page(pathname, title, getCollectionMetaDescription(category, description, descriptions), `<p class="intro">${escapeHtml(description)}</p>
       ${guidance ? `<p class="intro">${escapeHtml(guidance)}</p>` : ''}
       ${look}
       <p class="note">Prices shown are a catalogue snapshot and may vary by variant. Open a product for current price and availability. Shipping is shown at checkout.</p>

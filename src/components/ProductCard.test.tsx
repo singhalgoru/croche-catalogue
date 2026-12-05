@@ -65,6 +65,13 @@ describe('ProductCard share image preparation', () => {
     expect(screen.getByRole('button', { name: 'View Crochet Rose' })).toBeTruthy();
   });
 
+  it('shows the saved card name without changing the product URL', () => {
+    render(<ProductCard product={{ ...product, publicSlug: 'original-rose', cardName: 'Handmade Rose Gift' }}
+      isFirstProduct onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    expect(screen.getByRole('link', { name: 'Handmade Rose Gift' }).getAttribute('href'))
+      .toBe(`${window.location.origin}/p/original-rose/`);
+  });
+
   it('provides dimensions for the main product image', () => {
     renderCard();
     const image = screen.getByRole('img', { name: 'Crochet Rose' });
@@ -148,6 +155,21 @@ describe('ProductCard share image preparation', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('does not add a different variant when the displayed variant is unavailable', () => {
+    const onAddToCart = vi.fn().mockResolvedValue(true);
+    render(<ProductCard product={{ ...product, showPrice: true, variants: [
+      product.variants[0], { ...product.variants[1], price: 250, inStock: false, availableQuantity: 0 },
+    ] }} isFirstProduct onSelect={vi.fn()} onAddToCart={onAddToCart} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Show White variant image for Crochet Rose' }));
+    expect(screen.getByText('₹250')).toBeTruthy();
+    expect(screen.getByRole('group', { name: 'Crochet Rose purchase actions' }).textContent).toContain('Out of stock');
+    expect(screen.queryByRole('button', { name: 'Add to cart — Crochet Rose' })).toBeNull();
+    expect(onAddToCart).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Show Pink variant image for Crochet Rose' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add to cart — Crochet Rose' }));
+    expect(onAddToCart).toHaveBeenCalledWith(expect.anything(), product.variants[0]);
   });
 
   it('does not rotate photos when reduced motion is requested', () => {

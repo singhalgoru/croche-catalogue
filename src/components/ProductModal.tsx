@@ -32,6 +32,7 @@ import { toProductPageUrl, toPublicVariantSlug } from '../utils/productLink';
 import { normalizeMinimumOrderQuantity } from '../utils/minimumOrderQuantity';
 import RichTextContent from './RichTextContent';
 import { richTextToPlainText } from '../utils/richText';
+import { getProductFaq } from '../utils/productFaq';
 import storeContent from '../content/storeContent.json';
 
 interface Props {
@@ -747,7 +748,7 @@ export default function ProductModal({
             )}
           </div>
           {isPage
-            ? <h1 className="mt-1 font-heading text-2xl font-semibold text-cocoa sm:text-3xl">{product.name}</h1>
+            ? <h1 className="mt-1 font-heading text-2xl font-semibold text-cocoa sm:text-3xl">{product.seoHeading || product.name}</h1>
             : <h2 className="font-heading text-2xl font-semibold text-cocoa mt-1">{product.name}</h2>}
           {displayedPrice !== null && (
             <div className={discount ? 'mt-3 rounded-2xl border-2 border-mustard bg-mustard/10 p-4 text-cocoa' : 'mt-2 text-cocoa'}>
@@ -796,6 +797,13 @@ export default function ProductModal({
             {orderingDisclosure}
           </div>}
           {!desktopPage && orderingDisclosure}
+          {isPage && <section aria-label="Product questions" className="mt-4 space-y-2 text-sm text-cocoa md:order-2">
+            <h2 className="font-semibold">Product questions</h2>
+            {getProductFaq(product).map(item => <details key={item.question} className="rounded-xl border border-mustard/30 p-3">
+              <summary className="cursor-pointer font-semibold">{item.question}</summary>
+              <p className="mt-2 whitespace-pre-line">{item.answer}</p>
+            </details>)}
+          </section>}
           <div className={`mt-4 rounded-xl border border-mustard/40 bg-mustard/15 p-3 text-sm ${isPage ? 'md:order-2' : ''}`}>
             <a href={getCustomisationWhatsAppLink(product, selectedVariant)} target="_blank" rel="noopener noreferrer"
               onClick={() => {

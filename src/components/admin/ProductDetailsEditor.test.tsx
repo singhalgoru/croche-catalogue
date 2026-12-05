@@ -26,6 +26,19 @@ afterEach(() => {
 });
 
 describe('ProductDetailsEditor', () => {
+  it('lets admins edit the separate catalogue name, heading, and search title', () => {
+    const onChange = vi.fn();
+    render(<ProductDetailsEditor value={value} categories={['Home']} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Catalogue card name'), { target: { value: 'Crochet coaster' } });
+    fireEvent.change(screen.getByLabelText('Product page heading'), { target: { value: 'Handmade crochet coaster' } });
+    fireEvent.change(screen.getByLabelText('Search title'), { target: { value: 'Crochet coaster | Luvia' } });
+    expect(onChange.mock.calls).toEqual([
+      [{ cardName: 'Crochet coaster' }],
+      [{ seoHeading: 'Handmade crochet coaster' }],
+      [{ seoTitle: 'Crochet coaster | Luvia' }],
+    ]);
+  });
+
   it('allows manual SEO editing and requires review before applying generated SEO copy', async () => {
     const onChange = vi.fn();
     render(<ProductDetailsEditor value={{ ...value, seoDescription: '' }} categories={['Home']}

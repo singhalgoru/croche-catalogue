@@ -441,7 +441,8 @@ describe('collection and information pages', () => {
       const doc = new JSDOM(result.get(pathname)).window.document;
       const description = doc.querySelector('meta[name="description"]')?.getAttribute('content') ?? '';
       expect(description.length).toBeLessThanOrEqual(155);
-      expect(description.endsWith('…')).toBe(true);
+      if (pathname === '/collections/toys/') expect(description).toBe('Meet the handmade crochet toys in the Luvia collection.');
+      else expect(description.endsWith('…')).toBe(true);
       expect(doc.querySelector('meta[property="og:description"]')?.getAttribute('content')).toBe(description);
       expect(doc.querySelector('meta[name="twitter:description"]')?.getAttribute('content')).toBe(description);
       expect(doc.querySelector('main')?.textContent?.length).toBeGreaterThan(description.length);

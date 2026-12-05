@@ -11,6 +11,7 @@ export const getBoundedMetaTitle = (title, brand = 'Luvia Creations') => {
 };
 
 export const getProductMetaTitle = (product) => {
+  if (product.seoTitle?.trim()) return product.seoTitle.trim();
   const name = product.name.replace(/\s+/g, ' ').trim();
   const category = product.category.replace(/\s+/g, ' ').trim();
   const title = `${name} | Handmade Crochet ${category}`;

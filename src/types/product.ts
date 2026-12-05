@@ -43,6 +43,9 @@ export interface ProductVariant {
 }
 
 export interface ProductDetails {
+  cardName?: string;
+  seoHeading?: string;
+  seoTitle?: string;
   seoDescription?: string;
   materials?: string;
   dimensions?: string;

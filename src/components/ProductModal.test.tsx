@@ -79,6 +79,28 @@ const variantImageProduct: Product = {
   ],
 };
 
+it('shows product-specific questions with stored details on the full product page', () => {
+  render(<ProductModal product={{ ...product, dimensions: '10 cm', careInstructions: 'Hand wash gently' }}
+    currentIndex={0} totalProducts={1} onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} presentation="page" />);
+  const section = screen.getByRole('region', { name: 'Product questions' });
+  expect(section.textContent).toContain('What size is Crochet Rose?');
+  expect(section.textContent).toContain('10 cm');
+  expect(section.textContent).toContain('Red, Ivory');
+  expect(section.textContent).toContain('Hand wash gently');
+  cleanup();
+});
+
+it('uses the saved product page heading without changing the modal name', () => {
+  const updated = { ...product, seoHeading: 'Handmade Rose for Gifting' };
+  const view = render(<ProductModal product={updated}
+    currentIndex={0} totalProducts={1} onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} presentation="page" />);
+  expect(screen.getByRole('heading', { level: 1, name: updated.seoHeading })).toBeTruthy();
+  view.rerender(<ProductModal product={updated}
+    currentIndex={0} totalProducts={1} onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} />);
+  expect(screen.getByRole('heading', { level: 2, name: product.name })).toBeTruthy();
+  cleanup();
+});
+
 it('describes meaningful angle thumbnails and hides decorative duplicate variant photos', () => {
   const { container } = render(<ProductModal product={product} currentIndex={0} totalProducts={1}
     onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} />);
@@ -302,7 +324,10 @@ describe('ProductModal touch controls', () => {
         dimensions: 'Approx. 10 cm', includedItems: 'One rose', careInstructions: 'Spot clean gently.' }}
         currentIndex={0} totalProducts={1} onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} />,
     );
-    expect(Array.from(container.querySelectorAll('summary'), node => node.textContent)).toEqual(['Product details', 'Care instructions', 'Delivery and returns', 'Before you order']);
+    expect(Array.from(container.querySelectorAll('summary'), node => node.textContent)).toEqual([
+      'Product details', 'Care instructions', 'Delivery and returns', 'Before you order',
+      'What size is Crochet Rose?', 'What options are available for Crochet Rose?', 'How should I care for Crochet Rose?',
+    ]);
     expect(screen.getByText(/does not take payment or confirm an order/)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'Shipping information' }).getAttribute('href')).toBe('/faq/#faq-delivery');
     expect(screen.getByRole('link', { name: 'Payment information' }).getAttribute('href')).toBe('/faq/#payment-options');
@@ -317,9 +342,9 @@ describe('ProductModal touch controls', () => {
     expect(screen.getByRole('button', { name: 'Copy product link' })).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: 'Close sharing' }));
     expect(share.getAttribute('aria-expanded')).toBe('false');
-    expect(screen.getByText('Approx. 10 cm')).toBeTruthy();
+    expect(screen.getAllByText('Approx. 10 cm')).toHaveLength(2);
     expect(screen.getByText('One rose')).toBeTruthy();
-    expect(screen.getByText('Spot clean gently.')).toBeTruthy();
+    expect(screen.getAllByText('Spot clean gently.')).toHaveLength(2);
   });
 
   it('shows explicit ordering labels while keeping the enquiry and cart actions available', () => {

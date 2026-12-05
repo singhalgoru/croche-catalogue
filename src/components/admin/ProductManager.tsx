@@ -64,6 +64,9 @@ interface EditDraft extends DetailDraft {
 
 const createDraft = (product: ManagedProduct): EditDraft => ({
   name: product.name,
+  cardName: product.cardName ?? '',
+  seoHeading: product.seoHeading ?? '',
+  seoTitle: product.seoTitle ?? '',
   googleProductCategory: product.googleProductCategory ?? '',
   category: product.category,
   description: product.description,

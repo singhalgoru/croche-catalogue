@@ -322,6 +322,9 @@ function App() {
     url.search = params.toString();
     window.history.replaceState(window.history.state, '', url);
     document.title = getProductMetaTitle(selectedProduct);
+    for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]')) {
+      meta.content = document.title;
+    }
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = resolvedVariant && isVariantPath
       ? toProductVariantPageUrl(selectedProduct, resolvedVariant) : toProductPageUrl(selectedProduct);

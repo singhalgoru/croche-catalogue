@@ -64,9 +64,9 @@ export default function ProductCard({
   const previewedVariant = product.variants.find(
     (variant) => variant.id === activeImage.variantId,
   );
-  const cartVariant =
-    (previewedVariant?.inStock ? previewedVariant : null)
-    ?? product.variants.find((variant) => variant.inStock);
+  const cartVariant = previewedVariant
+    ? (previewedVariant.inStock && previewedVariant.availableQuantity > 0 ? previewedVariant : undefined)
+    : product.variants.find((variant) => variant.inStock && variant.availableQuantity > 0);
   const displayedPrice = getPublicVariantPrice(product, previewedVariant ?? cartVariant);
   const discount = getProductDiscount(product, previewedVariant ?? cartVariant);
   const shareVariant = previewedVariant ?? cartVariant ?? product.variants[0];
@@ -240,7 +240,7 @@ export default function ProductCard({
             ))}
           </div>
         )}
-        {!product.inStock && (
+        {(!product.inStock || (previewedVariant && !cartVariant)) && (
           <span className="absolute top-2 right-2 bg-cocoa/80 text-cream text-xs px-2 py-1 rounded-full">
             Out of stock
           </span>
@@ -285,7 +285,7 @@ export default function ProductCard({
             href={toProductPageUrl(product)}
             className="rounded-sm underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa"
           >
-            {product.name}
+            {product.cardName || product.name}
           </a>
         </h3>
         {product.variants.length > 1 && (
@@ -335,12 +335,15 @@ export default function ProductCard({
                 <ProductDiscount product={product} variant={previewedVariant ?? cartVariant} />
               </p>
             )}
+            {product.variants.length > 1 && (previewedVariant ?? cartVariant) && (
+              <p className="text-xs text-cocoa/70">Variant: {(previewedVariant ?? cartVariant)?.name}</p>
+            )}
             {minimumOrderQuantity > 1 && (
               <p className="mt-1 text-xs font-semibold text-cocoa/70">
                 Minimum {minimumOrderQuantity} pieces
               </p>
             )}
-            {!product.inStock && (
+            {(!product.inStock || (previewedVariant && !cartVariant)) && (
               <p className="mt-2 inline-block rounded-full border border-cocoa/40 bg-cream px-3 py-1 text-xs font-bold text-cocoa">
                 Out of stock
               </p>

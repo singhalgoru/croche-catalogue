@@ -67,6 +67,19 @@ describe('Google review link', () => {
   });
 });
 
+it('renders product questions using saved facts without inventing missing details', () => {
+  const html = renderProductPage({ ...product, dimensions: '10 cm', careInstructions: 'Hand wash gently' });
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  const questions = doc.querySelector('#product-questions-title')?.parentElement;
+  expect(questions?.querySelectorAll('details')).toHaveLength(3);
+  expect(questions?.textContent).toContain('10 cm');
+  expect(questions?.textContent).toContain('Hand wash gently');
+  expect(questions?.textContent).toContain('Ivory, Blush');
+  const missing = renderProductPage({ ...product, dimensions: undefined, careInstructions: undefined });
+  expect(missing).toContain('contact Luvia to confirm the dimensions');
+  expect(missing).toContain('contact Luvia to confirm care instructions');
+});
+
 it('embeds only homepage Instagram posts safely in the homepage shell', () => {
   const snapshot = { username: 'luvia', posts: Array.from({ length: 8 }, (_, id) => ({ id, caption: '</script><img>' })) };
   const html = injectHomepageInstagramSnapshot('<html><head></head><body></body></html>', snapshot);
@@ -266,6 +279,15 @@ describe('parity with the app helpers', () => {
       expect(html).toContain(`${attribute} content="${sample.seoDescription}"`);
     }
     expect(sample.description).toBe(row.description);
+  });
+  it('renders the saved heading and title while keeping the canonical slug', () => {
+    const sample = toProduct({ ...row, card_name: 'Card name', seo_heading: 'Page heading',
+      seo_title: 'Search title | Luvia' });
+    expect(sample.cardName).toBe('Card name');
+    const html = renderProductPage(sample);
+    expect(html).toContain('<h1>Page heading</h1>');
+    expect(html).toContain('<title>Search title | Luvia</title>');
+    expect(html).toContain(`<link rel="canonical" href="https://luviacreations.com/p/${sample.publicSlug}/"`);
   });
   it('links static breadcrumbs and their schema to the crawlable collection', () => {
     const html = renderProductPage(product);

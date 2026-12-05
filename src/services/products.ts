@@ -68,6 +68,9 @@ interface ProductRow {
   public_slug: string;
   sort_order: number;
   name: string;
+  card_name?: string | null;
+  seo_heading?: string | null;
+  seo_title?: string | null;
   category: Product['category'];
   description: string;
   seo_description?: string | null;
@@ -276,6 +279,9 @@ const mapProductRow = (row: ProductRow): ManagedProduct => {
     publicSlug: row.public_slug,
     sortOrder: row.sort_order,
     name: row.name,
+    cardName: row.card_name?.trim() || undefined,
+    seoHeading: row.seo_heading?.trim() || undefined,
+    seoTitle: row.seo_title?.trim() || undefined,
     category: row.category,
     price: row.price,
     regularPrice: row.regular_price,
@@ -307,12 +313,27 @@ const mapProductRow = (row: ProductRow): ManagedProduct => {
 
 const productDetailColumns = (details: ProductDetails) => {
   const columns: {
+    card_name?: string | null;
+    seo_heading?: string | null;
+    seo_title?: string | null;
     seo_description?: string | null;
     materials?: string | null;
     dimensions?: string | null;
     included_items?: string | null;
     care_instructions?: string | null;
   } = {};
+  for (const [field, column, maxLength] of [
+    ['cardName', 'card_name', 160],
+    ['seoHeading', 'seo_heading', 160],
+    ['seoTitle', 'seo_title', 60],
+  ] as const) {
+    const value = details[field];
+    if (value === undefined) continue;
+    if (typeof value !== 'string' || value.length > maxLength) {
+      throw new Error(`Product ${field} must be text of at most ${maxLength} characters.`);
+    }
+    columns[column] = value.trim() || null;
+  }
   if (details.seoDescription !== undefined) {
     if (typeof details.seoDescription !== 'string' || details.seoDescription.length > 160) {
       throw new Error('Product SEO description must be text of at most 160 characters.');

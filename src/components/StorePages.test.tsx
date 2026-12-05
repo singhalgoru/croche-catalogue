@@ -349,7 +349,7 @@ describe('live store pages', () => {
     try {
       render(<StorePages {...initial} categorySettings={[{ name: 'Toys', priority: 10, overview }]} />);
       expect(metas[0].content.length).toBeLessThanOrEqual(155);
-      expect(metas[0].content.endsWith('…')).toBe(true);
+      expect(metas[0].content).toBe('Meet the handmade crochet toys in the Luvia collection.');
       expect(metas.every(meta => meta.content === metas[0].content)).toBe(true);
       expect(screen.getByText(overview.trim())).toBeTruthy();
     } finally {

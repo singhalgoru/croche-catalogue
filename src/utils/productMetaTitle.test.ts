@@ -2,6 +2,12 @@ import { describe, expect, it } from 'vitest';
 import { getBoundedMetaTitle, getProductMetaTitle } from './productMetaTitle.js';
 
 describe('getProductMetaTitle', () => {
+  it('uses the saved search title and falls back when it is blank', () => {
+    expect(getProductMetaTitle({ name: 'Bunny', category: 'Toys', seoTitle: '  Bella the Bunny | Luvia  ' }))
+      .toBe('Bella the Bunny | Luvia');
+    expect(getProductMetaTitle({ name: 'Bunny', category: 'Toys', seoTitle: '  ' }))
+      .toBe(getProductMetaTitle({ name: 'Bunny', category: 'Toys' }));
+  });
   it('keeps content-page titles within 60 characters', () => {
     expect(getBoundedMetaTitle('A thoughtfully written guide about handmade crochet accessories').length)
       .toBeLessThanOrEqual(60);
