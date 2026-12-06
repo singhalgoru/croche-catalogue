@@ -1,4 +1,4 @@
-import { useState, type ChangeEvent, type FormEvent } from 'react';
+import { useEffect, useImperativeHandle, useRef, useState, type ChangeEvent, type FormEvent, type Ref } from 'react';
 import {
   addVariantStock,
   addProductVariant,
@@ -13,7 +13,7 @@ import {
   setVariantMainImage,
   updateProductVariant,
   type ManagedProduct,
-  type VariantUpdate,
+  type StagedVariantUpdate,
 } from '../../services/products';
 import type { ProductVariant, ProductVariantImage } from '../../types/product';
 import ImageGenerationPanel from './ImageGenerationPanel';
@@ -33,6 +33,15 @@ const ACCEPTED_IMAGE_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 interface Props {
   product: ManagedProduct;
   onSaved: (product: ManagedProduct, message: string) => Promise<void>;
+  onPendingChange?: (pending: boolean) => void;
+  onBusyChange?: (busy: boolean) => void;
+  onAddingChange?: (adding: boolean) => void;
+  ref?: Ref<VariantEditorHandle>;
+}
+
+export interface VariantEditorHandle {
+  prepare: () => StagedVariantUpdate[];
+  clearSaved: () => void;
 }
 
 interface Draft {
@@ -106,11 +115,13 @@ const moveItem = <T,>(items: T[], fromIndex: number, toIndex: number) => {
   return next;
 };
 
-export default function ProductVariantManager({ product, onSaved }: Props) {
+export default function ProductVariantManager({ product, onSaved, onPendingChange, onBusyChange, onAddingChange, ref }: Props) {
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [draft, setDraft] = useState<Draft>(emptyDraft);
+  const [original, setOriginal] = useState<ProductVariant | null>(null);
+  const [staged, setStaged] = useState<Record<string, { original: ProductVariant; draft: Draft }>>({});
   const [activeDraftGalleryIndex, setActiveDraftGalleryIndex] = useState<number | null>(null);
   const [pendingGalleryImage, setPendingGalleryImage] = useState<PendingGalleryImage | null>(null);
   const [galleryError, setGalleryError] = useState<{ variantId: string; message: string } | null>(null);
@@ -125,6 +136,69 @@ export default function ProductVariantManager({ product, onSaved }: Props) {
   const [saleQuantities, setSaleQuantities] = useState<Record<string, number>>({});
   const [stockQuantities, setStockQuantities] = useState<Record<string, number>>({});
   const [reductionQuantities, setReductionQuantities] = useState<Record<string, string>>({});
+  const draftUrls = useRef<string[]>([]);
+  useEffect(() => {
+    draftUrls.current = [
+      ...(draft.previewUrl ? [draft.previewUrl] : []),
+      ...draft.galleryPreviewUrls,
+      ...Object.values(staged).flatMap(entry => entry.draft.previewUrl ? [entry.draft.previewUrl] : []),
+    ];
+  }, [draft, staged]);
+  useEffect(() => () => { draftUrls.current.forEach(url => URL.revokeObjectURL(url)); }, []);
+
+  const changed = (base: ProductVariant, value: Draft) =>
+    value.name !== base.name || value.color !== base.color
+    || value.price !== (base.price === null ? '' : String(base.price))
+    || value.inStock !== base.inStock || value.availableQuantity !== base.availableQuantity
+    || value.imageFile !== null;
+
+  const pending = () => {
+    const all = { ...staged };
+    if (editingId && original) all[editingId] = { original, draft };
+    return Object.values(all).filter(entry => changed(entry.original, entry.draft));
+  };
+  const hasPending = pending().length > 0;
+  useEffect(() => { onPendingChange?.(hasPending); }, [hasPending, onPendingChange]);
+  useEffect(() => { onBusyChange?.(isBusy); }, [isBusy, onBusyChange]);
+  useEffect(() => { onAddingChange?.(isAdding); }, [isAdding, onAddingChange]);
+  useImperativeHandle(ref, () => ({
+    prepare: () => pending().map(({ original: base, draft: value }) => {
+      const price = parseOptionalPrice(value.price);
+      if (!value.name.trim() || value.name.trim().length > 60 || !/^#[0-9a-fA-F]{6}$/.test(value.color)
+        || price === undefined || !Number.isSafeInteger(value.availableQuantity)
+        || value.availableQuantity < 0 || value.availableQuantity > 2147483647) {
+        throw new Error(`Check the name, colour, price and quantity for “${base.name}” before saving.`);
+      }
+      if (product.discountPercent && price !== base.price) {
+        throw new Error(`Remove the product discount before changing the price for “${base.name}”.`);
+      }
+      return {
+        original: base,
+        update: {
+          name: value.name.trim(), color: value.color, price, inStock: value.inStock,
+          availableQuantity: value.availableQuantity, imageFile: value.imageFile,
+        },
+      };
+    }),
+    clearSaved: () => {
+      for (const { draft: value } of pending()) {
+        if (value.previewUrl) URL.revokeObjectURL(value.previewUrl);
+      }
+      setStaged({});
+      setEditingId(null);
+      setOriginal(null);
+      setDraft(emptyDraft());
+    },
+  }));
+  const stageActive = () => {
+    if (!editingId || !original) return;
+    setStaged(current => {
+      const next = { ...current };
+      if (changed(original, draft)) next[editingId] = { original, draft };
+      else delete next[editingId];
+      return next;
+    });
+  };
 
   const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
@@ -366,15 +440,16 @@ export default function ProductVariantManager({ product, onSaved }: Props) {
     if (!existingImageCreation) return;
 
     if (existingImageCreation.target === 'variant') {
-      setDraft((current) => {
-        if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
-        for (const url of current.galleryPreviewUrls) URL.revokeObjectURL(url);
-        return {
-          ...emptyDraft(),
-          color: variant.color,
-          imageFile: file,
-          previewUrl: URL.createObjectURL(file),
-        };
+      if (isAdding) {
+        setError('Finish or cancel the new variant before creating another.');
+        return;
+      }
+      stageActive();
+      setDraft({
+        ...emptyDraft(),
+        color: variant.color,
+        imageFile: file,
+        previewUrl: URL.createObjectURL(file),
       });
       setEditingId(null);
       setDeleteId(null);
@@ -532,36 +607,13 @@ export default function ProductVariantManager({ product, onSaved }: Props) {
         imageFile: draft.imageFile,
         galleryFiles: draft.galleryFiles,
       });
+      if (draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
+      for (const url of draft.galleryPreviewUrls) URL.revokeObjectURL(url);
       setIsAdding(false);
       setDraft(emptyDraft());
       await onSaved(saved, `“${draft.name.trim()}” was added to ${product.name}.`);
     } catch (saveError) {
       setError(saveError instanceof Error ? saveError.message : 'Unable to add the variant.');
-    } finally {
-      setIsBusy(false);
-    }
-  };
-
-  const saveVariant = async (
-    event: FormEvent<HTMLFormElement>,
-    variant: ProductVariant,
-  ) => {
-    event.preventDefault();
-    const price = parseOptionalPrice(draft.price);
-    if (price === undefined) {
-      setError('Enter the variant price as a whole number of rupees, or leave it blank.');
-      return;
-    }
-    setIsBusy(true);
-    setError(null);
-    try {
-      const update: VariantUpdate = { ...draft, price };
-      const saved = await updateProductVariant(product, variant, update);
-      setEditingId(null);
-      setDraft(emptyDraft());
-      await onSaved(saved, `“${draft.name.trim()}” was updated.`);
-    } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Unable to update the variant.');
     } finally {
       setIsBusy(false);
     }
@@ -886,8 +938,10 @@ export default function ProductVariantManager({ product, onSaved }: Props) {
         <button
           type="button"
           onClick={() => {
+            stageActive();
             setIsAdding(true);
             setEditingId(null);
+            setOriginal(null);
             setDeleteId(null);
             discardPendingGalleryImage();
             setDraft(emptyDraft());
@@ -973,12 +1027,16 @@ export default function ProductVariantManager({ product, onSaved }: Props) {
                 <button
                   type="button"
                   onClick={() => {
+                    if (editingId === variant.id) return;
+                    stageActive();
                     setEditingId(variant.id);
                     setDeleteId(null);
                     setIsAdding(false);
-                    setDraft(draftFromVariant(variant));
+                    setOriginal(staged[variant.id]?.original ?? variant);
+                    setDraft(staged[variant.id]?.draft ?? draftFromVariant(variant));
                   }}
-                  className="text-sm font-semibold text-cocoa underline"
+                  disabled={isBusy || isAdding}
+                  className="text-sm font-semibold text-cocoa underline disabled:opacity-35"
                 >
                   Edit
                 </button>
@@ -1401,17 +1459,25 @@ export default function ProductVariantManager({ product, onSaved }: Props) {
             </form>
 
             {editingId === variant.id && (
-              <form className="mt-4 border-t border-mustard/20 pt-4" onSubmit={(event) => void saveVariant(event, variant)}>
+              <div className="mt-4 border-t border-mustard/20 pt-4">
                 {fields(false)}
+                <p className="mt-3 text-xs text-cocoa/70">Variant edits are saved with Save changes at the top.</p>
                 <div className="mt-3 flex gap-2">
-                  <button type="submit" disabled={isBusy} className="rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
-                    {isBusy ? 'Saving…' : 'Save variant'}
-                  </button>
-                  <button type="button" onClick={() => setEditingId(null)} className="rounded-full border border-cocoa/30 px-4 py-2 text-sm font-semibold text-cocoa">
-                    Cancel
+                  <button type="button" onClick={() => {
+                    if (draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
+                    setStaged(current => {
+                      const next = { ...current };
+                      delete next[variant.id];
+                      return next;
+                    });
+                    setEditingId(null);
+                    setOriginal(null);
+                    setDraft(emptyDraft());
+                  }} className="rounded-full border border-cocoa/30 px-4 py-2 text-sm font-semibold text-cocoa">
+                    Discard variant edits
                   </button>
                 </div>
-              </form>
+              </div>
             )}
 
             {deleteId === variant.id && (

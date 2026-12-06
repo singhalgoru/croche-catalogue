@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import {
   deleteProduct,
   fetchManagedProducts,
   reorderProducts,
   saveProductPriceDiscoveryInputs,
+  saveProductVariantEdits,
   updateProduct,
+  VariantSaveUncertainError,
   type ManagedProduct,
   type ProductUpdate,
 } from '../../services/products';
@@ -13,7 +15,7 @@ import { fetchSellerSales } from '../../services/sellerSales';
 import { fetchPatternProductIds } from '../../services/productPatterns';
 import { getProductImageUrl } from '../../utils/productImageUrl';
 import { toProductUrl } from '../../utils/productLink';
-import ProductVariantManager from './ProductVariantManager';
+import ProductVariantManager, { type VariantEditorHandle } from './ProductVariantManager';
 import ProductDetailsEditor, { type DetailDraft } from './ProductDetailsEditor';
 import ProductVideoManager from './ProductVideoManager';
 import ProductPatternManager from './ProductPatternManager';
@@ -106,6 +108,12 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
   const [editingId, setEditingId] = useState<string | null>(null);
   const [deleteId, setDeleteId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EditDraft | null>(null);
+  const [savedDraft, setSavedDraft] = useState<EditDraft | null>(null);
+  const [hasVariantChanges, setHasVariantChanges] = useState(false);
+  const [variantBusy, setVariantBusy] = useState(false);
+  const [addingVariant, setAddingVariant] = useState(false);
+  const [saveBlocked, setSaveBlocked] = useState(false);
+  const variantEditor = useRef<VariantEditorHandle>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -134,7 +142,7 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
 
   const filteredProducts = useMemo(() => {
     const query = searchQuery.trim().toLocaleLowerCase();
-    return products.filter((product) =>
+    return products.filter((product) => product.id === editingId || (
       (productView !== 'featured' || product.featured === true) &&
       (!patternFilter || (patternIds !== null && patternIds.has(product.id) === (patternFilter === 'attached'))) &&
       (!attentionFilter || attention.get(product.id)?.[attentionFilter]) && (!query || [
@@ -143,9 +151,9 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
         product.category,
         richTextToPlainText(product.description),
         ...product.variants.map((variant) => variant.name),
-      ].some((value) => value.toLocaleLowerCase().includes(query))),
+      ].some((value) => value.toLocaleLowerCase().includes(query)))),
     );
-  }, [products, productView, searchQuery, attentionFilter, attention, patternFilter, patternIds]);
+  }, [products, productView, searchQuery, attentionFilter, attention, patternFilter, patternIds, editingId]);
 
   const copyProductLink = async (product: ManagedProduct) => {
     const url = toProductUrl(product);
@@ -219,7 +227,11 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
   ) => {
     if (isAnalyzing) return;
     setEditingId(product.id);
+    setHasVariantChanges(false);
+    setAddingVariant(false);
+    setSaveBlocked(false);
     setDeleteId(null);
+    setSavedDraft(createDraft(product));
     setDraft({
       ...createDraft(product),
       ...(suggestedPrice === undefined ? {} : { price: String(suggestedPrice) }),
@@ -235,7 +247,17 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
 
   const saveProduct = async (event: FormEvent<HTMLFormElement>, product: ManagedProduct) => {
     event.preventDefault();
-    if (!draft || isAnalyzing) return;
+    if (!draft || isAnalyzing || variantBusy || addingVariant || saveBlocked) return;
+
+    let variantChanges;
+    try {
+      variantChanges = variantEditor.current?.prepare() ?? [];
+    } catch (validationError) {
+      setError(validationError instanceof Error ? validationError.message : 'Check the variant changes.');
+      return;
+    }
+    const productChanged = Boolean(savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft));
+    if (!productChanged && variantChanges.length === 0) return;
 
     const price = parsePrice(draft.price);
     if (price === undefined) {
@@ -259,6 +281,8 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
     setBusyId(product.id);
     setError(null);
     setMessage(null);
+    let savedProduct = product;
+    let productSaved = false;
     try {
       const currentPriceInputs =
         priceInputs[product.id] ?? product.priceDiscoveryInputs ?? createDefaultPriceInputs(product, priceDefaults);
@@ -279,16 +303,51 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
             }
           : {}),
       };
-      const saved = await updateProduct(product, update);
-      setProducts((current) => current.map((item) => (item.id === saved.id ? saved : item)));
-      setEditingId(null);
-      setDraft(null);
-      setMessage(`${saved.name} was updated.`);
-      await onChanged();
+      if (productChanged) {
+        savedProduct = await updateProduct(product, update);
+        productSaved = true;
+        setProducts((current) => current.map((item) => (item.id === savedProduct.id ? savedProduct : item)));
+        setDraft(createDraft(savedProduct));
+        setSavedDraft(createDraft(savedProduct));
+      }
     } catch (saveError) {
-      setError(saveError instanceof Error ? saveError.message : 'Unable to update the product.');
+      setError(`${saveError instanceof Error ? saveError.message : 'Unable to update the product.'} Product save was not fully confirmed; close and reopen the editor before retrying.`);
+      setSaveBlocked(true);
       await loadProducts();
+      setBusyId(null);
+      return;
+    }
+    if (variantChanges.length > 0) {
+      try {
+        const result = await saveProductVariantEdits(savedProduct, variantChanges);
+        variantEditor.current?.clearSaved();
+        setHasVariantChanges(false);
+        if (result.product) {
+          savedProduct = result.product;
+          setProducts((current) => current.map((item) => (item.id === savedProduct.id ? savedProduct : item)));
+        } else {
+          setSaveBlocked(true);
+          setError(result.warning);
+        }
+      } catch (saveError) {
+        if (saveError instanceof VariantSaveUncertainError) setSaveBlocked(true);
+        const variantMessage = `${productSaved ? 'Product changes were saved. ' : ''}${saveError instanceof Error ? saveError.message : 'Unable to save variant changes.'}`;
+        setError(variantMessage);
+        if (productSaved) {
+          try { await onChanged(); }
+          catch (refreshError) {
+            setError(`${variantMessage} Catalogue refresh also failed: ${refreshError instanceof Error ? refreshError.message : 'Refresh failed.'}`);
+          }
+        }
+        setBusyId(null);
+        return;
+      }
+    }
+    setMessage(`${savedProduct.name} was updated.`);
+    try {
       await onChanged();
+    } catch (refreshError) {
+      setError(`Product saved, but catalogue refresh failed: ${refreshError instanceof Error ? refreshError.message : 'Please refresh.'}`);
     } finally {
       setBusyId(null);
     }
@@ -570,7 +629,7 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
           </div>
         )}
       </section>
-      {message && (
+      {message && !editingId && (
         <p className="rounded-xl border border-green-200 bg-green-50 px-3 py-2 text-sm text-green-700">
           {message}
         </p>
@@ -613,7 +672,7 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
         </div>
       )}
 
-      {isLoading ? (
+      {isLoading && products.length === 0 ? (
         <p className="py-10 text-center text-cocoa/60">Loading products…</p>
       ) : products.length === 0 ? (
         <p className="py-10 text-center text-cocoa/60">No products have been published yet.</p>
@@ -635,6 +694,7 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
             const isEditing = editingId === product.id && draft;
             const isDeleting = deleteId === product.id;
             const isBusy = busyId === product.id;
+            const hasChanges = Boolean(isEditing && ((savedDraft && JSON.stringify(draft) !== JSON.stringify(savedDraft)) || hasVariantChanges));
             const inputsForProduct = priceInputs[product.id] ?? createDefaultPriceInputs(product, priceDefaults);
             const goodMarginPrice = suggestGoodMarginPrice(inputsForProduct, priceDefaults);
             const editorPriceOutcome = isEditing
@@ -863,17 +923,33 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
                 )}
 
                 {isEditing && (
-                  <AdminDialog title={`Edit ${product.name}`} busy={isBusy || isAnalyzing} onClose={() => {
+                  <AdminDialog title={`Edit ${product.name}`} busy={isBusy || isAnalyzing || variantBusy} headerAction={
+                    <span title={saveBlocked ? 'Reopen the editor before saving' : addingVariant ? 'Finish or cancel the new variant first' : !hasChanges ? 'No changes to save' : undefined}
+                      tabIndex={!hasChanges || saveBlocked || addingVariant ? 0 : undefined} role={!hasChanges || saveBlocked || addingVariant ? 'note' : undefined}
+                      aria-label={saveBlocked ? 'Reopen the editor before saving' : addingVariant ? 'Finish or cancel the new variant first' : !hasChanges ? 'No changes to save' : undefined}>
+                      <button type="submit" form={`edit-product-${product.id}`} disabled={isBusy || isAnalyzing || variantBusy || addingVariant || saveBlocked || !hasChanges}
+                        className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-60">
+                        {isBusy ? 'Saving…' : 'Save changes'}
+                      </button>
+                    </span>
+                  } onClose={() => {
+                    if ((hasChanges || addingVariant) && !window.confirm('Discard unsaved product and variant changes?')) return;
                     setEditingId(null);
                     setDraft(null);
+                    setSavedDraft(null);
+                    setHasVariantChanges(false);
+                    setSaveBlocked(false);
                   }}>
                   <div className="p-4">
                   {(error || loadError) && <p role="alert" className="mb-4 rounded-xl bg-red-50 p-3 text-sm text-red-700">{error || loadError}</p>}
+                  {message && <p role="status" className="mb-4 rounded-xl bg-green-50 p-3 text-sm text-green-800">{message}</p>}
                   <fieldset disabled={isBusy || isAnalyzing}>{priceDiscovery}</fieldset>
                   <form
+                    id={`edit-product-${product.id}`}
                     className="mt-4 grid gap-4 border-t border-mustard/30 pt-4 sm:grid-cols-2"
                     onSubmit={(event) => void saveProduct(event, product)}
                   >
+                    <fieldset disabled={isBusy || isAnalyzing || saveBlocked} className="contents">
                     <label className="text-sm font-semibold text-cocoa">
                       Product name <RequiredMark />
                       <input
@@ -1071,26 +1147,27 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
                     </div>
                     <div className="flex gap-2 sm:col-span-2">
                       <button
-                        type="submit"
-                        disabled={isBusy || isAnalyzing}
-                        className="rounded-full bg-cocoa px-5 py-2 text-sm font-semibold text-cream disabled:opacity-60"
-                      >
-                        {isBusy ? 'Saving…' : 'Save changes'}
-                      </button>
-                      <button
                         type="button"
                         onClick={() => {
+                          if ((hasChanges || addingVariant) && !window.confirm('Discard unsaved product and variant changes?')) return;
                           setEditingId(null);
                           setDraft(null);
+                          setSavedDraft(null);
+                          setHasVariantChanges(false);
+                          setSaveBlocked(false);
                         }}
-                        disabled={isBusy || isAnalyzing}
+                        disabled={isBusy || isAnalyzing || variantBusy}
                         className="rounded-full border border-cocoa/30 px-5 py-2 text-sm font-semibold text-cocoa"
                       >
                         Cancel
                       </button>
                     </div>
+                    </fieldset>
                   </form>
-                  <ProductVariantManager product={product} onSaved={handleVariantSaved} />
+                  <fieldset disabled={isBusy || isAnalyzing || saveBlocked}>
+                    <ProductVariantManager ref={variantEditor} product={product} onSaved={handleVariantSaved}
+                      onPendingChange={setHasVariantChanges} onBusyChange={setVariantBusy} onAddingChange={setAddingVariant} />
+                  </fieldset>
                   </div>
                   </AdminDialog>
                 )}

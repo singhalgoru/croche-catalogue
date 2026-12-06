@@ -365,14 +365,26 @@ test('filters featured products, searches them and updates the tab after saved e
   await expect(page.getByRole('heading', { name: 'Rose Charm', exact: true })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Flower Coaster', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Move Rose Charm down' })).toBeDisabled();
-  await page.getByLabel('Search products').fill('does-not-exist');
+  await page.getByRole('searchbox', { name: 'Search products' }).fill('does-not-exist');
   await expect(page.getByText('No featured products match “does-not-exist”.')).toBeVisible();
   await page.getByRole('button', { name: 'Clear search' }).click();
   const rose = page.locator('article').filter({ has: page.getByRole('heading', { name: 'Rose Charm', exact: true }) });
   await rose.getByRole('button', { name: 'Edit', exact: true }).click();
+  const editor = page.getByRole('dialog', { name: 'Edit Rose Charm' });
+  const headerSave = editor.getByRole('button', { name: 'Save changes' });
+  const closeEditor = editor.getByRole('button', { name: 'Close Edit Rose Charm' });
+  expect(await headerSave.evaluate(button =>
+    button.parentElement?.parentElement?.querySelector('button[aria-label="Close Edit Rose Charm"]') !== null)).toBe(true);
+  await expect(headerSave).toBeDisabled();
+  await expect(editor.getByRole('note', { name: 'No changes to save' })).toHaveAttribute('title', 'No changes to save');
+  await editor.evaluate(dialog => { dialog.scrollTop = dialog.scrollHeight; });
+  await expect(headerSave).toBeVisible();
+  await expect(closeEditor).toBeVisible();
   await expect(all).toBeDisabled();
   await rose.getByLabel('Featured product').uncheck();
   await rose.getByRole('button', { name: 'Save changes' }).click();
+  await expect(headerSave).toBeDisabled();
+  await closeEditor.click();
   await expect(featured).toHaveText('Featured products (0)');
   await expect(page.getByText(/No featured products yet/)).toBeVisible();
   expect(state.products.find(product => product.id === 'product-1')?.featured).toBe(false);
@@ -382,6 +394,8 @@ test('filters featured products, searches them and updates the tab after saved e
   await rose.getByLabel('Featured product').check();
   await rose.getByLabel('Visible in catalogue').uncheck();
   await rose.getByRole('button', { name: 'Save changes' }).click();
+  await expect(headerSave).toBeDisabled();
+  await closeEditor.click();
   await expect(featured).toHaveText('Featured products (1)');
   await featured.click();
   await expect(page.getByRole('heading', { name: 'Rose Charm', exact: true })).toBeVisible();
@@ -1668,6 +1682,19 @@ test('reorders variants and additional angle photos', async ({ page }) => {
 
 test('adds, updates, and removes product variants', async ({ page }) => {
   const state = await installMockSupabase(page);
+  let batchCalls = 0;
+  await page.route('**/rest/v1/rpc/save_product_variant_edits', route => {
+    const body = route.request().postDataJSON();
+    batchCalls += 1;
+    for (const edit of body.p_edits) {
+      const variant = state.products[0].product_variants.find(item => item.id === edit.id);
+      if (!variant) throw new Error('Missing test variant');
+      Object.assign(variant, { name: edit.name, color: edit.color, price: edit.price,
+        in_stock: edit.in_stock && edit.quantity > 0, available_quantity: edit.quantity,
+        image_path: edit.image_path, image_url: edit.image_url });
+    }
+    return route.fulfill({ json: true });
+  });
   await signIn(page, 'manage');
 
   const rose = page.locator('article').filter({
@@ -1676,6 +1703,8 @@ test('adds, updates, and removes product variants', async ({ page }) => {
   await rose.getByRole('button', { name: 'Edit' }).click();
   await rose.getByRole('button', { name: '+ Add variant' }).click();
   await expectNoHorizontalOverflow(page);
+  await expect(rose.getByRole('button', { name: 'Save changes' })).toBeDisabled();
+  await expect(rose.getByRole('group', { name: 'Rose Pink variant' }).getByRole('button', { name: 'Edit', exact: true })).toBeDisabled();
   const newVariant = rose.getByRole('heading', { name: 'New variant' }).locator('..');
   await newVariant.getByLabel('Variant name').fill('Lavender');
   await newVariant.getByLabel('Variant price (₹)').fill('399');
@@ -1693,14 +1722,22 @@ test('adds, updates, and removes product variants', async ({ page }) => {
   expect(state.products[0].product_variants).toHaveLength(3);
   expect(state.products[0].product_variants.at(-1)?.price).toBe(399);
 
+  const pink = rose.getByRole('group', { name: 'Rose Pink variant' });
+  await pink.getByRole('button', { name: 'Edit', exact: true }).click();
+  await pink.getByLabel('Variant price (₹)').fill('325');
   const lavender = rose.getByRole('group', { name: 'Lavender variant' });
   await lavender.getByRole('button', { name: 'Edit' }).click();
   await lavender.getByLabel('Variant name').fill('Lilac');
   await lavender.getByLabel('Variant price (₹)').fill('449');
   await lavender.getByLabel('Stock status').selectOption('out-of-stock');
   await lavender.getByLabel('Available quantity').fill('4');
-  await lavender.getByRole('button', { name: 'Save variant' }).click();
-  await expect(page.getByText('“Lilac” was updated.')).toBeVisible();
+  await rose.getByLabel('Price (₹)', { exact: true }).fill('525');
+  await expect(rose.getByRole('button', { name: 'Save variant' })).toHaveCount(0);
+  await rose.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Rose Charm was updated.')).toBeVisible();
+  expect(batchCalls).toBe(1);
+  expect(state.products[0].price).toBe(525);
+  expect(state.products[0].product_variants.find(item => item.id === 'variant-1')?.price).toBe(325);
   expect(state.products[0].product_variants.at(-1)).toMatchObject({
     price: 449,
     in_stock: false,

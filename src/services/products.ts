@@ -158,6 +158,13 @@ export interface VariantUpdate {
   imageFile?: File | null;
 }
 
+export interface StagedVariantUpdate {
+  original: ProductVariant;
+  update: VariantUpdate;
+}
+
+export class VariantSaveUncertainError extends Error {}
+
 const requireSupabase = async () => {
   const supabase = await loadSupabase();
   if (!supabase) {
@@ -973,6 +980,67 @@ export async function updateProductVariant(
   if (upload) await removeManagedImage(variant.imagePath);
   await syncProductSummary(product.id);
   return fetchProductById(product.id);
+}
+
+export async function saveProductVariantEdits(
+  product: ManagedProduct,
+  changes: StagedVariantUpdate[],
+): Promise<{ product: ManagedProduct | null; warning: string | null }> {
+  const { client } = await getCurrentUser();
+  const uploads: Array<{ imagePath: string; imageUrl: string } | null> = [];
+  try {
+    for (const { update } of changes) {
+      uploads.push(update.imageFile ? await uploadProductImage(update.imageFile) : null);
+    }
+  } catch (failure) {
+    try {
+      await cleanupUploadedImages(uploads.flatMap(upload => upload ? [upload.imagePath] : []));
+    } catch (cleanupFailure) {
+      throw new Error(`Image upload failed: ${failure instanceof Error ? failure.message : 'Unknown error'}. Uploaded image cleanup also failed: ${cleanupFailure instanceof Error ? cleanupFailure.message : 'Unknown error'}.`);
+    }
+    throw failure;
+  }
+  const edits = changes.map(({ original, update }, index) => ({
+    id: original.id,
+    expected_name: original.name,
+    expected_color: original.color,
+    expected_price: original.price,
+    expected_in_stock: original.inStock,
+    expected_quantity: original.availableQuantity,
+    expected_image_path: original.imagePath,
+    name: update.name.trim(),
+    color: update.color,
+    price: update.price,
+    in_stock: update.inStock,
+    quantity: update.availableQuantity,
+    image_path: uploads[index]?.imagePath ?? original.imagePath,
+    image_url: uploads[index]?.imageUrl ?? original.image,
+  }));
+  let result: Awaited<ReturnType<typeof client.rpc>>;
+  try {
+    result = await client.rpc('save_product_variant_edits', {
+      p_product_id: product.id,
+      p_edits: edits,
+    });
+  } catch (failure) {
+    throw new VariantSaveUncertainError(
+      `Variant save could not be confirmed: ${failure instanceof Error ? failure.message : 'Connection failed'}. Close and reopen the editor to check the latest values before trying again.`,
+    );
+  }
+  const { data, error } = result;
+  if (error || data !== true) {
+    throw new VariantSaveUncertainError(
+      `Variant save could not be confirmed${error ? `: ${error.message}` : '.'} Close and reopen the editor to check the latest values before trying again.`,
+    );
+  }
+  try {
+    return { product: await fetchProductById(product.id), warning: null };
+  } catch (failure) {
+    return {
+      product: null,
+      warning: `Variant changes were saved, but the product could not be reloaded: ${failure instanceof Error ? failure.message : 'Unknown error'}. Close and reopen the editor before making further changes.`,
+    };
+  }
 }
 
 export async function recordVariantSale(

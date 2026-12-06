@@ -1,6 +1,7 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { createRef } from 'react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import ProductVariantManager from './ProductVariantManager';
+import ProductVariantManager, { type VariantEditorHandle } from './ProductVariantManager';
 import { addVariantGalleryImage, reduceVariantStock, recordVariantSale, type ManagedProduct } from '../../services/products';
 import VariantDraftFields from './VariantDraftFields';
 import { createEmptyVariant } from './variantDraft';
@@ -24,6 +25,32 @@ const product: ManagedProduct = {
 
 beforeEach(() => vi.clearAllMocks());
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+it('retains and validates drafts across variants without individual save buttons', () => {
+  const second = { ...product.variants[0], id: 'v2', name: 'Blue', color: '#0000ff' };
+  const ref = createRef<VariantEditorHandle>();
+  const onPendingChange = vi.fn();
+  render(<ProductVariantManager ref={ref} product={{ ...product, variants: [...product.variants, second] }}
+    onSaved={vi.fn()} onPendingChange={onPendingChange} />);
+  const pink = within(screen.getByRole('group', { name: 'Pink variant' }));
+  const blue = within(screen.getByRole('group', { name: 'Blue variant' }));
+  fireEvent.click(pink.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(pink.getByLabelText('Variant name'), { target: { value: 'Rose pink' } });
+  fireEvent.click(blue.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(blue.getByLabelText(/Variant price/), { target: { value: '250' } });
+  expect(screen.queryByRole('button', { name: 'Save variant' })).toBeNull();
+  expect(onPendingChange).toHaveBeenLastCalledWith(true);
+  expect(ref.current?.prepare()).toEqual([
+    expect.objectContaining({ original: product.variants[0], update: expect.objectContaining({ name: 'Rose pink' }) }),
+    expect.objectContaining({ original: second, update: expect.objectContaining({ price: 250 }) }),
+  ]);
+  fireEvent.click(pink.getByRole('button', { name: 'Edit' }));
+  expect(pink.getByLabelText('Variant name')).toHaveProperty('value', 'Rose pink');
+  fireEvent.change(pink.getByLabelText('Variant name'), { target: { value: '' } });
+  expect(() => ref.current?.prepare()).toThrow('Check the name');
+  fireEvent.click(pink.getByRole('button', { name: 'Discard variant edits' }));
+  expect(ref.current?.prepare()).toHaveLength(1);
+});
 
 it.each([6 * 1024 * 1024 + 1, 20 * 1024 * 1024])(
   'accepts a %i-byte primary and gallery image in new-product drafts',

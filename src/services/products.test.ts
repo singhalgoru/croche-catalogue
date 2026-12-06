@@ -8,6 +8,8 @@ import {
   reduceVariantStock,
   updateVariantInventory,
   setProductDiscount,
+  saveProductVariantEdits,
+  VariantSaveUncertainError,
   type NewProduct, type ProductUpdate,
 } from './products';
 import { PRODUCT_COLUMNS } from './productColumns';
@@ -97,6 +99,42 @@ describe('atomic bulk descriptions', () => {
     await expect(bulkUpdateProductDescriptions([change])).rejects.toThrow('Products changed');
     rpc.mockResolvedValueOnce({ data: 0, error: null });
     await expect(bulkUpdateProductDescriptions([change])).rejects.toThrow('unexpected bulk-save count');
+  });
+});
+
+describe('shared variant saving', () => {
+  it('submits all variants in one guarded request and reloads the confirmed product', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const first = product.variants[0];
+    const second = { ...first, id: 'v2', name: 'Blue' };
+    rpc.mockResolvedValueOnce({ data: true, error: null });
+    queueQuery(row);
+    await saveProductVariantEdits(product, [
+      { original: first, update: { name: 'Changed', color: first.color, price: null, inStock: true, availableQuantity: 2 } },
+      { original: second, update: { name: 'Blue', color: second.color, price: 250, inStock: true, availableQuantity: 1 } },
+    ]);
+    expect(rpc).toHaveBeenCalledOnce();
+    expect(rpc).toHaveBeenCalledWith('save_product_variant_edits', expect.objectContaining({
+      p_product_id: product.id,
+      p_edits: [
+        expect.objectContaining({ id: first.id, expected_quantity: first.availableQuantity, name: 'Changed' }),
+        expect.objectContaining({ id: second.id, price: 250 }),
+      ],
+    }));
+  });
+
+  it('keeps uploaded images when the database result is uncertain', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const original = product.variants[0];
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'Connection lost' } });
+    await expect(saveProductVariantEdits(product, [{ original, update: {
+      name: original.name, color: original.color, price: original.price,
+      inStock: original.inStock, availableQuantity: original.availableQuantity,
+      imageFile: new File(['image'], 'new.png', { type: 'image/png' }),
+    } }])).rejects.toBeInstanceOf(VariantSaveUncertainError);
+    expect(deleteImages).not.toHaveBeenCalled();
   });
 });
 

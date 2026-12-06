@@ -295,10 +295,21 @@ describe('Product detail admin integration', () => {
     render(<ProductManager categories={['Home']} refreshKey={0} onChanged={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: /Manage products/ }));
     fireEvent.click(screen.getByRole('button', { name: /^Edit$/ }));
+    const saveButton = screen.getByRole('button', { name: 'Save changes' });
+    expect(saveButton.parentElement?.parentElement).toBe(screen.getByRole('button', { name: 'Close Edit Coaster' }).parentElement);
+    expect(saveButton.getAttribute('form')).toBe(`edit-product-${product.id}`);
+    expect(saveButton).toHaveProperty('disabled', true);
+    expect(saveButton.parentElement?.getAttribute('title')).toBe('No changes to save');
     fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '120' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Save changes' }));
+    expect(saveButton).toHaveProperty('disabled', false);
+    fireEvent.click(saveButton);
     await waitFor(() => expect(updateProduct).toHaveBeenCalledWith(product, expect.objectContaining({ price: 120 })));
     expect(await screen.findByText('Coaster was updated.')).toBeTruthy();
+    expect(saveButton).toHaveProperty('disabled', true);
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '130' } });
+    expect(saveButton).toHaveProperty('disabled', false);
+    fireEvent.change(screen.getByLabelText('Price (₹)'), { target: { value: '120' } });
+    expect(saveButton).toHaveProperty('disabled', true);
     expect(screen.getByText('₹120')).toBeTruthy();
   });
   it('keeps the price draft and shows an error when a save is not confirmed', async () => {
@@ -514,7 +525,7 @@ describe('Product detail admin integration', () => {
     });
     render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText('Product name')).toHaveProperty('value', 'Coaster'));
-    fireEvent.click(screen.getByRole('button', { name: /Price discovery/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Price discovery/ }));
     expect(screen.getByLabelText('Coaster time spent')).toHaveProperty('value', '2');
     expect(screen.getByLabelText('Minimum order quantity (pieces)')).toHaveProperty('value', '3');
     vi.mocked(saveProductDraft).mockRejectedValueOnce(new Error('Draft storage full'));
