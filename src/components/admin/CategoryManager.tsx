@@ -271,7 +271,6 @@ export default function CategoryManager({ categories, onChanged }: Props) {
                     Cancel
                   </button>
                 </div>
-                <SubcollectionManager categories={categories} onChanged={onChanged} />
               </div>
             ) : (
               <div>
@@ -347,6 +346,7 @@ export default function CategoryManager({ categories, onChanged }: Props) {
           </div>
           ))}
         </div>
+        <SubcollectionManager categories={categories} onChanged={onChanged} />
       </div>
     </section>
   );

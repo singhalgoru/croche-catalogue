@@ -15,6 +15,15 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('shows sub-collection management without requiring a category deletion', () => {
+  render(<CategoryManager categories={[{ name: 'Hair', priority: 1 }, { name: 'Bags', priority: 2 }]} onChanged={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: /Manage categories/ }));
+  expect(screen.getByRole('region', { name: 'Manage sub-collections' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Add sub-collection to Hair' })).toBeTruthy();
+  fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
+  expect(screen.getAllByRole('region', { name: 'Manage sub-collections' })).toHaveLength(1);
+});
+
 it('hides and restores regular and seasonal categories without removing products', async () => {
   const changed = vi.fn().mockResolvedValue(undefined);
   const categories = [
