@@ -651,6 +651,25 @@ test('records a material purchase and shows collapsed financial snapshots', asyn
   await expectNoHorizontalOverflow(page);
 });
 
+test('compares financial snapshot profit across years and quarters', async ({ page }) => {
+  await installMockSupabase(page);
+  await page.route('**/rest/v1/seller_sales?*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/business_expenses*', route => route.fulfill({ json: [
+    { id: 'old', description: 'Old expense', expense_date: '2024-12-01', category: 'Advertising', amount: 100, notes: '' },
+    { id: 'new', description: 'New expense', expense_date: '2025-03-01', category: 'Advertising', amount: 50, notes: '' },
+  ] }));
+  await signIn(page);
+  await openFinancialSection(page, 'Financial snapshots');
+  await page.getByRole('button', { name: 'Sales snapshot' }).click();
+  await page.getByLabel('Snapshot year', { exact: true }).selectOption('2025');
+  const annual = page.getByRole('article', { name: 'Year 2025 · Jan–Dec' });
+  await expect(annual.getByText('↑ +50.0% vs year 2024')).toHaveClass(/text-green-700/);
+  const quarter = page.getByRole('article', { name: 'Q1 · Jan–Mar 2025' });
+  await expect(quarter.getByText('↑ +50.0% vs Q4 2024')).toBeVisible();
+  await expect(quarter.getByText('vs Q4 2024: N/A (previous total is zero)')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+});
+
 test('shows material, labour and shipping costs in annual and quarterly snapshots', async ({ page }) => {
   await installMockSupabase(page);
   await page.route('**/rest/v1/seller_sales?*', route => route.fulfill({ json: [{

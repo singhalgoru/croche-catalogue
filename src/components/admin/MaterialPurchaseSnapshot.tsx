@@ -5,7 +5,7 @@ import { formatINRExact } from '../../utils/currency';
 import { formatDate, localDate } from '../../utils/date';
 import AdminDialog from './AdminDialog';
 import FinancialPeriodCards from './FinancialPeriodCards';
-import { calendarPeriods, isSnapshotYear } from './salesPeriodSummary';
+import { calendarPeriods, isFuturePeriod, isSnapshotYear, previousCalendarPeriod } from './salesPeriodSummary';
 
 function PurchaseDetails({ purchase, onBusyChange, onCategoryChange }: {
   purchase: MaterialPurchase; onBusyChange: (change: number) => void; onCategoryChange: (id: string, category: MaterialCategory) => void;
@@ -82,21 +82,27 @@ export default function MaterialPurchaseSnapshot({ refreshKey }: { refreshKey: n
     });
     return () => { active = false; };
   }, [refreshKey, retry]);
-  const cards = rows && isSnapshotYear(year) ? calendarPeriods(year).map(period => {
-    const purchases = rows.filter(item => {
+  const cards = rows && isSnapshotYear(year) ? calendarPeriods(year).map((period, index) => {
+    const inPeriod = (periodYear: string, startMonth: number, endMonth: number) => rows.filter(item => {
       const monthNumber = Number(item.purchased_on.slice(5, 7));
-      return item.purchased_on.startsWith(`${year}-`) && monthNumber >= period.startMonth && monthNumber <= period.endMonth;
+      return item.purchased_on.startsWith(`${periodYear}-`) && monthNumber >= startMonth && monthNumber <= endMonth;
     });
+    const purchases = inPeriod(year, period.startMonth, period.endMonth);
     const paid = purchases.filter(item => item.payment_status === 'Paid')
       .reduce((sum, item) => sum + Math.round(item.total * 100), 0);
     const unpaid = purchases.filter(item => item.payment_status === 'Unpaid')
+      .reduce((sum, item) => sum + Math.round(item.total * 100), 0);
+    const previous = previousCalendarPeriod(year, index);
+    const previousValue = previous && inPeriod(previous.year, previous.startMonth, previous.endMonth)
       .reduce((sum, item) => sum + Math.round(item.total * 100), 0);
     return { label: period.label, action: {
       label: `View purchases for ${period.label}`,
       onClick: () => setSelected({ label: period.label, purchases: [...purchases].sort((a, b) =>
         b.purchased_on.localeCompare(a.purchased_on) || a.id.localeCompare(b.id)) }),
     }, metrics: [
-      { label: 'Purchase value', value: formatINRExact((paid + unpaid) / 100) },
+      { label: 'Purchase value', value: formatINRExact((paid + unpaid) / 100),
+        comparison: { current: paid + unpaid, previous: previousValue, label: previous?.label ?? '',
+          notStarted: isFuturePeriod(year, period.startMonth) } },
       { label: 'Paid', value: formatINRExact(paid / 100) },
       { label: 'Unpaid', value: formatINRExact(unpaid / 100) },
       { label: 'Purchases', value: String(purchases.length) },
@@ -115,7 +121,7 @@ export default function MaterialPurchaseSnapshot({ refreshKey }: { refreshKey: n
       <span>Material purchase snapshot</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     <div id={panelId} hidden={!expanded}>
-      <p className="mt-2 text-sm text-cocoa/70">Totals use purchase date, not payment date. Calendar periods run January–December; the current year and quarter may be incomplete. Separate from Sales profit and stock; partial payments are not tracked. Manage purchases and receipts in Materials.</p>
+      <p className="mt-2 text-sm text-cocoa/70">Totals use purchase date, not payment date. Comparisons use full calendar periods; the current year and quarter may be incomplete. Purchase changes are neutral, not a measure of performance. Separate from Sales profit and stock; partial payments are not tracked. Manage purchases and receipts in Materials.</p>
       <label className="mt-3 block text-sm font-semibold">Material snapshot year
         <input type="number" min="1" max="9999" step="1" value={year} onChange={event => setYear(event.target.value)}
           className="ml-2 min-h-11 w-28 rounded-lg border border-mustard/50 bg-white px-3 py-2" />

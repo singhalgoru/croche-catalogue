@@ -4,7 +4,7 @@ import { fetchArtisanActivity, fetchArtisanPaymentYear,
 import { formatDate, localDate } from '../../utils/date';
 import AdminDialog from './AdminDialog';
 import FinancialPeriodCards from './FinancialPeriodCards';
-import { calendarPeriods, isSnapshotYear } from './salesPeriodSummary';
+import { calendarPeriods, isFuturePeriod, isSnapshotYear, previousCalendarPeriod } from './salesPeriodSummary';
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', minimumFractionDigits: 2 });
 
@@ -78,6 +78,8 @@ export default function ArtisanPaymentSnapshot({ refreshKey }: { refreshKey: num
   const [selected, setSelected] = useState<PaymentPeriod | null>(null);
   const [yearRows, setYearRows] = useState<{ year: string; data: ArtisanPaymentMonth[] } | null>(null);
   const [yearError, setYearError] = useState<{ year: string; message: string } | null>(null);
+  const [previousRows, setPreviousRows] = useState<{ year: string; data: ArtisanPaymentMonth[] } | null>(null);
+  const [previousError, setPreviousError] = useState<{ year: string; message: string } | null>(null);
   const panelId = useId();
 
   useEffect(() => {
@@ -94,19 +96,44 @@ export default function ArtisanPaymentSnapshot({ refreshKey }: { refreshKey: num
     return () => { active = false; };
   }, [expanded, year, refreshKey, retry]);
 
-  const cards = yearRows?.year === year && isSnapshotYear(year) ? calendarPeriods(year).map(period => {
-    const payments = yearRows.data.filter(item => {
+  useEffect(() => {
+    if (!expanded || !refreshKey || !isSnapshotYear(year) || Number(year) <= 1) return;
+    let active = true;
+    const previousYear = String(Number(year) - 1).padStart(4, '0');
+    queueMicrotask(() => {
+      if (!active) return;
+      setPreviousRows(null); setPreviousError(null);
+      void fetchArtisanPaymentYear(previousYear).then(data => { if (active) setPreviousRows({ year: previousYear, data }); })
+        .catch(failure => {
+          if (active) setPreviousError({ year: previousYear,
+            message: failure instanceof Error ? failure.message : 'Unable to load previous payment periods.' });
+        });
+    });
+    return () => { active = false; };
+  }, [expanded, year, refreshKey, retry]);
+
+  const cards = yearRows?.year === year && isSnapshotYear(year) ? calendarPeriods(year).map((period, index) => {
+    const paymentsFor = (data: ArtisanPaymentMonth[], startMonth: number, endMonth: number) => data.filter(item => {
       const monthNumber = Number(item.month.slice(5, 7));
-      return monthNumber >= period.startMonth && monthNumber <= period.endMonth;
+      return monthNumber >= startMonth && monthNumber <= endMonth;
     }).flatMap(item => item.payments);
+    const payments = paymentsFor(yearRows.data, period.startMonth, period.endMonth);
     const paid = payments.reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0);
     const count = payments.reduce((sum, payment) => sum + payment.count, 0);
     const artisans = [...new Map(payments.map(payment => [payment.artisanId, payment])).values()];
+    const previous = previousCalendarPeriod(year, index);
+    const comparisonData = previous?.year === year ? yearRows.data
+      : previousRows && previousRows.year === previous?.year ? previousRows.data : null;
+    const previousPaid = previous && comparisonData
+      ? paymentsFor(comparisonData, previous.startMonth, previous.endMonth)
+        .reduce((sum, payment) => sum + Math.round(payment.amount * 100), 0) : null;
     return { label: period.label, action: {
       label: `View payments for ${period.label}`,
       onClick: () => setSelected({ ...period, year, artisans, expectedCount: count, expectedPaise: paid }),
     }, metrics: [
-      { label: 'Total paid', value: currency.format(paid / 100) },
+      { label: 'Total paid', value: currency.format(paid / 100),
+        comparison: { current: paid, previous: previousPaid, label: previous?.label ?? '',
+          notStarted: isFuturePeriod(year, period.startMonth) } },
       { label: 'Payments', value: String(count) },
       { label: 'Artisans', value: String(artisans.length) },
     ] };
@@ -118,7 +145,7 @@ export default function ArtisanPaymentSnapshot({ refreshKey }: { refreshKey: num
       <span>Artisan payment snapshot</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     <div id={panelId} hidden={!expanded}>
-    <p className="mt-2 text-sm text-cocoa/70">Recorded payments exclude voided entries. Calendar periods run January–December; the current year and quarter may be incomplete. This does not show amounts owed or send payments. Payments are separate from Sales business expenses and sales labour costs.</p>
+    <p className="mt-2 text-sm text-cocoa/70">Recorded payments exclude voided entries. Comparisons use full calendar periods; the current year and quarter may be incomplete. Payment changes are neutral, not a measure of performance. This does not show amounts owed or send payments. Payments are separate from Sales business expenses and sales labour costs.</p>
     <label className="mt-3 block text-sm font-semibold">Payment snapshot year
       <input type="number" min="1" max="9999" step="1" value={year} onChange={event => setYear(event.target.value)}
         className="ml-2 min-h-11 w-28 rounded-lg border border-mustard/50 bg-white px-3 py-2" />
@@ -127,6 +154,9 @@ export default function ArtisanPaymentSnapshot({ refreshKey }: { refreshKey: num
       : yearError?.year === year ? <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">{yearError.message} Use Refresh payments to retry.</p>
         : cards ? <FinancialPeriodCards cards={cards} />
           : <p role="status" className="mt-3 text-sm">Loading yearly and quarterly payments…</p>}
+    {previousError?.year === String(Number(year) - 1).padStart(4, '0') && <p role="alert" className="mt-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+      Previous-year payment comparison unavailable: {previousError.message} Use Refresh payments to retry.
+    </p>}
     <button type="button" onClick={() => setRetry(value => value + 1)}
       className="mt-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold">Refresh payments</button>
     </div>

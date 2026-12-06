@@ -109,6 +109,24 @@ it('groups purchases by year and quarter and opens date-sorted, bounded details'
   expect(screen.getByText('Enter a four-digit purchase year.')).toBeTruthy();
 });
 
+it('compares purchase value with the previous year and quarter without judging spending', async () => {
+  fetchPurchases.mockResolvedValue([
+    purchase({ id: 'old', purchased_on: '2025-12-01', total: 100 }),
+    purchase({ id: 'q1', purchased_on: '2026-01-01', total: 150 }),
+    purchase({ id: 'q2', purchased_on: '2026-04-01', total: 75 }),
+  ]);
+  render(<MaterialPurchaseSnapshot refreshKey={1} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Material purchase snapshot' }));
+  const annual = within(await screen.findByRole('article', { name: 'Year 2026 · Jan–Dec' }));
+  expect(annual.getByText('↑ +125.0% vs year 2025').className).toContain('text-cocoa/65');
+  const q1 = within(screen.getByRole('article', { name: 'Q1 · Jan–Mar 2026' }));
+  expect(q1.getByText('↑ +50.0% vs Q4 2025')).toBeTruthy();
+  const q2 = within(screen.getByRole('article', { name: 'Q2 · Apr–Jun 2026' }));
+  expect(q2.getByText('↓ −50.0% vs Q1 2026').className).toContain('text-cocoa/65');
+  fireEvent.change(screen.getByLabelText('Material snapshot year'), { target: { value: '2027' } });
+  expect(within(screen.getByRole('article', { name: 'Year 2027 · Jan–Dec' })).getByText('Period not started')).toBeTruthy();
+});
+
 it('shows all purchase details and handles receipt errors and retry', async () => {
   fetchPurchases.mockResolvedValue([
     purchase({ id: '1', purchased_on: '2026-11-01', material: 'Yarn', supplier: 'Sample shop', quantity: 2,

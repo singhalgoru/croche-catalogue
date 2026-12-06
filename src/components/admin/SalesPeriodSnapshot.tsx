@@ -4,7 +4,8 @@ import type { BusinessExpense } from '../../services/businessExpenses';
 import { formatINR } from '../../utils/currency';
 import AdminDialog from './AdminDialog';
 import MarginLabel from './MarginLabel';
-import { CALENDAR_QUARTERS, summarizeSalesPeriod } from './salesPeriodSummary';
+import PeriodComparison from './PeriodComparison';
+import { CALENDAR_QUARTERS, isFuturePeriod, previousCalendarPeriod, summarizeSalesPeriod } from './salesPeriodSummary';
 
 interface Props {
   sales: SellerSale[];
@@ -59,15 +60,18 @@ export default function SalesPeriodSnapshot({ sales, expenses, available, initia
           </p>
         ) : (
           <div className="mt-4 grid gap-3 sm:grid-cols-2">
-            {periods.map(({ label, totals }, index) => (
+            {periods.map(({ label, totals }, index) => {
+              const previous = previousCalendarPeriod(year, index);
+              const prior = previous && summarizeSalesPeriod(sales, expenses, previous.year, previous.startMonth, previous.endMonth);
+              return (
               <article key={label} aria-label={label}
                 className={`min-w-0 rounded-2xl border border-mustard/40 p-4 ${index === 0 ? 'bg-cream/70 sm:col-span-2' : 'bg-white'}`}>
                 <h4 className="font-heading text-lg font-bold text-cocoa">{label}</h4>
                 <dl className="mt-3 grid grid-cols-2 gap-3">
                   {([
-                    ['Estimated sales profit', 'Margin before business expenses', totals.profitAfterAllocations, totals.marginAfterAllocations],
-                    ['Profit after business expenses', 'Margin after business expenses', totals.profitAfterOverheads, totals.marginAfterOverheads],
-                  ] as const).map(([name, marginLabel, profit, margin]) => (
+                    ['Estimated sales profit', 'Margin before business expenses', totals.profitAfterAllocations, totals.marginAfterAllocations, prior?.profitAfterAllocations],
+                    ['Profit after business expenses', 'Margin after business expenses', totals.profitAfterOverheads, totals.marginAfterOverheads, prior?.profitAfterOverheads],
+                  ] as const).map(([name, marginLabel, profit, margin, previousProfit]) => (
                     <div key={name} className="min-w-0">
                       <dt className="text-xs font-semibold text-cocoa">{name}</dt>
                       <dd className={`mt-1 break-words font-heading text-xl font-bold ${
@@ -78,6 +82,9 @@ export default function SalesPeriodSnapshot({ sales, expenses, available, initia
                           {marginLabel}: {margin === null ? '—' : `${margin.toFixed(1)}%`}
                         </MarginLabel>
                       </dd>
+                      <dd className="mt-1"><PeriodComparison current={profit} previous={previousProfit ?? null}
+                        label={previous?.label ?? ''} favourableIncrease
+                        notStarted={isFuturePeriod(year, index === 0 ? 1 : CALENDAR_QUARTERS[index - 1].startMonth)} /></dd>
                     </div>
                   ))}
                 </dl>
@@ -86,13 +93,14 @@ export default function SalesPeriodSnapshot({ sales, expenses, available, initia
                   View breakdown for {label}
                 </button>
               </article>
-            ))}
+            ); })}
           </div>
         )}
         <p className="mt-3 text-xs text-cocoa/65">
           Revenue includes GST. Estimated sales profit subtracts included GST, sale costs, fees and saved planning allocations.
           Both margins use total revenue before GST, not an average of individual margins.
           Profit after business expenses uses profit before allocations minus recorded expenses, without deducting planning allowances again.
+          Comparisons use full calendar periods and the absolute previous profit as the percentage base; current periods may be incomplete.
         </p>
         </>}
       </div>

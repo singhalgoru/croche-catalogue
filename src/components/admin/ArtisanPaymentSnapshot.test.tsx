@@ -96,6 +96,25 @@ it('shows empty quarters and indicates when payment details no longer match the 
   expect(screen.getByText('No recorded payments for this period.')).toBeTruthy();
 });
 
+it('compares payments across year boundaries and reports unavailable previous-year data', async () => {
+  vi.mocked(fetchArtisanPaymentYear).mockImplementation(async year => year === '2026'
+    ? [{ month: '2026-03', payments: [{ ...makerA, amount: 150 }] }]
+    : [{ month: '2025-12', payments: [{ ...makerA, amount: 100 }] }]);
+  render(<ArtisanPaymentSnapshot refreshKey={1} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Artisan payment snapshot' }));
+  const annual = within(await screen.findByRole('article', { name: 'Year 2026 · Jan–Dec' }));
+  expect((await annual.findByText('↑ +50.0% vs year 2025')).className).toContain('text-cocoa/65');
+  expect(within(screen.getByRole('article', { name: 'Q1 · Jan–Mar 2026' })).getByText('↑ +50.0% vs Q4 2025')).toBeTruthy();
+  expect(within(screen.getByRole('article', { name: 'Q2 · Apr–Jun 2026' })).getByText('↓ −100.0% vs Q1 2026')).toBeTruthy();
+  vi.mocked(fetchArtisanPaymentYear).mockImplementation(async year => {
+    if (year === '2025') throw new Error('Previous year denied');
+    return [{ month: '2026-03', payments: [makerA] }];
+  });
+  fireEvent.click(screen.getByRole('button', { name: 'Refresh payments' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('Previous year denied');
+  expect((await screen.findByRole('article', { name: 'Year 2026 · Jan–Dec' })).textContent).toContain('Comparison unavailable');
+});
+
 it('reports detail and yearly load failures and supports retry without partial totals', async () => {
   vi.mocked(fetchArtisanPaymentYear).mockRejectedValueOnce(new Error('Year unavailable'))
     .mockResolvedValue([{ month: '2026-10', payments: [makerA, makerB] }]);

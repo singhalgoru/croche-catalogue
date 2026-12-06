@@ -1,5 +1,9 @@
+import PeriodComparison from './PeriodComparison';
+
 export default function FinancialPeriodCards({ cards }: {
-  cards: { label: string; metrics: { label: string; value: string }[]; action?: { label: string; onClick: () => void } }[];
+  cards: { label: string; metrics: { label: string; value: string;
+    comparison?: { current: number; previous: number | null; label: string; notStarted?: boolean } }[];
+    action?: { label: string; onClick: () => void } }[];
 }) {
   return <div className="mt-4 grid gap-3 sm:grid-cols-2">
     {cards.map((card, index) => <article key={card.label} aria-label={card.label}
@@ -9,6 +13,7 @@ export default function FinancialPeriodCards({ cards }: {
         {card.metrics.map(metric => <div key={metric.label} className="min-w-0">
           <dt className="text-xs text-cocoa/65">{metric.label}</dt>
           <dd className="break-words font-bold">{metric.value}</dd>
+          {metric.comparison && <dd className="mt-1"><PeriodComparison {...metric.comparison} /></dd>}
         </div>)}
       </dl>
       {card.action && <button type="button" onClick={card.action.onClick}

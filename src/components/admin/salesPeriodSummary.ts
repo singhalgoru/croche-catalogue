@@ -1,6 +1,7 @@
 import { EXPENSE_CATEGORIES, type BusinessExpense } from '../../services/businessExpenses';
 import type { SellerSale } from '../../services/sellerSales';
 import { summarizeSellerSales } from './sellerSalesSummary';
+import { localDate } from '../../utils/date';
 
 export const CALENDAR_QUARTERS = [
   { label: 'Q1 · Jan–Mar', startMonth: 1, endMonth: 3 },
@@ -11,11 +12,24 @@ export const CALENDAR_QUARTERS = [
 
 export const isSnapshotYear = (year: string) => /^(?!0000)\d{4}$/.test(year);
 
+export const isFuturePeriod = (year: string, startMonth: number) =>
+  `${year}-${String(startMonth).padStart(2, '0')}` > localDate().slice(0, 7);
+
 export function calendarPeriods(year: string) {
   return [
     { label: `Year ${year} · Jan–Dec`, startMonth: 1, endMonth: 12 },
     ...CALENDAR_QUARTERS.map(quarter => ({ ...quarter, label: `${quarter.label} ${year}` })),
   ];
+}
+
+export function previousCalendarPeriod(year: string, index: number) {
+  const previousYear = String(Number(year) - 1).padStart(4, '0');
+  if ((index === 0 || index === 1) && Number(year) <= 1) return null;
+  if (index === 0) return { year: previousYear, startMonth: 1, endMonth: 12, label: `year ${previousYear}` };
+  const previousQuarter = CALENDAR_QUARTERS[index === 1 ? 3 : index - 2];
+  const comparisonYear = index === 1 ? previousYear : year;
+  return { year: comparisonYear, startMonth: previousQuarter.startMonth, endMonth: previousQuarter.endMonth,
+    label: `${previousQuarter.label.split(' · ')[0]} ${comparisonYear}` };
 }
 
 export function summarizeSalesPeriod(
