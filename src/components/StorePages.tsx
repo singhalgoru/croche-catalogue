@@ -15,7 +15,8 @@ import bulkOrders from '../content/bulkOrders.json';
 import BulkOrders from './BulkOrders';
 import InternationalQuote from './InternationalQuote';
 import internationalQuote from '../content/internationalQuote.json';
-import { collectionBreadcrumbList, collectionDisplayName, collectionPageTitle, collectionPath } from '../utils/collectionLink.js';
+import { collectionBreadcrumbList, collectionDisplayName, collectionMetaTitle, collectionPageTitle, collectionPath } from '../utils/collectionLink.js';
+import { focusedCollections, matchesFocusedCollection } from '../utils/focusedCollections';
 import { toProductPageUrl } from '../utils/productLink';
 import { compareCatalogueProducts } from '../utils/catalogueSort';
 import { formatWhatsAppNumber, getGeneralWhatsAppLink } from '../utils/whatsapp';
@@ -138,13 +139,18 @@ export default function StorePages({
   const visibleCategories = useMemo(() => {
     return categories.filter(item => item.visible !== false && products.some(product => matchesCategory(product, item.name, categories)));
   }, [categories, products]);
-  const selectedCategory = categories.find(item => item.visible !== false && collectionPath(item.name) === requestedPath);
+  const focusedCollection = focusedCollections.find(item => item.path === requestedPath);
+  const selectedCategory = categories.find(item => item.visible !== false && (focusedCollection
+    ? item.name === focusedCollection.parent : collectionPath(item.name) === requestedPath));
   const category = selectedCategory?.name;
-  const collectionProducts = useMemo(() => products.filter(product => category && matchesCategory(product, category, categories))
-    .sort((a, b) => compareCatalogueProducts(a, b, { now: catalogueTime, categoryRanks: new Map() })), [category, categories, products, catalogueTime]);
+  const collectionProducts = useMemo(() => products.filter(product => category && matchesCategory(product, category, categories)
+    && (!focusedCollection || matchesFocusedCollection(product, focusedCollection)))
+    .sort((a, b) => compareCatalogueProducts(a, b, { now: catalogueTime, categoryRanks: new Map() })), [category, categories, products, catalogueTime, focusedCollection]);
   const collectionShareImageUrl = useMemo(
-    () => getCategoryShareImageUrl(category, collectionProducts, categories),
-    [category, categories, collectionProducts],
+    () => focusedCollection && collectionProducts[0]?.image
+      ? new URL(getProductImageUrl(collectionProducts[0].image, 1080), window.location.origin).href
+      : getCategoryShareImageUrl(category, collectionProducts, categories),
+    [category, categories, collectionProducts, focusedCollection],
   );
   const collectionPriceBands = useMemo(() => getCataloguePriceBands(), []);
   const filteredCollectionProducts = useMemo(
@@ -154,12 +160,12 @@ export default function StorePages({
   const descriptions: Record<string, string> = storeContent.collectionDescriptions;
   const collectionGuidance: Record<string, string> = storeContent.collectionGuidance;
   const faqAnchors: Record<string, string> = storeContent.faqAnchors;
-  const description = limitCategoryOverview(selectedCategory?.overview || (category ? Object.hasOwn(descriptions, category) ? descriptions[category]
+  const description = focusedCollection?.intro ?? limitCategoryOverview(selectedCategory?.overview || (category ? Object.hasOwn(descriptions, category) ? descriptions[category]
     : `Explore ${category} from Luvia Creations. View handmade designs, product details and available variants.` : ''));
   const title = productCollection?.title ?? policy?.title ?? (isStory ? story ? `Customer story from ${story.display_name}` : story === null ? 'Customer story unavailable' : 'Customer story'
     : isCustomerLove ? 'Customer Love' : isGiftGuide ? storeContent.giftGuide.title : isInstagramPage ? instagramPageTitle : article?.title ?? (isInternationalQuote ? internationalQuote.title : isArtisans ? artisanOnboarding.title : isSearch ? 'Search products' : isBulkOrders ? bulkOrders.title : isAbout ? storeContent.brandStory.title
     : pathname.startsWith('/faq') ? 'Ordering, delivery & care FAQ'
-      : isCollection ? category ? collectionPageTitle(category) : 'Collection unavailable'
+      : isCollection ? category ? focusedCollection?.title ?? collectionPageTitle(category) : 'Collection unavailable'
         : 'Explore our handmade collections'));
 
   useEffect(() => {
@@ -199,7 +205,8 @@ export default function StorePages({
       trackPageView();
       return;
     }
-    document.title = article?.metaTitle || (isGiftGuide ? storeContent.giftGuide.metaTitle : getBoundedMetaTitle(title));
+    document.title = article?.metaTitle || productCollection?.metaTitle || (isGiftGuide ? storeContent.giftGuide.metaTitle
+      : focusedCollection && category ? focusedCollection.metaTitle : category && collectionMetaTitle(category) || getBoundedMetaTitle(title));
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = `${window.location.origin}${requestedPath}`;
     if (isSearch || isArtisans) {
@@ -228,7 +235,7 @@ export default function StorePages({
           meta.content = collectionShareImageUrl || `${window.location.origin}/images/luvia-logo.jpg`;
         }
       }
-      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) meta.content = getCollectionMetaDescription(category ?? '', summary, descriptions);
+      for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) meta.content = focusedCollection ? summary : getCollectionMetaDescription(category ?? '', summary, descriptions);
       for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]')) meta.content = document.title;
       const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]') ?? document.createElement('meta');
       robots.name = 'robots';
@@ -239,7 +246,8 @@ export default function StorePages({
       for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) meta.content = storeContent.collectionsMetaDescription;
       for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]')) meta.content = document.title;
       if (document.querySelector<HTMLMetaElement>('meta[property="og:url"]')?.content !== `${window.location.origin}${requestedPath}`) {
-        const image = getFeaturedProducts(products).find(product => product.image)?.image ?? products.find(product => product.image)?.image;
+        const image = products.find(product => product.publicSlug === 'chunky-crochet-dumpling-clutch-bag' && product.image)?.image
+          ?? getFeaturedProducts(products).find(product => product.image)?.image ?? products.find(product => product.image)?.image;
         for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]')) {
           meta.content = image ? new URL(getProductImageUrl(image, 1080), window.location.origin).href : `${window.location.origin}/images/luvia-logo.jpg`;
         }
@@ -273,7 +281,7 @@ export default function StorePages({
     }
     if (incomingCollection && category) window.history.replaceState(null, '', collectionPath(category));
     trackPageView();
-  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, products]);
+  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, focusedCollection, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, products]);
 
   const categoryLinks = (
     <nav aria-label="Explore collections">
@@ -625,9 +633,15 @@ export default function StorePages({
       </section> : isCollection ? <>
         {showCatalogue && !category ? <p role="alert">This collection is no longer available. Explore the current collections below.</p> : <>
           <p className="max-w-3xl">{description}</p>
-          {category && collectionGuidance[category] && <p className="max-w-3xl">{collectionGuidance[category]}</p>}
-          {category && <CategoryShareButton key={category} category={category} imageUrl={collectionShareImageUrl} />}
-          {showCatalogue && selectedCategory && collectionProducts.length > 0 &&
+          {!focusedCollection && category && collectionGuidance[category] && <p className="max-w-3xl">{collectionGuidance[category]}</p>}
+          {category === 'Winter Special' && description !== storeContent.collectionDescriptions['Winter Special'] &&
+            <p className="max-w-3xl">{storeContent.collectionDescriptions['Winter Special']}</p>}
+          {!focusedCollection && category && <CategoryShareButton key={category} category={category} imageUrl={collectionShareImageUrl} />}
+          {!focusedCollection && category && <nav aria-label="Shop by type" className="flex flex-wrap gap-4">
+            {focusedCollections.filter(item => item.parent === category && collectionProducts.some(product => matchesFocusedCollection(product, item)))
+              .map(item => <a key={item.path} href={item.path} className="underline">{item.title}</a>)}
+          </nav>}
+          {!focusedCollection && showCatalogue && selectedCategory && collectionProducts.length > 0 &&
             <CategoryLook key={`${category}:${selectedCategory.coverImage}`} category={selectedCategory} products={collectionProducts} />}
           {showCatalogue && collectionProducts.length === 0 && <p>No published products in this collection yet.</p>}
           {showCatalogue && collectionProducts.length > 0 && <section
@@ -651,6 +665,13 @@ export default function StorePages({
                 cartQuantity={getCartQuantity(product.id)} />
             </li>)}
           </ul>}
+          {focusedCollection && category && <section className="space-y-3">
+            <h2 className="font-heading text-xl font-bold">Questions about {focusedCollection.title}</h2>
+            {focusedCollection.questions.map(([question, answer]) => <details key={question} className="rounded-2xl border border-cocoa/10 bg-white px-5">
+              <summary className="cursor-pointer py-4 font-semibold">{question}</summary><p className="pb-5 text-sm">{answer}</p>
+            </details>)}
+            <a href={collectionPath(category)} className="inline-flex min-h-11 items-center underline">Browse {collectionDisplayName(category)}</a>
+          </section>}
         </>}
       </> : isCustomerLove || isStory ? showCatalogue && visibleCategories.length > 0 && <section className="space-y-3">
         <h2 className="font-heading text-xl font-bold">Explore collections</h2>
@@ -659,6 +680,11 @@ export default function StorePages({
         <p className="max-w-3xl">{storeContent.collectionsIntro}</p>
         <a href="/#products" className="inline-block rounded-full bg-cocoa px-5 py-3 font-semibold text-cream">Shop all products</a>
         {showCatalogue && <CollectionGrid categories={visibleCategories} products={products} />}
+        {showCatalogue && <nav aria-label="Shop by type" className="flex flex-wrap gap-4">
+          {focusedCollections.filter(item => visibleCategories.some(category => category.name === item.parent)
+            && products.some(product => matchesFocusedCollection(product, item)))
+            .map(item => <a key={item.path} href={item.path} className="underline">{item.title}</a>)}
+        </nav>}
         {showCatalogue && visibleCategories.length === 0 && <p>No collections are available yet.</p>}</>}
       {showCatalogue && visibleCategories.length > 0 && !isCollectionsHub && !isCustomerLove && !isStory && !policy && !isArtisans && !isGiftGuide && !article && !pathname.startsWith('/faq') && <section className="space-y-3">
         <h2 className="font-heading text-xl font-bold">Explore collections</h2>

@@ -31,6 +31,7 @@ import googleReviews from '../src/content/googleReviews.json' with { type: 'json
 import { fetchVideoUploadDate, renderVideoPage, videoPath, videoPlayer, videoSchema, videoSitemapEntry } from './video-pages.mjs';
 import { instagramHomepagePostLimit } from '../supabase/functions/_shared/instagramFeed.ts';
 import { getProductFaq } from '../src/utils/productFaq.ts';
+import { getGiftBandItems, getGiftPairingSuggestions } from '../src/utils/giftPicks.ts';
 import { getProductDeliveryBullets, productOrderingBullets } from '../src/utils/productDisclosureBullets.ts';
 import { parseRichTextBlocks, parseRichTextInline, richTextToPlainText } from '../src/utils/richText.ts';
 
@@ -236,7 +237,7 @@ const toProduct = (row) => {
 
 /** Lowest and highest asking price across variants, for schema.org offers. */
 const priceRange = (product) => {
-  if (product.price === null) return null;
+  if (product.price === null || product.showPrice === false) return null;
   const prices = product.variants
     .map((variant) => variant.price ?? product.price)
     .filter((price) => typeof price === 'number');
@@ -431,6 +432,13 @@ const renderLlms = (template, products, whatsappNumber = FALLBACK_WHATSAPP_NUMBE
       return [
       `## ${markdownText(category)}`,
       ...(hiddenNames.has(category) ? [] : [`Collection: [${markdownText(category)}](${ORIGIN}${collectionPath(category)}).`]),
+      ...(() => {
+        const priced = hiddenNames.has(category) ? [] : getGiftBandItems(items, 0, null);
+        if (!priced.length) return [];
+        const low = Math.min(...priced.map(item => item.low));
+        const high = Math.max(...priced.map(item => item.high));
+        return [`Price range: ${formatPrice(low)}${low !== high ? ` – ${formatPrice(high)}` : ''}. Prices and options may change.`];
+      })(),
       ...(!hiddenNames.has(category) && /^https:\/\//.test(image) ? [`Collection image: ${getProductImageUrl(image, 960)}`] : []),
       ...(seasonalNames.has(category)
         ? [`Seasonal collection: [${markdownText(category)}](${ORIGIN}${collectionPath(category)}). Products also appear under their regular categories.`]
@@ -465,7 +473,7 @@ const renderLlms = (template, products, whatsappNumber = FALLBACK_WHATSAPP_NUMBE
     }),
   ].join('\n') : `Customer stories shared with permission will appear on [Customer Love](${ORIGIN}/customer-love/).`;
   return template
-    .replace(orderingMarker, () => `${storeContent.shipping}\n\n${storeContent.dispatch}`)
+    .replace(orderingMarker, () => `Q: When is shipping free in India?\nA: ${storeContent.shipping}\n\nQ: When will my order be dispatched?\nA: ${storeContent.dispatch}`)
     .replace(pagesMarker, () => links)
     .replace(storiesMarker, () => storyListing)
     .replace(marker, () => listing)
@@ -664,7 +672,7 @@ const appRedirectScript = (reference) =>
 
 const scriptHash = (source) => `'sha256-${createHash('sha256').update(source).digest('base64')}'`;
 
-const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, socialImage = null, redirectToApp = true, showCategoryLink = true) => {
+const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, socialImage = null, redirectToApp = true, showCategoryLink = true, products = []) => {
   const url = productUrl(product);
   const title = getProductMetaTitle(product);
   const description = getProductMetaDescription(product);
@@ -674,6 +682,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
   const redirect = appRedirectScript(toProductSlug(product));
   const variantNames = product.variants.map((variant) => variant.name).filter(Boolean);
   const productQuestions = getProductFaq(product);
+  const pairingSuggestions = getGiftPairingSuggestions(product, products);
   const imageName = product.cardName?.trim() || product.name;
   const gallery = product.variants.flatMap(variant => [
     { image: variant.image, alt: `${imageName}${product.variants.length > 1 ? ` — ${variant.name}` : ''}` },
@@ -775,6 +784,9 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
         <a class="cta alt" href="${escapeHtml(whatsappLink(product, whatsappNumber))}" rel="nofollow">Ask on WhatsApp</a>
       </p>
       <p>Shopping without JavaScript? Contact Luvia for assisted ordering.</p>
+      ${showCategoryLink ? `<p><a href="${collectionPath(product.category)}">More from ${escapeHtml(product.category)}</a></p>` : ''}
+      ${pairingSuggestions.length ? `<section><h2>Pairs well with</h2><p>Suggested items are sold separately.</p><ul>${pairingSuggestions.map(({ product: paired, low, high }) =>
+        `<li><a href="/p/${toProductSlug(paired)}/">${escapeHtml(paired.cardName || paired.name)}</a> — ${low !== high ? 'from ' : ''}${formatPrice(low)}</li>`).join('')}</ul></section>` : ''}
       <p><a href="/faq/#packaging"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#15803d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M20 4C11 4 5 7 5 14a5 5 0 0 0 5 5c7 0 10-6 10-15Z"/><path d="M4 21c3-5 6-8 12-11"/></svg> ${escapeHtml(storeContent.packaging.label)}</a> ${escapeHtml(storeContent.packaging.note)}</p>
       <p>${escapeHtml(storeContent.international.invitation)} <a href="/international-quote/?product=${encodeURIComponent(product.id)}">Request an international quote</a></p>
       <details><summary>Delivery and shipping</summary><ul class="disclosure-list">${getProductDeliveryBullets().map(({ text }) => `<li>${escapeHtml(text)}</li>`).join('')}</ul></details>
@@ -1108,6 +1120,7 @@ const main = async () => {
   ]);
   whatsappNumber = configuredWhatsAppNumber;
   const products = rows.map(toProduct);
+  const visibleProducts = products.filter(product => !categories.some(category => category.name === product.category && category.visible === false));
   await Promise.all(products.filter(product => product.makingVideo).map(async product => {
     product.makingVideo.uploadDate = await fetchVideoUploadDate(product);
   }));
@@ -1145,7 +1158,7 @@ const main = async () => {
     if (socialImage) socialImages.set(product.id, socialImage);
     await writeFile(
       path.join(dir, 'index.html'),
-      attachProductApp(renderProductPage(product, whatsappNumber, socialImage, false, showCategoryLink), template),
+      attachProductApp(renderProductPage(product, whatsappNumber, socialImage, false, showCategoryLink, visibleProducts), template),
     );
     for (const variant of product.variants) {
       const reference = `${slug}/variant/${toVariantSlug(variant)}`;
@@ -1155,7 +1168,7 @@ const main = async () => {
       const variantImage = await writeSocialImage(shareProduct, variantDir, `/p/${reference}/`);
       await writeFile(
         path.join(variantDir, 'index.html'),
-        attachProductApp(renderProductPage(shareProduct, whatsappNumber, variantImage, false, showCategoryLink), template),
+        attachProductApp(renderProductPage(shareProduct, whatsappNumber, variantImage, false, showCategoryLink, visibleProducts), template),
       );
     }
     const legacyDir = path.join(DIST, 'p', toProductReference(product));
@@ -1163,12 +1176,13 @@ const main = async () => {
       await mkdir(legacyDir, { recursive: true });
       await writeFile(
         path.join(legacyDir, 'index.html'),
-        attachProductApp(renderProductPage(product, whatsappNumber, socialImage, false, showCategoryLink), template),
+        attachProductApp(renderProductPage(product, whatsappNumber, socialImage, false, showCategoryLink, visibleProducts), template),
       );
     }
   }
 
-  const homeProduct = getFeaturedProducts(products).find(product => socialImages.has(product.id))
+  const homeProduct = products.find(product => product.publicSlug === 'ivory-rose-gajra' && socialImages.has(product.id))
+    ?? getFeaturedProducts(products).find(product => socialImages.has(product.id))
     ?? products.find(product => socialImages.has(product.id));
   if (homeProduct) {
     const image = socialImages.get(homeProduct.id);

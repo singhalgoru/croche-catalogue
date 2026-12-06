@@ -5,7 +5,7 @@ import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
 import artisanOnboarding from '../src/content/artisanOnboarding.json' with { type: 'json' };
 import internationalQuote from '../src/content/internationalQuote.json' with { type: 'json' };
 import contentArticles from '../src/content/contentArticles.json' with { type: 'json' };
-import { collectionBreadcrumbList, collectionDisplayName, collectionPageTitle, collectionPath } from '../src/utils/collectionLink.js';
+import { collectionBreadcrumbList, collectionDisplayName, collectionMetaTitle, collectionPageTitle, collectionPath } from '../src/utils/collectionLink.js';
 import { limitCategoryOverview } from '../src/utils/categoryOverview.js';
 import { getCategoryHotspots, getCategoryImage } from '../src/utils/categoryImage.js';
 import { getBestsellerProducts, getFeaturedProducts, productCollections } from '../src/utils/productCollections.js';
@@ -18,6 +18,7 @@ import { instagramProductIds } from '../supabase/functions/_shared/instagramProd
 import { richTextToPlainText } from '../src/utils/richText.ts';
 import { PRODUCT_DETAIL_FIELDS } from '../src/utils/productDetails.ts';
 import { getGiftBandItems, getGiftPicks, giftPairings, giftShippingMessage } from '../src/utils/giftPicks.ts';
+import { focusedCollections, matchesFocusedCollection } from '../src/utils/focusedCollections.ts';
 export { collectionPath };
 
 const ORIGIN = 'https://luviacreations.com';
@@ -156,6 +157,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
   const productShareImage = product => product?.image
     ? socialImages.get(product.id)?.url ?? new URL(getProductImageUrl(product.image, 1080), ORIGIN).href : undefined;
   const generalShareProduct = getFeaturedProducts(products).find(product => product.image) ?? products.find(product => product.image);
+  const shareProductFor = slug => products.find(product => product.publicSlug === slug && product.image) ?? generalShareProduct;
   const pages = new Map();
   const orderedCategories = [...categories].sort((a, b) => Number(Boolean(b.isSeasonal)) - Number(Boolean(a.isSeasonal)) || a.priority - b.priority);
   const groups = new Map(orderedCategories.filter(category => category.visible !== false).map(category => [
@@ -210,12 +212,15 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       })),
     } };
     const guidance = storeContent.collectionGuidance[category];
+    const focusedLinks = focusedCollections.filter(item => item.parent === category && items.some(product => matchesFocusedCollection(product, item)));
     const collectionHtml = page(pathname, title, getCollectionMetaDescription(category, description, descriptions), `<p class="intro">${escapeHtml(description)}</p>
       ${guidance ? `<p class="intro">${escapeHtml(guidance)}</p>` : ''}
+      ${category === 'Winter Special' && description !== descriptions['Winter Special'] ? `<p class="intro">${escapeHtml(descriptions['Winter Special'])}</p>` : ''}
+      ${focusedLinks.length ? `<nav aria-label="Shop by type">${focusedLinks.map(item => `<a href="${item.path}">${escapeHtml(item.title)}</a>`).join('')}</nav>` : ''}
       ${look}
       <p class="note">Prices shown are a catalogue snapshot and may vary by variant. Open a product for current price and availability. Shipping is shown at checkout.</p>
       ${items.length ? `<ul class="grid">${cards}</ul>` : '<p>No published products in this collection yet.</p>'}
-      <p>Need help choosing? <a href="${contact}">Ask us on WhatsApp</a> or read the <a href="/faq/">ordering FAQ</a>.</p>${collectionsNavigation}`, schema, socialImage);
+      <p>Need help choosing? <a href="${contact}">Ask us on WhatsApp</a> or read the <a href="/faq/">ordering FAQ</a>.</p>${collectionsNavigation}`, schema, socialImage, collectionMetaTitle(category));
     pages.set(pathname, items.length ? collectionHtml
       : collectionHtml.replace('</head>', '<meta name="robots" content="noindex,follow"></head>'));
     if (items.length) {
@@ -224,8 +229,25 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       collectionLinks.push(`<li class="card product-card"><a class="collection-tile" href="${pathname}" aria-label="${escapeHtml(collectionDisplayName(category))}">
         <span class="collection-photo">${image ? `<img class="photo-backdrop" src="${escapeHtml(src)}" alt="" aria-hidden="true" width="480" height="480" loading="lazy" decoding="async">` : ''}
         <img src="${escapeHtml(src)}" alt="" width="480" height="480" loading="lazy" decoding="async"></span>
-        <div class="product-copy"><h2>${escapeHtml(collectionDisplayName(category))}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p></div></a></li>`);
+        <div class="product-copy"><h2>${escapeHtml(collectionDisplayName(category))}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p>${storeContent.collectionSummaries[category] ? `<p>${escapeHtml(storeContent.collectionSummaries[category])}</p>` : ''}</div></a></li>`);
     }
+  }
+  for (const focused of focusedCollections) {
+    if (categories.some(category => category.name === focused.parent && category.visible === false)) continue;
+    const items = products.filter(product => matchesFocusedCollection(product, focused));
+    if (!items.length) continue;
+    if (pages.has(focused.path)) throw new Error(`Duplicate collection path: ${focused.path}`);
+    const schema = { ...baseSchema('CollectionPage', focused.path, focused.title, focused.intro), mainEntity: {
+      '@type': 'ItemList', numberOfItems: items.length, itemListElement: items.map((product, index) => ({
+        '@type': 'ListItem', position: index + 1, name: product.name, url: `${ORIGIN}/p/${toProductSlug(product)}/`,
+      })),
+    } };
+    pages.set(focused.path, page(focused.path, focused.title, focused.intro,
+      `<p class="intro">${escapeHtml(focused.intro)}</p><ul class="grid">${productCards(items)}</ul>
+      <section><h2>Questions about ${escapeHtml(focused.title)}</h2>${focused.questions.map(([question, answer]) =>
+        `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join('')}</section>
+      <p><a href="${collectionPath(focused.parent)}">Browse ${escapeHtml(collectionDisplayName(focused.parent))}</a></p>`,
+      schema, productShareImage(items.find(product => product.image)), focused.metaTitle));
   }
   for (const collection of productCollections) {
     const { path: pathname, title, description, intro, metaDescription, empty } = collection;
@@ -242,14 +264,15 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
         mainEntity: { '@type': 'ItemList', numberOfItems: items.length, itemListElement: items.map((product, index) => ({
           '@type': 'ListItem', position: index + 1, name: product.name, url: `${ORIGIN}/p/${toProductSlug(product)}/`,
         })) },
-      }, productShareImage(socialProduct)));
+      }, productShareImage(socialProduct), collection.metaTitle));
   }
   const title = 'Explore our handmade collections';
   const description = storeContent.collectionsMetaDescription;
   pages.set('/collections/', page('/collections/', title, description,
     `<p class="intro">Discover handmade crochet gifts, accessories, toys and decor by collection. Open a product to see its photos, options and current availability.</p><p class="intro">${escapeHtml(storeContent.collectionsIntro)}</p><a class="button" href="/#products">Shop all products</a>
-    <nav aria-label="Explore collections"><ul class="grid collection-grid">${collectionLinks.join('')}</ul></nav>`,
-    baseSchema('CollectionPage', '/collections/', title, description), productShareImage(generalShareProduct)));
+    <nav aria-label="Explore collections"><ul class="grid collection-grid">${collectionLinks.join('')}</ul></nav>
+    <nav aria-label="Shop by type">${focusedCollections.filter(item => pages.has(item.path)).map(item => `<a href="${item.path}">${escapeHtml(item.title)}</a>`).join('')}</nav>`,
+    baseSchema('CollectionPage', '/collections/', title, description), productShareImage(shareProductFor('chunky-crochet-dumpling-clutch-bag'))));
   const story = storeContent.brandStory;
   const guide = storeContent.giftGuide;
   pages.set(guide.path, page(guide.path, guide.title, guide.description,
@@ -269,13 +292,12 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
         { '@type': 'ListItem', position: 1, name: 'Home', item: `${ORIGIN}/` },
         { '@type': 'ListItem', position: 2, name: guide.title, item: `${ORIGIN}${guide.path}` },
       ] },
-    }, productShareImage(generalShareProduct), guide.metaTitle));
+    }, productShareImage(shareProductFor('bunny-toy')), guide.metaTitle));
   for (const article of contentArticles) {
     const heroHref = article.sections?.[0]?.links[0]?.href;
     const heroProduct = heroHref ? products.find(product => `/p/${toProductSlug(product)}/` === heroHref) : undefined;
     const shareProduct = article.budgetBands
-      ? products.find(product => product.image && priceRange(product)?.low > 0
-        && priceRange(product).low <= article.budgetBands.at(-1).maximumPrice)
+      ? shareProductFor('watermelon-slice-keychain')
       : heroProduct;
     const body = `<article class="${article.budgetBands ? 'budget-guide' : 'styling-guide'}">
       ${article.budgetBands ? budgetGiftGuide(article, products, bestsellerIds) : `<section class="styling-hero${heroProduct?.image ? ' has-photo' : ''}" aria-label="Handmade florals, styled your way">

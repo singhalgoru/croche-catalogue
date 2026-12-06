@@ -19,6 +19,18 @@ const initial = { products, categorySettings: [{ name: 'Toys', priority: 10 }], 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); window.history.replaceState(null, '', '/'); document.querySelector('meta[name="robots"]')?.remove(); });
 
 describe('live store pages', () => {
+  it('renders focused collections with current matching products and answers', () => {
+    window.history.replaceState(null, '', '/collections/crochet-gajra/');
+    const gajra = { ...products[0], publicSlug: 'ivory-rose-gajra', name: 'Rose Gajra', category: 'Hair Accessories' };
+    const other = { ...gajra, id: 'other', publicSlug: 'lilac-ruffle-scrunchie', name: 'Scrunchie' };
+    render(<StorePages {...initial} products={[gajra, other]} categorySettings={[{ name: 'Hair Accessories', priority: 1 }]} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Crochet Gajra' })).toBeTruthy();
+    expect(document.title).toBe('Crochet Gajra for Hair | Luvia');
+    expect(screen.getByText('How do I style a crochet gajra?')).toBeTruthy();
+    expect(screen.getByText('Rose Gajra')).toBeTruthy();
+    expect(screen.queryByText('Scrunchie')).toBeNull();
+    expect(screen.getByRole('link', { name: 'Browse Hair Accessories' }).getAttribute('href')).toBe('/collections/hair-accessories/');
+  });
   it('shows the renamed keychains collection at its existing address', () => {
     window.history.replaceState(null, '', '/collections/charms-keychains/');
     render(<StorePages {...initial} products={[{ ...products[0], category: 'Charms & Keychains' }]}

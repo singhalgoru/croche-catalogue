@@ -83,6 +83,18 @@ it('renders product questions using saved facts without inventing missing detail
   expect(noFacts).not.toContain('Check the product page for the current option');
 });
 
+it('includes a category link and available curated pairing in static product pages', () => {
+  const pin = { ...product, id: 'pin', publicSlug: 'red-rose-bun-pin', name: 'Rose Pin', inStock: true };
+  const html = renderProductPage(product, undefined, null, false, true, [product, pin]);
+  const doc = new DOMParser().parseFromString(html, 'text/html');
+  expect([...doc.querySelectorAll('a')].some(link => link.textContent === 'More from Hair Accessories'
+    && link.getAttribute('href') === '/collections/hair-accessories/')).toBe(true);
+  expect(doc.querySelector('a[href="/p/red-rose-bun-pin/"]')?.textContent).toBe('Rose Pin');
+  expect(doc.body.textContent).toContain('Suggested items are sold separately.');
+  expect(renderProductPage(product, undefined, null, false, false, [{ ...pin, inStock: false }]))
+    .not.toContain('Pairs well with');
+});
+
 it('renders authored product questions and rich text safely on static pages', () => {
   const sample = toProduct({ ...row, description: '**Handmade _carefully_**\n\n- First <item>\n- Second',
     custom_faq: [{ question: 'What fits?', answer: 'A phone <easily>.' }] });
@@ -644,6 +656,9 @@ describe('renderLlms', () => {
   it('lists real product links under their categories with price ranges and stock', () => {
     const text = renderLlms(template, [product]);
     expect(text).toContain('## Hair Accessories');
+    expect(text).toContain('Price range: ₹400 – ₹450. Prices and options may change.');
+    expect(text).toContain('Q: When is shipping free in India?');
+    expect(text).toContain('Q: What materials are used and how should products be cared for?');
     expect(text).toContain(`[Ivory Rose Gajra](https://luviacreations.com/p/${prerenderSlug(product)}/): ₹400 – ₹450. In stock.`);
     expect(text).toContain('[+91 92059 07350](https://wa.me/919205907350)');
     expect(text).toContain('WhatsApp enquiries via the catalogue');
@@ -655,6 +670,14 @@ describe('renderLlms', () => {
     expect(text).toContain('[The Story Behind Luvia](https://luviacreations.com/about/)');
     expect(text).not.toMatch(/luviacreations\.com\/(?:products|contact)\b/);
     expect(text).not.toMatch(/made to order|<!--catalogue-->|AI image generation/i);
+  });
+  it('calculates public category ranges from variant prices without exposing hidden prices', () => {
+    const hidden = { ...product, id: 'hidden', showPrice: false, price: 9999 };
+    const text = renderLlms(template, [product, hidden]);
+    expect(text).toContain('Price range: ₹400 – ₹450.');
+    expect(text).not.toContain('₹9,999');
+    const hiddenOnly = renderLlms(template, [hidden]);
+    expect(hiddenOnly).not.toContain('Price range:');
   });
 
   it('lists visible seasonal collections first by membership without dropping regular categories', () => {

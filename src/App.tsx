@@ -926,8 +926,13 @@ function App() {
             </Suspense>
           )}
           {selectedProduct && (
-            <RelatedProducts product={selectedProduct} products={products} onSelect={openRelatedProduct} />
+            <RelatedProducts product={selectedProduct} products={products.filter(product =>
+              !categorySettings.some(category => category.name === product.category && category.visible === false))} onSelect={openRelatedProduct} />
           )}
+          {selectedProduct && !categorySettings.some(category => category.name === selectedProduct.category && category.visible === false) &&
+            <a href={collectionPath(selectedProduct.category)} className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4">
+              More from {selectedProduct.category}
+            </a>}
           {selectedProduct && <CustomerLove products={products} productId={selectedProduct.id} />}
           {loadError && selectedProduct && <CatalogueNotice message={loadError} onRetry={refreshProducts} />}
           <OrderingGuide />

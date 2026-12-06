@@ -32,6 +32,38 @@ describe('collection and information pages', () => {
     const hub = new JSDOM(result.get('/collections/')).window.document;
     expect(hub.querySelector('a[href="/collections/charms-keychains/"]')?.getAttribute('aria-label')).toBe('Crochet Keychains & Bag Charms');
   });
+  it('creates linked focused collections with matching products and distinct metadata', () => {
+    const gajra = { ...hair, id: 'g', publicSlug: 'ivory-rose-gajra', name: 'Rose Gajra', showPrice: true, image: toy.image };
+    const scrunchie = { ...gajra, id: 's', publicSlug: 'lilac-ruffle-scrunchie', name: 'Scrunchie' };
+    const keychain = { ...gajra, id: 'k', category: 'Charms & Keychains', publicSlug: 'star-keychain', name: 'Star Keychain' };
+    const other = { ...gajra, id: 'b', category: 'Charms & Keychains', publicSlug: 'bow-bag-charm', name: 'Bag Charm' };
+    const result = buildContentPages([gajra, scrunchie, keychain, other], '919205907350');
+    const doc = new JSDOM(result.get('/collections/crochet-gajra/')).window.document;
+    expect(doc.title).toBe('Crochet Gajra for Hair | Luvia');
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://luviacreations.com/collections/crochet-gajra/');
+    expect(doc.querySelector('a[href="/p/ivory-rose-gajra/"]')).toBeTruthy();
+    expect(doc.querySelector('a[href="/p/lilac-ruffle-scrunchie/"]')).toBeNull();
+    expect(doc.querySelectorAll('details')).toHaveLength(2);
+    expect(new JSDOM(buildContentPages([{ ...gajra, publicSlug: 'floral-accessory', cardName: 'Crochet Gajra' }], '919205907350')
+      .get('/collections/crochet-gajra/')).window.document.querySelector('a[href="/p/floral-accessory/"]')).toBeTruthy();
+    expect(new JSDOM(result.get('/collections/crochet-keychains/')).window.document.querySelector('a[href="/p/bow-bag-charm/"]')).toBeNull();
+    expect(new JSDOM(result.get('/collections/')).window.document.querySelector('a[href="/collections/crochet-gajra/"]')).toBeTruthy();
+    expect(new JSDOM(result.get('/collections/hair-accessories/')).window.document.title)
+      .toBe('Crochet Hair Accessories India – Gajra, Scrunchies, Clips | Luvia');
+    expect(new JSDOM(result.get('/bestsellers/')).window.document.title).toBe('Bestselling Crochet Gifts & Accessories | Luvia');
+    expect(buildContentPages([gajra], '919205907350', [{ name: 'Hair Accessories', priority: 1, visible: false }]).has('/collections/crochet-gajra/')).toBe(false);
+    expect(buildContentPages([], '919205907350').has('/collections/crochet-gajra/')).toBe(false);
+  });
+  it('chooses different relevant social images for the hub and gift pages', () => {
+    const named = (id: string, publicSlug: string) => ({ ...toy, id, publicSlug, image: `https://images.luviacreations.com/products/admin/${id}.webp` });
+    const products = [named('clutch', 'chunky-crochet-dumpling-clutch-bag'), named('bunny', 'bunny-toy'), named('key', 'watermelon-slice-keychain')];
+    const result = buildContentPages(products, '919205907350');
+    const image = (path: string) => new JSDOM(result.get(path)).window.document.querySelector('meta[property="og:image"]')?.getAttribute('content');
+    expect(image('/collections/')).toContain('clutch');
+    expect(image('/crochet-gift-guide/')).toContain('bunny');
+    expect(image('/handmade-gifts-by-budget/')).toContain('key');
+    expect(new Set(['/collections/', '/crochet-gift-guide/', '/handmade-gifts-by-budget/'].map(image)).size).toBe(3);
+  });
   it('renders crawlable Instagram posts with escaped captions and matching in-stock product links', () => {
     const snapshot = {
       username: 'luvia', fetchedAt: new Date().toISOString(), stale: false,
@@ -713,6 +745,7 @@ describe('collection and information pages', () => {
     expect(nav?.querySelector('a[href="/collections/toys/"] img')?.getAttribute('src')).toContain('bunny-w480.webp');
     expect(nav?.querySelector('a[href="/collections/toys/"]')?.textContent).toContain('1 product');
     expect(nav?.textContent).not.toContain('Meet the handmade crochet toys');
+    expect(nav?.textContent).toContain('Handmade crochet characters and keepsakes.');
     expect(doc.querySelector('a.button[href="/#products"]')?.textContent).toBe('Shop all products');
   });
   it('uses variant prices rather than an obsolete base price', () => {

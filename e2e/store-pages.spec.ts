@@ -169,6 +169,28 @@ test('gift pairings show linked thumbnails without overflow', async ({ page }) =
   await expect(page).toHaveURL(/\/p\/ivory-rose-gajra\/$/);
 });
 
+test('focused collections show only matching products and useful answers', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  state.categories.push('Hair Accessories');
+  state.categorySettings['Hair Accessories'] = { priority: 1 };
+  Object.assign(state.products[0], {
+    public_slug: 'ivory-rose-gajra', name: 'Rose Gajra', category: 'Hair Accessories',
+  });
+  state.products.push({
+    ...state.products[0], id: 'scrunchie', name: 'Scrunchie',
+    product_variants: state.products[0].product_variants.map(variant => ({ ...variant, id: `${variant.id}-scrunchie`, product_id: 'scrunchie' })),
+    ...{ public_slug: 'lilac-ruffle-scrunchie' },
+  });
+  await page.goto('/collections/crochet-gajra/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Crochet Gajra' })).toBeVisible();
+  await expect(page).toHaveTitle('Crochet Gajra for Hair | Luvia');
+  await expect(page.getByText('Rose Gajra', { exact: true })).toBeVisible();
+  await expect(page.getByText('Scrunchie', { exact: true })).toHaveCount(0);
+  await page.getByText('How do I style a crochet gajra?').click();
+  await expect(page.getByText(/Arrange it around a bun/)).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
 test('budget gifts keep navigation, expansion and variant-aware cart actions usable', async ({ page }) => {
   const state = await installMockSupabase(page);
   const original = state.products[0];

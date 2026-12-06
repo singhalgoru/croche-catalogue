@@ -7,6 +7,8 @@ import { toProductPageUrl } from '../utils/productLink';
 import { getPublicVariantPrice } from '../utils/productPrice';
 import { getRelatedProducts } from '../utils/relatedProducts';
 import MakingVideoBadge from './MakingVideoBadge';
+import { getGiftPairingSuggestions } from '../utils/giftPicks';
+import { GiftPickList } from './GiftPicks';
 
 interface Props {
   product: Product;
@@ -15,8 +17,9 @@ interface Props {
 }
 
 export default function RelatedProducts({ product, products, onSelect }: Props) {
-  const related = getRelatedProducts(product, products);
-  if (!related.length) return null;
+  const paired = getGiftPairingSuggestions(product, products);
+  const related = getRelatedProducts(product, products.filter(candidate => !paired.some(item => item.product.id === candidate.id)));
+  if (!related.length && !paired.length) return null;
 
   const openProduct = (event: MouseEvent<HTMLAnchorElement>, candidate: Product) => {
     if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
@@ -25,7 +28,8 @@ export default function RelatedProducts({ product, products, onSelect }: Props) 
   };
 
   return (
-    <section aria-labelledby="related-products-heading" className="border-t border-mustard/30 pt-6">
+    <>
+    {related.length > 0 && <section aria-labelledby="related-products-heading" className="border-t border-mustard/30 pt-6">
       <h2 id="related-products-heading" className="mb-4 font-heading text-2xl font-bold text-cocoa">
         You May Also Like
       </h2>
@@ -43,11 +47,11 @@ export default function RelatedProducts({ product, products, onSelect }: Props) 
               <img src={getProductImageUrl(candidate.image, 480)}
                 srcSet={getProductCardSrcSet(candidate.image)}
                 sizes="(min-width: 1024px) 270px, (min-width: 640px) 45vw, 50vw"
-                alt={candidate.name} width={480} height={480} loading="lazy"
+                alt="" width={480} height={480} loading="lazy"
                 className="aspect-square w-full object-cover" {...productImageProtection} />
               </div>
               <div className="space-y-1 p-3 text-cocoa">
-                <h3 className="break-words font-heading font-bold">{candidate.name}</h3>
+                <h3 className="break-words font-heading font-bold">{candidate.cardName || candidate.name}</h3>
                 {price !== null && <p className="text-sm font-semibold">{formatINR(price)}</p>}
                 <p className="text-xs text-cocoa/70">{candidate.inStock ? 'In stock' : 'Out of stock'}</p>
               </div>
@@ -57,6 +61,12 @@ export default function RelatedProducts({ product, products, onSelect }: Props) 
           );
         })}
       </div>
-    </section>
+    </section>}
+    {paired.length > 0 && <section className="border-t border-mustard/30 pt-6">
+      <h2 className="font-heading text-2xl font-bold">Pairs well with</h2>
+      <p className="mt-2 text-sm">Suggested items are sold separately.</p>
+      <GiftPickList picks={paired} startingPriceOnly />
+    </section>}
+    </>
   );
 }

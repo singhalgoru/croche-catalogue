@@ -43,3 +43,10 @@ export const giftPairings = [
   { title: 'Rose gajra and bun pin', slugs: ['ivory-rose-gajra', 'red-rose-bun-pin'] },
   { title: 'Stocking fillers', slugs: ['watermelon-slice-keychain', 'headphone-keychain', 'lilac-ruffle-scrunchie'] },
 ] as const;
+
+export function getGiftPairingSuggestions<T extends GiftProduct & { inStock: boolean }>(product: T, products: T[]) {
+  const slugs = [...new Set(giftPairings.flatMap(pairing =>
+    pairing.slugs.some(slug => slug === product.publicSlug) ? [...pairing.slugs] : []))]
+    .filter(slug => slug !== product.publicSlug);
+  return getGiftPicks(products, slugs).filter(item => item.product.inStock);
+}
