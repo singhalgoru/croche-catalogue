@@ -6,6 +6,7 @@ import { toProductPageUrl, toProductVariantPageUrl } from '../utils/productLink'
 import { formatINR } from '../utils/currency';
 import { productImageProtection } from '../utils/imageProtection';
 import CartIconButton from './CartIconButton';
+import { GiftPickList } from './GiftPicks';
 import { getGiftBandItems, getGiftPicks, giftPairings, giftShippingMessage } from '../utils/giftPicks';
 
 const ProductModal = lazy(() => import('./ProductModal'));
@@ -91,11 +92,8 @@ export default function BudgetGiftGuide({ article, products, showCatalogue, onAd
         const total = picks.reduce((sum, item) => sum + item.low, 0);
         return <div key={pairing.title} className="rounded-2xl border border-cocoa/10 bg-white p-4">
           <h3 className="font-semibold">{pairing.title}</h3>
-          <ul>{picks.map(({ product, low, high }) => <li key={product.id}>
-            <a className="underline" href={toProductPageUrl(product)}>{product.cardName || product.name}</a>
-            {' — '}{low !== high ? 'from ' : ''}{formatINR(low)}{!product.inStock ? ' (out of stock)' : ''}
-          </li>)}</ul>
-          <p>From {formatINR(total)} when bought separately. {giftShippingMessage(total)}</p>
+          <GiftPickList picks={picks} startingPriceOnly />
+          <p className="mt-2">From {formatINR(total)} when bought separately. {giftShippingMessage(total)}</p>
         </div>;
       })}
     </section>}

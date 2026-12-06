@@ -147,6 +147,28 @@ test('gift picks show compact linked thumbnails without overflow', async ({ page
   await expect(page).toHaveURL(/\/p\/handmade-maroon-crochet-muffler\/$/);
 });
 
+test('gift pairings show linked thumbnails without overflow', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  const original = state.products[0];
+  Object.assign(original, { public_slug: 'ivory-rose-gajra', name: 'Rose Gajra', price: 449 });
+  state.products.push({
+    ...original, id: 'rose-pin', name: 'Rose Pin', price: 249,
+    product_variants: original.product_variants.map(variant => ({ ...variant, id: `${variant.id}-pin`, product_id: 'rose-pin' })),
+    ...{ public_slug: 'red-rose-bun-pin' },
+  });
+  await page.goto('/handmade-gifts-by-budget/');
+  const pairing = page.getByRole('heading', { name: 'Rose gajra and bun pin' }).locator('..');
+  const pick = pairing.getByRole('link', { name: /Rose Gajra/ });
+  await expect(pairing.locator('img')).toHaveCount(2);
+  await expect(pick).toHaveAttribute('href', /\/p\/ivory-rose-gajra\/$/);
+  await expect(pick.locator('img')).toHaveAttribute('loading', 'lazy');
+  expect((await pick.locator('img').boundingBox())?.width).toBe(64);
+  await expect(pairing).toContainText('when bought separately');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await pick.click();
+  await expect(page).toHaveURL(/\/p\/ivory-rose-gajra\/$/);
+});
+
 test('budget gifts keep navigation, expansion and variant-aware cart actions usable', async ({ page }) => {
   const state = await installMockSupabase(page);
   const original = state.products[0];

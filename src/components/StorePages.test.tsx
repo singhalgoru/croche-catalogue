@@ -178,6 +178,12 @@ describe('live store pages', () => {
       item('gajra', 'ivory-rose-gajra', 'Rose Gajra', 449),
       item('pin', 'red-rose-bun-pin', 'Rose Pin', 249),
     ]} initialBestsellerIds={['pin']} />);
+    const pairing = screen.getByRole('heading', { name: 'Rose gajra and bun pin' }).parentElement!;
+    const gajraLink = within(pairing).getByRole('link', { name: /Rose Gajra/ });
+    expect(gajraLink.getAttribute('href')).toContain('/p/ivory-rose-gajra/');
+    expect(gajraLink.querySelector('img')?.getAttribute('src')).toContain('bunny-w160.webp');
+    expect(gajraLink.querySelector('img')?.getAttribute('loading')).toBe('lazy');
+    expect(pairing.querySelectorAll('img')).toHaveLength(2);
     expect(screen.getByRole('heading', { name: 'Popular gifts under ₹300' })).toBeTruthy();
     expect(screen.getByText('From ₹698 when bought separately. Free shipping when the items subtotal after discounts is at least ₹500.')).toBeTruthy();
     expect(screen.getAllByText(/add ₹251 more for free shipping/).length).toBeGreaterThan(0);

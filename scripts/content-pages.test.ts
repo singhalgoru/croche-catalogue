@@ -201,6 +201,11 @@ describe('collection and information pages', () => {
     expect(budget.getElementById('budget-1000')?.textContent).toContain('₹800');
     expect(budget.getElementById('budget-1000')?.querySelector('a[href="/p/woollen-headband/variant/wide/"]')).toBeTruthy();
     expect(budget.querySelector('article')?.textContent).toContain('From ₹698 when bought separately');
+    const pairing = [...budget.querySelectorAll('.gift-picks')].find(item => item.querySelector('h3')?.textContent === 'Rose gajra and bun pin');
+    const pairingImage = pairing?.querySelector('a[href="/p/ivory-rose-gajra/"] img');
+    expect(pairingImage?.getAttribute('src')).toContain('bunny-w160.webp');
+    expect(pairingImage?.getAttribute('loading')).toBe('lazy');
+    expect(pairing?.querySelectorAll('img')).toHaveLength(2);
     expect(budget.querySelector('article')?.textContent).toContain('add ₹251 more for free shipping');
     expect(budget.querySelector('article')?.textContent).not.toContain('Hidden price');
     const guide = new JSDOM(generated.get('/crochet-gift-guide/')).window.document;
