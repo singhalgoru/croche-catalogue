@@ -1,6 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 import { buildContentPages } from '../scripts/content-pages.mjs';
+import { toProduct } from '../scripts/prerender.mjs';
 import storeContent from '../src/content/storeContent.json' with { type: 'json' };
 import contentArticles from '../src/content/contentArticles.json' with { type: 'json' };
 import { productCollections } from '../src/utils/productCollections.js';
@@ -99,17 +100,51 @@ test('gift guide is readable in initial HTML without JavaScript', async ({ brows
   try {
     const page = await context.newPage();
     const guide = storeContent.giftGuide;
+    const muffler = toProduct({
+      id: 'muffler', public_slug: 'handmade-maroon-crochet-muffler', name: 'Crochet Muffler',
+      category: 'Wearables', price: 1199, in_stock: true,
+      image_url: 'https://images.luviacreations.com/products/admin/muffler.webp', product_variants: [],
+    });
     await page.route('**/crochet-gift-guide/', route => route.fulfill({
-      contentType: 'text/html', body: buildContentPages([], '919205907350').get(guide.path)!,
+      contentType: 'text/html', body: buildContentPages([muffler], '919205907350').get(guide.path)!,
     }));
     await page.goto(guide.path);
     await expect(page.getByRole('heading', { level: 1, name: guide.title })).toBeVisible();
     for (const section of guide.sections) await expect(page.getByText(section.text, { exact: true })).toBeVisible();
+    const winter = page.getByRole('heading', { name: 'Christmas and winter gifts' }).locator('..');
+    const pick = winter.getByRole('link', { name: /Crochet Muffler/ });
+    await expect(pick).toHaveAttribute('href', '/p/handmade-maroon-crochet-muffler/');
+    await expect(pick.locator('img')).toHaveAttribute('src', /muffler-w160\.webp$/);
+    expect((await pick.locator('img').boundingBox())?.width).toBe(64);
     await expect(page.locator('link[rel="canonical"]')).toHaveAttribute('href', `https://luviacreations.com${guide.path}`);
     expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(320);
   } finally {
     await context.close();
   }
+});
+
+test('gift picks show compact linked thumbnails without overflow', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  Object.assign(state.products[0], {
+    public_slug: 'handmade-maroon-crochet-muffler',
+    name: 'Crochet Muffler',
+    price: 1199,
+  });
+  await page.goto('/crochet-gift-guide/');
+  const winter = page.getByRole('heading', { name: 'Christmas and winter gifts' }).locator('..');
+  const pick = winter.getByRole('link', { name: /Crochet Muffler/ });
+  await expect(pick).toBeVisible();
+  await expect(pick).toHaveAttribute('href', /\/p\/handmade-maroon-crochet-muffler\/$/);
+  await expect(pick).toContainText('₹1,199');
+  const image = pick.locator('img');
+  await expect(image).toBeVisible();
+  await expect(image).toHaveAttribute('loading', 'lazy');
+  const bounds = await image.boundingBox();
+  expect(bounds?.width).toBe(64);
+  expect(bounds?.height).toBe(64);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await pick.click();
+  await expect(page).toHaveURL(/\/p\/handmade-maroon-crochet-muffler\/$/);
 });
 
 test('budget gifts keep navigation, expansion and variant-aware cart actions usable', async ({ page }) => {

@@ -187,14 +187,18 @@ describe('live store pages', () => {
   it('shows live gift picks by occasion without promising a Christmas delivery date', () => {
     window.history.replaceState(null, '', '/crochet-gift-guide/');
     const muffler = { ...products[0], publicSlug: 'handmade-maroon-crochet-muffler', name: 'Muffler', price: 1199 };
-    const keychain = { ...products[0], id: 'key', publicSlug: 'star-keychain', name: 'Star Keychain', price: 249 };
+    const keychain = { ...products[0], id: 'key', publicSlug: 'star-keychain', name: 'Star Keychain', price: 249, image: '' };
     render(<StorePages {...initial} products={[muffler, keychain]} />);
     const winter = screen.getByRole('heading', { name: 'Christmas and winter gifts' }).closest('section')!;
-    expect(within(winter).getByRole('link', { name: 'Muffler' })).toBeTruthy();
+    const mufflerLink = within(winter).getByRole('link', { name: /Muffler/ });
+    expect(mufflerLink.getAttribute('href')).toContain('/p/handmade-maroon-crochet-muffler/');
+    expect(mufflerLink.querySelector('img')?.getAttribute('src')).toContain('bunny-w160.webp');
+    expect(mufflerLink.querySelector('img')?.getAttribute('alt')).toBe('');
+    expect(mufflerLink.querySelector('img')?.getAttribute('loading')).toBe('lazy');
     expect(winter.textContent).toContain('₹1,199');
     expect(within(winter).getByText(/courier delivery takes additional time/)).toBeTruthy();
     const santa = screen.getByRole('heading', { name: 'Secret Santa gifts under ₹300' }).closest('section')!;
-    expect(within(santa).getByRole('link', { name: 'Star Keychain' })).toBeTruthy();
+    expect(within(santa).getByRole('link', { name: /Star Keychain/ }).querySelector('img')).toBeNull();
     expect(santa.textContent).toContain('₹249');
   });
   it.each([

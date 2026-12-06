@@ -206,7 +206,10 @@ describe('collection and information pages', () => {
     const guide = new JSDOM(generated.get('/crochet-gift-guide/')).window.document;
     expect(guide.title).toBe(storeContent.giftGuide.metaTitle);
     const winter = [...guide.querySelectorAll('section')].find(section => section.querySelector('h2')?.textContent === 'Christmas and winter gifts');
-    expect(winter?.querySelector('a[href="/p/chunky-crochet-dumpling-clutch-bag/"]')).toBeTruthy();
+    const clutchLink = winter?.querySelector('a[href="/p/chunky-crochet-dumpling-clutch-bag/"]');
+    expect(clutchLink?.querySelector('img')?.getAttribute('src')).toContain('bunny-w160.webp');
+    expect(clutchLink?.querySelector('img')?.getAttribute('alt')).toBe('');
+    expect(clutchLink?.querySelector('img')?.getAttribute('loading')).toBe('lazy');
     expect(winter?.textContent).toContain('₹4,000');
     expect(winter?.textContent).toContain('courier delivery takes additional time');
   });
