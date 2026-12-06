@@ -200,7 +200,7 @@ test('homepage introduction is visible and fits on mobile and desktop', async ({
   await expect(page).toHaveURL(/#products$/);
   await expect(page.getByRole('heading', { name: 'Shop the Collection', exact: true })).toBeInViewport();
   await page.getByRole('link', { name: 'Explore Gift Ideas', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'How to choose a handmade crochet gift', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Crochet Gift Ideas in India by Budget & Occasion', exact: true })).toBeVisible();
 });
 
 test('mobile menu reveals more links and reverses the arrow when expanded', async ({ page, isMobile }) => {
