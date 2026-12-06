@@ -24,6 +24,7 @@ import storeContent from '../src/content/storeContent.json' with { type: 'json' 
 import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
 import { getProductMetaTitle } from '../src/utils/productMetaTitle.js';
 import { collectionDisplayName, collectionPath } from '../src/utils/collectionLink.js';
+import { publicSubcollections, subcollectionPath } from '../src/utils/focusedCollections.ts';
 import { getCategoryImage } from '../src/utils/categoryImage.js';
 import { getBestsellerProducts, getFeaturedProducts, getSpotlightProduct } from '../src/utils/productCollections.js';
 import { testimonialPath } from '../src/utils/testimonialLink.js';
@@ -432,6 +433,10 @@ const renderLlms = (template, products, whatsappNumber = FALLBACK_WHATSAPP_NUMBE
       return [
       `## ${markdownText(category)}`,
       ...(hiddenNames.has(category) ? [] : [`Collection: [${markdownText(category)}](${ORIGIN}${collectionPath(category)}).`]),
+      ...(categorySettings.find(settings => settings.name === category)
+        ? publicSubcollections(categorySettings.find(settings => settings.name === category), products)
+          .map(item => `Sub-collection: [${markdownText(item.title)}](${ORIGIN}${subcollectionPath(item)}).`)
+        : []),
       ...(() => {
         const priced = hiddenNames.has(category) ? [] : getGiftBandItems(items, 0, null);
         if (!priced.length) return [];
@@ -878,7 +883,7 @@ const fetchProducts = async (supabaseUrl, anonKey) =>
 
 export const fetchBootstrapCategories = async (supabaseUrl, anonKey) => {
   const endpoint = new URL('/rest/v1/categories', supabaseUrl);
-  endpoint.searchParams.set('select', 'name,sort_order,is_seasonal,visible,overview,featured_ticker,cover_image_url,image_hotspots,seasonal_category_products(product_id)');
+  endpoint.searchParams.set('select', 'name,sort_order,is_seasonal,visible,overview,featured_ticker,cover_image_url,image_hotspots,seasonal_category_products(product_id),subcollections(id,slug,title,description,visible,meta_title,questions,cover_image_url,subcollection_products(product_id))');
   endpoint.searchParams.set('order', 'sort_order.asc,name.asc');
   const response = await fetch(endpoint, { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } });
   if (!response.ok) throw new Error(`Unable to load bootstrap categories: ${response.status} ${response.statusText}`);
@@ -887,7 +892,10 @@ export const fetchBootstrapCategories = async (supabaseUrl, anonKey) => {
   return rows.map(row => ({ name: row.name, priority: row.sort_order,
     isSeasonal: row.is_seasonal ?? false, visible: row.visible ?? true,
     productIds: row.seasonal_category_products?.map(item => item.product_id) ?? [],
-    overview: row.overview ?? '', featuredTicker: row.featured_ticker ?? false, coverImage: row.cover_image_url ?? '', imageHotspots: row.image_hotspots ?? [] }))
+    overview: row.overview ?? '', featuredTicker: row.featured_ticker ?? false, coverImage: row.cover_image_url ?? '', imageHotspots: row.image_hotspots ?? [],
+    subcollections: (row.subcollections ?? []).map(item => ({ id: item.id, slug: item.slug, title: item.title, description: item.description,
+      visible: item.visible, metaTitle: item.meta_title, questions: item.questions, coverImage: item.cover_image_url,
+      productIds: (item.subcollection_products ?? []).map(product => product.product_id) })) }))
     .sort((a, b) => Number(b.isSeasonal) - Number(a.isSeasonal) || a.priority - b.priority || a.name.localeCompare(b.name));
 };
 

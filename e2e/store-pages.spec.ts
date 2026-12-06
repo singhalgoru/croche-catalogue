@@ -172,7 +172,11 @@ test('gift pairings show linked thumbnails without overflow', async ({ page }) =
 test('focused collections show only matching products and useful answers', async ({ page }) => {
   const state = await installMockSupabase(page);
   state.categories.push('Hair Accessories');
-  state.categorySettings['Hair Accessories'] = { priority: 1 };
+  state.categorySettings['Hair Accessories'] = { priority: 1, subcollections: [{
+    id: 'gajra', slug: 'crochet-gajra', title: 'Crochet Gajra', description: 'Find gajras.', visible: true,
+    productIds: [state.products[0].id], metaTitle: 'Crochet Gajra for Hair | Luvia', coverImage: '',
+    questions: [['How do I style a crochet gajra?', 'Arrange it around a bun with pins.']],
+  }] };
   Object.assign(state.products[0], {
     public_slug: 'ivory-rose-gajra', name: 'Rose Gajra', category: 'Hair Accessories',
   });
@@ -181,7 +185,21 @@ test('focused collections show only matching products and useful answers', async
     product_variants: state.products[0].product_variants.map(variant => ({ ...variant, id: `${variant.id}-scrunchie`, product_id: 'scrunchie' })),
     ...{ public_slug: 'lilac-ruffle-scrunchie' },
   });
-  await page.goto('/collections/crochet-gajra/');
+  state.products.push({
+    ...state.products[0], id: 'other-gajra', name: 'Mogra Gajra',
+    image_url: 'https://images.luviacreations.com/products/admin/mogra.webp',
+    product_variants: state.products[0].product_variants.map(variant => ({ ...variant, id: `${variant.id}-gajra`, product_id: 'other-gajra',
+      image_url: 'https://images.luviacreations.com/products/admin/mogra.webp' })),
+    ...{ public_slug: 'mogra-gajra' },
+  });
+  state.categorySettings['Hair Accessories'].subcollections![0].productIds.push('other-gajra');
+  await page.goto('/collections/hair-accessories/');
+  const tile = page.getByRole('region', { name: 'Shop Hair Accessories by type' }).getByRole('link', { name: /Crochet Gajra/ });
+  await expect(tile).toBeVisible();
+  await expect(tile.locator('img')).toHaveCount(2);
+  const collage = await tile.locator('img').first().locator('..').boundingBox();
+  expect(collage?.width).toBeCloseTo(collage!.height, 0);
+  await tile.click();
   await expect(page.getByRole('heading', { level: 1, name: 'Crochet Gajra' })).toBeVisible();
   await expect(page).toHaveTitle('Crochet Gajra for Hair | Luvia');
   await expect(page.getByText('Rose Gajra', { exact: true })).toBeVisible();

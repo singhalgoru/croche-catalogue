@@ -1,5 +1,5 @@
 import { loadSupabase } from '../lib/supabaseConfig';
-import type { Category, CategoryHotspot, CategorySettings } from '../types/product';
+import type { Category, CategoryHotspot, CategorySettings, Subcollection } from '../types/product';
 import { compareCategorySettings } from '../utils/categorySelection';
 import { countOverviewWords } from '../utils/categoryOverview.js';
 import { convertImageForUpload } from '../utils/imageUploadConversion';
@@ -16,6 +16,10 @@ interface CategoryRow {
   featured_ticker?: boolean;
   cover_image_url?: string;
   image_hotspots?: CategoryHotspot[];
+  subcollections?: {
+    id: string; slug: string; title: string; description: string; visible: boolean; meta_title: string; cover_image_url: string;
+    questions: [string, string][]; subcollection_products?: { product_id: string }[];
+  }[];
 }
 
 declare global {
@@ -66,8 +70,8 @@ const invokeCategoryOverview = async (client: Awaited<ReturnType<typeof requireS
   return data.overview.trim();
 };
 
-export async function fetchCategorySettings(): Promise<CategorySettings[]> {
-  const initial = window.categoriesPrefetch;
+export async function fetchCategorySettings(fresh = false): Promise<CategorySettings[]> {
+  const initial = fresh ? undefined : window.categoriesPrefetch;
   window.categoriesPrefetch = undefined;
   let rows: CategoryRow[];
   if (initial) {
@@ -76,7 +80,7 @@ export async function fetchCategorySettings(): Promise<CategorySettings[]> {
     const client = await requireSupabase();
     const { data, error } = await client
       .from('categories')
-      .select('name, sort_order, is_seasonal, visible, overview, featured_ticker, cover_image_url, image_hotspots, seasonal_category_products(product_id)')
+      .select('name, sort_order, is_seasonal, visible, overview, featured_ticker, cover_image_url, image_hotspots, seasonal_category_products(product_id), subcollections(id,slug,title,description,visible,meta_title,questions,cover_image_url,subcollection_products(product_id))')
       .order('sort_order')
       .order('name');
     if (error) throw new Error(`Unable to load categories: ${error.message}`);
@@ -93,7 +97,26 @@ export async function fetchCategorySettings(): Promise<CategorySettings[]> {
     featuredTicker: category.featured_ticker ?? false,
     coverImage: category.cover_image_url ?? '',
     imageHotspots: category.image_hotspots ?? [],
+    subcollections: (category.subcollections ?? []).map(item => ({
+      id: item.id, slug: item.slug, title: item.title, description: item.description,
+      visible: item.visible, metaTitle: item.meta_title, questions: item.questions, coverImage: item.cover_image_url,
+      productIds: (item.subcollection_products ?? []).map(product => product.product_id),
+    })),
   })).sort(compareCategorySettings);
+}
+
+export async function saveSubcollection(parent: string, collection: Pick<Subcollection, 'id' | 'slug' | 'title' | 'description' | 'visible' | 'productIds' | 'coverImage'>): Promise<string> {
+  if (collection.title.trim().length < 2 || !collection.description.trim()) throw new Error('A title of at least two characters and a description are required.');
+  if (countOverviewWords(collection.description) > 90) throw new Error('Keep the description to 90 words or fewer.');
+  const client = await requireSupabase();
+  const { data, error } = await client.rpc('save_subcollection', {
+    collection_id: collection.id || null, parent_name: parent, collection_slug: collection.slug,
+    collection_title: collection.title, collection_description: collection.description,
+    show_collection: collection.visible, selected_product_ids: collection.productIds, collection_cover_image: collection.coverImage,
+  });
+  if (error) throw new Error(`Unable to save sub-collection: ${error.message}`);
+  if (typeof data !== 'string') throw new Error('Sub-collection storage returned an invalid save confirmation. Refresh before retrying.');
+  return data;
 }
 
 export async function fetchCategories(): Promise<Category[]> {
@@ -211,7 +234,7 @@ export async function deleteCategory(name: string): Promise<void> {
   if (error) {
     throw new Error(
       error.code === '23503'
-        ? `“${name}” is still assigned to one or more products. Move those products to another category before deleting it.`
+        ? `“${name}” still has products or sub-collections and cannot be deleted.`
         : `Unable to delete the category: ${error.message}`,
     );
   }

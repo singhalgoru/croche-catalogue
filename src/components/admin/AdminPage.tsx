@@ -174,7 +174,7 @@ export default function AdminPage({ onProductPublished }: Props) {
   useEffect(() => {
     if (!isAdmin || !verified) return;
 
-    void fetchCategorySettings().then(
+    void fetchCategorySettings(true).then(
       (nextCategories) => setCategorySettings(nextCategories),
       (error: unknown) =>
         setAuthError(error instanceof Error ? error.message : 'Unable to load categories.'),
@@ -264,7 +264,7 @@ export default function AdminPage({ onProductPublished }: Props) {
   };
 
   const handleCategoryChanged = async () => {
-    const nextCategories = await fetchCategorySettings();
+    const nextCategories = await fetchCategorySettings(true);
     setCategorySettings(nextCategories);
     await onProductPublished();
     setProductRefreshKey((current) => current + 1);

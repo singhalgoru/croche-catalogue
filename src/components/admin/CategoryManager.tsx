@@ -8,6 +8,7 @@ import {
 } from '../../services/categories';
 import type { CategorySettings } from '../../types/product';
 import SeasonalCategoryEditor from './SeasonalCategoryEditor';
+import SubcollectionManager from './SubcollectionManager';
 
 interface Props {
   categories: CategorySettings[];
@@ -270,6 +271,7 @@ export default function CategoryManager({ categories, onChanged }: Props) {
                     Cancel
                   </button>
                 </div>
+                <SubcollectionManager categories={categories} onChanged={onChanged} />
               </div>
             ) : (
               <div>

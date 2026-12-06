@@ -18,7 +18,7 @@ import { instagramProductIds } from '../supabase/functions/_shared/instagramProd
 import { richTextToPlainText } from '../src/utils/richText.ts';
 import { PRODUCT_DETAIL_FIELDS } from '../src/utils/productDetails.ts';
 import { getGiftBandItems, getGiftPicks, giftPairings, giftShippingMessage } from '../src/utils/giftPicks.ts';
-import { focusedCollections, matchesFocusedCollection } from '../src/utils/focusedCollections.ts';
+import { publicSubcollections, subcollectionPath, subcollectionProducts, subcollectionTileImages } from '../src/utils/focusedCollections.ts';
 export { collectionPath };
 
 const ORIGIN = 'https://luviacreations.com';
@@ -58,6 +58,7 @@ nav{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:16px}.intro{max-width:7
 .product-card{display:flex;flex-direction:column;overflow:hidden;padding:0;background:rgb(246 196 83 / .25);box-shadow:0 1px 2px rgb(0 0 0 / .05);transition:transform .2s,box-shadow .2s}.product-card:hover{transform:translateY(-2px);box-shadow:0 4px 6px rgb(0 0 0 / .1)}
 .product-photo{display:block;position:relative;aspect-ratio:1;overflow:hidden;background:#fdf1d6}.product-photo img{position:relative;width:100%;height:100%;object-fit:contain}.product-photo .photo-backdrop{position:absolute;inset:0;object-fit:cover;transform:scale(1.1);opacity:.7;filter:blur(24px)}.product-copy{padding:16px}.product-copy h2{margin:0;font-weight:600}.product-copy a{text-decoration:none}.product-copy a:hover{text-decoration:underline}.product-price{font-weight:700}
 .collection-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.collection-tile{display:block;height:100%;color:inherit;text-decoration:none}.collection-tile:hover h2{text-decoration:underline}.collection-photo{position:relative;display:block;aspect-ratio:1;overflow:hidden;background:#fdf1d6}.collection-photo img{position:relative;width:100%;height:100%;object-fit:contain}.collection-photo .photo-backdrop{position:absolute;inset:0;object-fit:cover;transform:scale(1.1);opacity:.7;filter:blur(24px)}@media(min-width:640px){.collection-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}@media(min-width:1024px){.collection-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
+.subcollection-photo{display:grid;aspect-ratio:1;overflow:hidden;background:#fdf1d6}.subcollection-photo.multiple{grid-template-columns:repeat(2,minmax(0,1fr))}.subcollection-photo.rows{grid-template-rows:repeat(2,minmax(0,1fr))}.subcollection-photo img{width:100%;height:100%;min-height:0;object-fit:contain}.subcollection-photo .wide{grid-column:span 2}
 .button{display:inline-block;background:#604239;color:white;padding:10px 18px;border-radius:24px;text-decoration:none;margin:8px 0}.note{font-size:.9rem}details{margin:12px 0}summary{cursor:pointer;font-weight:600}footer{border-top:1px solid #edc357;margin-top:32px}main{min-height:50vh}
 .about-contact{overflow:hidden;margin-top:24px;border:1px solid #edc35788;border-radius:16px;background:#fffaf0}.about-contact-intro,.about-contact-links{padding:20px}.about-contact-intro h2{scroll-margin-top:96px;margin:8px 0 0}.about-contact-intro>p{margin:4px 0}.about-contact-intro .button{display:block;text-align:center;margin:20px 0 0;font-weight:700}.about-contact-intro .contact-number{text-align:center;font-size:.875rem}.about-contact-links{border-top:1px solid #60423922;background:#ffffffb3}.about-contact-links p{margin:0 0 12px;font-size:.875rem}.about-contact-links a{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.about-contact-links .contact-help{border-top:1px solid #60423922;padding-top:8px;margin-bottom:0}
 .about-collections{margin-top:32px}.about-collections>p{font-size:.875rem}.about-collections ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;padding:0}.about-collections li{min-width:0}.about-collections li a{display:flex;align-items:center;gap:8px;min-height:80px;padding:12px;border:1px solid #edc35788;border-radius:16px;background:#ffffffb3;text-decoration:none}.about-collections li a:hover strong{text-decoration:underline}.about-collections li img{width:40px;height:40px;flex-shrink:0;border-radius:12px;background:#fdf1d6;object-fit:contain}.about-collections li div{min-width:0}.about-collections li strong{font-size:.875rem}.about-collections li span{display:block;font-size:.75rem}.about-collections li .collection-arrow{display:none;margin-left:auto;flex-shrink:0}.about-collections>a{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:.875rem}@media(min-width:640px){.about-collections ul{grid-template-columns:repeat(3,minmax(0,1fr))}.about-collections li a{gap:12px}.about-collections li img{width:64px;height:64px}.about-collections li strong{font-size:1rem}.about-collections li .collection-arrow{display:block}}@media(min-width:1024px){.about-collections ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
@@ -212,11 +213,19 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       })),
     } };
     const guidance = storeContent.collectionGuidance[category];
-    const focusedLinks = focusedCollections.filter(item => item.parent === category && items.some(product => matchesFocusedCollection(product, item)));
+    const focusedLinks = settings ? publicSubcollections(settings, products) : [];
+    const subcollectionTiles = focusedLinks.length ? `<section aria-label="Shop ${escapeHtml(category)} by type"><h2>Shop by type</h2><ul class="grid collection-grid">
+      ${focusedLinks.map(item => {
+        const matching = subcollectionProducts(item, category, products);
+        const images = subcollectionTileImages(item, matching);
+        const photos = (images.length ? images : ['/images/luvia-logo-320.webp']).map((image, index) =>
+          `<img src="${escapeHtml(getProductImageUrl(image, 480))}" alt="" width="480" height="480" loading="lazy"${images.length === 3 && index === 2 ? ' class="wide"' : ''}>`).join('');
+        return `<li class="card product-card"><a class="collection-tile" href="${subcollectionPath(item)}"><span class="subcollection-photo${images.length > 1 ? ' multiple' : ''}${images.length > 2 ? ' rows' : ''}">${photos}</span><div class="product-copy"><h3>${escapeHtml(item.title)}</h3><p>${matching.length} ${matching.length === 1 ? 'product' : 'products'}</p></div></a></li>`;
+      }).join('')}</ul></section>` : '';
     const collectionHtml = page(pathname, title, getCollectionMetaDescription(category, description, descriptions), `<p class="intro">${escapeHtml(description)}</p>
       ${guidance ? `<p class="intro">${escapeHtml(guidance)}</p>` : ''}
       ${category === 'Winter Special' && description !== descriptions['Winter Special'] ? `<p class="intro">${escapeHtml(descriptions['Winter Special'])}</p>` : ''}
-      ${focusedLinks.length ? `<nav aria-label="Shop by type">${focusedLinks.map(item => `<a href="${item.path}">${escapeHtml(item.title)}</a>`).join('')}</nav>` : ''}
+      ${subcollectionTiles}
       ${look}
       <p class="note">Prices shown are a catalogue snapshot and may vary by variant. Open a product for current price and availability. Shipping is shown at checkout.</p>
       ${items.length ? `<ul class="grid">${cards}</ul>` : '<p>No published products in this collection yet.</p>'}
@@ -232,22 +241,21 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
         <div class="product-copy"><h2>${escapeHtml(collectionDisplayName(category))}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p>${storeContent.collectionSummaries[category] ? `<p>${escapeHtml(storeContent.collectionSummaries[category])}</p>` : ''}</div></a></li>`);
     }
   }
-  for (const focused of focusedCollections) {
-    if (categories.some(category => category.name === focused.parent && category.visible === false)) continue;
-    const items = products.filter(product => matchesFocusedCollection(product, focused));
-    if (!items.length) continue;
-    if (pages.has(focused.path)) throw new Error(`Duplicate collection path: ${focused.path}`);
-    const schema = { ...baseSchema('CollectionPage', focused.path, focused.title, focused.intro), mainEntity: {
+  for (const parent of categories) for (const focused of publicSubcollections(parent, products)) {
+    const items = subcollectionProducts(focused, parent.name, products);
+    const pathname = subcollectionPath(focused);
+    if (pages.has(pathname)) throw new Error(`Duplicate collection path: ${pathname}`);
+    const schema = { ...baseSchema('CollectionPage', pathname, focused.title, focused.description), mainEntity: {
       '@type': 'ItemList', numberOfItems: items.length, itemListElement: items.map((product, index) => ({
         '@type': 'ListItem', position: index + 1, name: product.name, url: `${ORIGIN}/p/${toProductSlug(product)}/`,
       })),
     } };
-    pages.set(focused.path, page(focused.path, focused.title, focused.intro,
-      `<p class="intro">${escapeHtml(focused.intro)}</p><ul class="grid">${productCards(items)}</ul>
-      <section><h2>Questions about ${escapeHtml(focused.title)}</h2>${focused.questions.map(([question, answer]) =>
-        `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join('')}</section>
-      <p><a href="${collectionPath(focused.parent)}">Browse ${escapeHtml(collectionDisplayName(focused.parent))}</a></p>`,
-      schema, productShareImage(items.find(product => product.image)), focused.metaTitle));
+    pages.set(pathname, page(pathname, focused.title, getBoundedMetaDescription(focused.description),
+      `<p class="intro">${escapeHtml(focused.description)}</p><ul class="grid">${productCards(items)}</ul>
+      ${focused.questions.length ? `<section><h2>Questions about ${escapeHtml(focused.title)}</h2>${focused.questions.map(([question, answer]) =>
+        `<details><summary>${escapeHtml(question)}</summary><p>${escapeHtml(answer)}</p></details>`).join('')}</section>` : ''}
+      <p><a href="${collectionPath(parent.name)}">Browse ${escapeHtml(collectionDisplayName(parent.name))}</a></p>`,
+      schema, productShareImage(items.find(product => product.image)), focused.metaTitle || undefined));
   }
   for (const collection of productCollections) {
     const { path: pathname, title, description, intro, metaDescription, empty } = collection;
@@ -270,8 +278,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
   const description = storeContent.collectionsMetaDescription;
   pages.set('/collections/', page('/collections/', title, description,
     `<p class="intro">Discover handmade crochet gifts, accessories, toys and decor by collection. Open a product to see its photos, options and current availability.</p><p class="intro">${escapeHtml(storeContent.collectionsIntro)}</p><a class="button" href="/#products">Shop all products</a>
-    <nav aria-label="Explore collections"><ul class="grid collection-grid">${collectionLinks.join('')}</ul></nav>
-    <nav aria-label="Shop by type">${focusedCollections.filter(item => pages.has(item.path)).map(item => `<a href="${item.path}">${escapeHtml(item.title)}</a>`).join('')}</nav>`,
+    <nav aria-label="Explore collections"><ul class="grid collection-grid">${collectionLinks.join('')}</ul></nav>`,
     baseSchema('CollectionPage', '/collections/', title, description), productShareImage(shareProductFor('chunky-crochet-dumpling-clutch-bag'))));
   const story = storeContent.brandStory;
   const guide = storeContent.giftGuide;

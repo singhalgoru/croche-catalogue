@@ -51,7 +51,7 @@ export interface MockCatalogueState {
   /** Access token a mocked password-reset email link would carry, set once a reset is requested. */
   recoveryAccessToken?: string;
   categories: string[];
-  categorySettings: Record<string, { priority: number; isSeasonal?: boolean; visible?: boolean; productIds?: string[]; overview?: string; coverImage?: string; featuredTicker?: boolean; imageHotspots?: { productId: string; variantId?: string; x: number; y: number }[] }>;
+  categorySettings: Record<string, { priority: number; isSeasonal?: boolean; visible?: boolean; productIds?: string[]; overview?: string; coverImage?: string; featuredTicker?: boolean; imageHotspots?: { productId: string; variantId?: string; x: number; y: number }[]; subcollections?: { id: string; slug: string; title: string; description: string; visible: boolean; metaTitle: string; questions: [string, string][]; productIds: string[]; coverImage: string }[] }>;
   products: ProductRow[];
   carts: CartRow[];
   cartSessionBlocks: { user_id: string; created_at: string }[];
@@ -834,6 +834,11 @@ export async function installMockSupabase(
               image_hotspots: state.categorySettings[name]?.imageHotspots ?? [],
               featured_ticker: state.categorySettings[name]?.featuredTicker ?? false,
               seasonal_category_products: (state.categorySettings[name]?.productIds ?? []).map(product_id => ({ product_id })),
+              subcollections: (state.categorySettings[name]?.subcollections ?? []).map(item => ({
+                id: item.id, slug: item.slug, title: item.title, description: item.description, visible: item.visible,
+                meta_title: item.metaTitle, questions: item.questions, cover_image_url: item.coverImage,
+                subcollection_products: item.productIds.map(product_id => ({ product_id })),
+              })),
             }))
             .sort(
               (left, right) =>

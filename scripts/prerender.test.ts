@@ -199,7 +199,7 @@ describe('fetchProducts', () => {
       ok: true, json: async () => [{ name: 'Toys', sort_order: 10 }],
     }));
     expect(await fetchBootstrapCategories('https://example.supabase.co', 'public-key'))
-      .toEqual([{ name: 'Toys', priority: 10, isSeasonal: false, visible: true, productIds: [], overview: '', featuredTicker: false, coverImage: '', imageHotspots: [] }]);
+      .toEqual([{ name: 'Toys', priority: 10, isSeasonal: false, visible: true, productIds: [], overview: '', featuredTicker: false, coverImage: '', imageHotspots: [], subcollections: [] }]);
   });
   it('includes saved seasonal covers in the initial category snapshot', async () => {
     const coverImage = 'https://images.luviacreations.com/products/admin/season.webp';

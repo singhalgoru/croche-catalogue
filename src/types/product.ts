@@ -8,6 +8,18 @@ export interface CategoryHotspot {
   y: number;
 }
 
+export interface Subcollection {
+  id: string;
+  slug: string;
+  title: string;
+  description: string;
+  visible: boolean;
+  productIds: string[];
+  metaTitle: string;
+  questions: [string, string][];
+  coverImage: string;
+}
+
 export interface CategorySettings {
   name: Category;
   priority: number;
@@ -18,6 +30,7 @@ export interface CategorySettings {
   featuredTicker?: boolean;
   coverImage?: string;
   imageHotspots?: CategoryHotspot[];
+  subcollections?: Subcollection[];
 }
 
 export interface ProductVariantImage {

@@ -23,13 +23,30 @@ describe('live store pages', () => {
     window.history.replaceState(null, '', '/collections/crochet-gajra/');
     const gajra = { ...products[0], publicSlug: 'ivory-rose-gajra', name: 'Rose Gajra', category: 'Hair Accessories' };
     const other = { ...gajra, id: 'other', publicSlug: 'lilac-ruffle-scrunchie', name: 'Scrunchie' };
-    render(<StorePages {...initial} products={[gajra, other]} categorySettings={[{ name: 'Hair Accessories', priority: 1 }]} />);
+    render(<StorePages {...initial} products={[gajra, other]} categorySettings={[{ name: 'Hair Accessories', priority: 1, subcollections: [{
+      id: 'g', slug: 'crochet-gajra', title: 'Crochet Gajra', description: 'Find gajras.', visible: true,
+      productIds: ['p1'], coverImage: '', metaTitle: 'Crochet Gajra for Hair | Luvia', questions: [['How do I style a crochet gajra?', 'Use pins.']],
+    }] }]} />);
     expect(screen.getByRole('heading', { level: 1, name: 'Crochet Gajra' })).toBeTruthy();
     expect(document.title).toBe('Crochet Gajra for Hair | Luvia');
     expect(screen.getByText('How do I style a crochet gajra?')).toBeTruthy();
     expect(screen.getByText('Rose Gajra')).toBeTruthy();
     expect(screen.queryByText('Scrunchie')).toBeNull();
     expect(screen.getByRole('link', { name: 'Browse Hair Accessories' }).getAttribute('href')).toBe('/collections/hair-accessories/');
+  });
+  it('shows populated visible sub-collections as parent tiles and omits hidden or moved products', () => {
+    window.history.replaceState(null, '', '/collections/hair-accessories/');
+    const gajra = { ...products[0], category: 'Hair Accessories' };
+    const sub = { id: 'g', slug: 'gajra', title: 'Gajra', description: 'Gajras.', visible: true,
+      productIds: ['p1'], coverImage: '', metaTitle: '', questions: [] };
+    render(<StorePages {...initial} products={[gajra]} categorySettings={[{ name: 'Hair Accessories', priority: 1, subcollections: [
+      sub, { ...sub, id: 'hidden', slug: 'hidden', title: 'Hidden', visible: false },
+      { ...sub, id: 'empty', slug: 'empty', title: 'Empty', productIds: ['moved'] },
+    ] }]} />);
+    const tiles = screen.getByRole('region', { name: 'Shop Hair Accessories by type' });
+    expect(within(tiles).getByRole('link', { name: /Gajra/ }).getAttribute('href')).toBe('/collections/gajra/');
+    expect(within(tiles).queryByText('Hidden')).toBeNull();
+    expect(within(tiles).queryByText('Empty')).toBeNull();
   });
   it('shows the renamed keychains collection at its existing address', () => {
     window.history.replaceState(null, '', '/collections/charms-keychains/');
