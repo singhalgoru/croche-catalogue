@@ -118,11 +118,15 @@ it('compares purchase value with the previous year and quarter without judging s
   render(<MaterialPurchaseSnapshot refreshKey={1} />);
   fireEvent.click(screen.getByRole('button', { name: 'Material purchase snapshot' }));
   const annual = within(await screen.findByRole('article', { name: 'Year 2026 · Jan–Dec' }));
-  expect(annual.getByText('↑ +125.0% vs year 2025').className).toContain('text-cocoa/65');
+  expect(annual.getByText('↑ +125.0%').className).toContain('text-cocoa');
+  expect(annual.getByText('↑ +125.0%').className).toContain('font-bold');
   const q1 = within(screen.getByRole('article', { name: 'Q1 · Jan–Mar 2026' }));
-  expect(q1.getByText('↑ +50.0% vs Q4 2025')).toBeTruthy();
+  expect(q1.getByText('↑ +50.0%')).toBeTruthy();
+  expect(q1.getByText('vs Q4 2025')).toBeTruthy();
   const q2 = within(screen.getByRole('article', { name: 'Q2 · Apr–Jun 2026' }));
-  expect(q2.getByText('↓ −50.0% vs Q1 2026').className).toContain('text-cocoa/65');
+  expect(q2.getByText('↓ −50.0%').className).toContain('text-cocoa');
+  expect(q2.getByText('↓ −50.0%').className).toContain('font-bold');
+  expect(q2.getByText('vs Q1 2026')).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Material snapshot year'), { target: { value: '2027' } });
   expect(within(screen.getByRole('article', { name: 'Year 2027 · Jan–Dec' })).getByText('Period not started')).toBeTruthy();
 });

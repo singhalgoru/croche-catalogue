@@ -33,6 +33,16 @@ beforeEach(() => {
     durationSeconds: 20, videoBytes: 2097152, width: 1280, height: 720, expiresAt: '' });
 });
 afterEach(cleanup);
+it('starts collapsed and lets the admin open and close the making video section', async () => {
+  const { container } = render(<ProductVideoManager product={product} />);
+  const details = container.querySelector('details');
+  expect(details?.open).toBe(false);
+  fireEvent.click(screen.getByText('Making video (optional)'));
+  expect(details?.open).toBe(true);
+  fireEvent.click(screen.getByText('Making video (optional)'));
+  expect(details?.open).toBe(false);
+});
+
 it('uploads the optimized file with the selected music rather than the original', async () => {
   compressionSupported.mockReturnValue(true);
   const optimized = new File(['small'], 'optimized.mp4', { type: 'video/mp4' });

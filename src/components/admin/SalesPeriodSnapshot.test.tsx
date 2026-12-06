@@ -77,12 +77,12 @@ describe('SalesPeriodSnapshot', () => {
     render(<SalesPeriodSnapshot sales={[]} expenses={expenses} available initiallyExpanded />);
     fireEvent.change(screen.getByLabelText('Snapshot year'), { target: { value: '2025' } });
     const annual = within(screen.getByRole('article', { name: 'Year 2025 · Jan–Dec' }));
-    expect(annual.getByText('↓ −50.0% vs year 2024').className).toContain('text-red-800');
+    expect(annual.getByText('↓ −50.0%').className).toContain('text-red-800');
     const q1 = within(screen.getByRole('article', { name: 'Q1 · Jan–Mar 2025' }));
-    expect(q1.getByText('↑ +50.0% vs Q4 2024').className).toContain('text-green-700');
+    expect(q1.getByText('↑ +50.0%').className).toContain('text-green-700');
     expect(q1.getByText('vs Q4 2024: N/A (previous total is zero)')).toBeTruthy();
     const q2 = within(screen.getByRole('article', { name: 'Q2 · Apr–Jun 2025' }));
-    expect(q2.getByText('↓ −100.0% vs Q1 2025').className).toContain('text-red-800');
+    expect(q2.getByText('↓ −100.0%').className).toContain('text-red-800');
   });
 
   it('highlights profit before and after expenses with correctly weighted margins', () => {

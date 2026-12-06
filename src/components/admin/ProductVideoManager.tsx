@@ -8,7 +8,7 @@ import { discardProductVideo, downloadProductVideo, getProductVideoJob, previewP
 type MusicChoice = 'brand' | 'custom' | 'none';
 const browseClass = 'min-h-11 text-sm font-semibold text-cocoa underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa disabled:cursor-not-allowed disabled:opacity-50';
 
-export default function ProductVideoManager({ product }: { product: Product }) {
+export default function ProductVideoManager({ product, initiallyOpen = false }: { product: Product; initiallyOpen?: boolean }) {
   const [job, setJob] = useState<VideoJob | null>(null);
   const [preview, setPreview] = useState<VideoPreview | null>(null);
   const [hasPublished, setHasPublished] = useState(Boolean(product.makingVideo));
@@ -73,7 +73,8 @@ export default function ProductVideoManager({ product }: { product: Product }) {
   };
   return (
     <section aria-label="Manage making video" className="rounded-xl border border-cocoa/20 p-3 sm:col-span-2">
-      <h4 className="font-semibold text-cocoa">Making video (optional)</h4>
+      <details open={initiallyOpen}>
+      <summary className="cursor-pointer font-semibold text-cocoa">Making video (optional)</summary>
       <p className="my-2 text-sm text-cocoa/75">MP4, H.264 video, originals up to 500 MB and 60 seconds.
         Ideally 15–30 seconds, 720p, up to 30 fps. Upload triggers background processing with the Luvia watermark.
         Preview the actual encoded video privately, then explicitly publish it.
@@ -275,6 +276,7 @@ export default function ProductVideoManager({ product }: { product: Product }) {
         {' '}The existing published video is unchanged.
       </p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      </details>
     </section>
   );
 }

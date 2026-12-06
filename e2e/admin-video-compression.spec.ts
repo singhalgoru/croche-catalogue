@@ -61,6 +61,7 @@ test('optimizes a real MP4 locally before uploading a smaller decodable file', a
   });
   await rose.getByRole('button', { name: 'Edit', exact: true }).click();
   const manager = page.getByRole('region', { name: 'Manage making video' });
+  await manager.getByText('Making video (optional)').click();
   await manager.getByLabel('Optimize before upload (720p MP4)').check();
   await manager.getByLabel('Upload or replace making video').setInputFiles({
     name: 'large.mp4', mimeType: 'video/mp4', buffer: Buffer.from(source, 'base64'),

@@ -388,7 +388,7 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
                 .catch(() => setErrorMessage('Product is already published. Catalogue refresh failed; retry refresh or reopen Manage products.'))
                 .finally(() => setIsPublishing(false));
             }}>Retry catalogue refresh</button>}
-          <ProductVideoManager key={createdProduct.id} product={createdProduct} />
+          <ProductVideoManager key={createdProduct.id} product={createdProduct} initiallyOpen />
           <button type="button" disabled={isPublishing}
             className="rounded-full border border-cocoa/30 px-4 py-2 text-sm"
             onClick={() => {

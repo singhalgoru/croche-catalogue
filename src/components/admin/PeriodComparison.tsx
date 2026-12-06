@@ -7,9 +7,12 @@ export default function PeriodComparison({ current, previous, label, favourableI
   const percent = (current - previous) / Math.abs(previous) * 100;
   const rounded = Math.round(Math.abs(percent) * 10) / 10;
   const direction = rounded === 0 ? 0 : Math.sign(percent);
-  const color = !favourableIncrease || direction === 0 ? 'text-cocoa/65'
+  const color = !favourableIncrease || direction === 0 ? 'text-cocoa'
     : direction > 0 ? 'text-green-700' : 'text-red-800';
-  return <span className={`break-words text-xs font-semibold ${color}`}>
-    {direction > 0 ? '↑ +' : direction < 0 ? '↓ −' : 'No change · '}{rounded.toFixed(1)}% vs {label}
+  return <span className="inline-flex flex-wrap items-baseline gap-x-1.5 gap-y-1">
+    <span className={`rounded-md bg-cocoa/5 px-2 py-0.5 text-sm font-bold ${color}`}>
+      {direction > 0 ? '↑ +' : direction < 0 ? '↓ −' : 'No change · '}{rounded.toFixed(1)}%
+    </span>
+    <span className="text-xs text-cocoa/75"> vs {label}</span>
   </span>;
 }

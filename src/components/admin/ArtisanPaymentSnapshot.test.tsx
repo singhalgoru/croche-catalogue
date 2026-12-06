@@ -103,9 +103,9 @@ it('compares payments across year boundaries and reports unavailable previous-ye
   render(<ArtisanPaymentSnapshot refreshKey={1} />);
   fireEvent.click(screen.getByRole('button', { name: 'Artisan payment snapshot' }));
   const annual = within(await screen.findByRole('article', { name: 'Year 2026 · Jan–Dec' }));
-  expect((await annual.findByText('↑ +50.0% vs year 2025')).className).toContain('text-cocoa/65');
-  expect(within(screen.getByRole('article', { name: 'Q1 · Jan–Mar 2026' })).getByText('↑ +50.0% vs Q4 2025')).toBeTruthy();
-  expect(within(screen.getByRole('article', { name: 'Q2 · Apr–Jun 2026' })).getByText('↓ −100.0% vs Q1 2026')).toBeTruthy();
+  expect((await annual.findByText('↑ +50.0%')).className).toContain('text-cocoa');
+  expect(within(screen.getByRole('article', { name: 'Q1 · Jan–Mar 2026' })).getByText('↑ +50.0%')).toBeTruthy();
+  expect(within(screen.getByRole('article', { name: 'Q2 · Apr–Jun 2026' })).getByText('↓ −100.0%')).toBeTruthy();
   vi.mocked(fetchArtisanPaymentYear).mockImplementation(async year => {
     if (year === '2025') throw new Error('Previous year denied');
     return [{ month: '2026-03', payments: [makerA] }];

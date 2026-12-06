@@ -30,6 +30,8 @@ test('admin renames a published video, retains edits on errors, and customers se
   });
   await rose.getByRole('button', { name: 'Edit', exact: true }).click();
   const manager = page.getByRole('region', { name: 'Manage making video' });
+  await expect(manager.locator('details')).not.toHaveAttribute('open');
+  await manager.getByText('Making video (optional)').click();
   await expect(manager.getByLabel('Video title')).toHaveValue('Original video title');
   await manager.getByLabel('Video title').fill('Handcrafting a rose charm');
   await manager.getByRole('button', { name: 'Save video title' }).click();

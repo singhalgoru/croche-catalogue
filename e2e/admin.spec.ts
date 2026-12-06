@@ -663,9 +663,10 @@ test('compares financial snapshot profit across years and quarters', async ({ pa
   await page.getByRole('button', { name: 'Sales snapshot' }).click();
   await page.getByLabel('Snapshot year', { exact: true }).selectOption('2025');
   const annual = page.getByRole('article', { name: 'Year 2025 · Jan–Dec' });
-  await expect(annual.getByText('↑ +50.0% vs year 2024')).toHaveClass(/text-green-700/);
+  await expect(annual.getByText('↑ +50.0%', { exact: true })).toHaveClass(/text-green-700/);
+  await expect(annual.getByText('vs year 2024', { exact: true })).toBeVisible();
   const quarter = page.getByRole('article', { name: 'Q1 · Jan–Mar 2025' });
-  await expect(quarter.getByText('↑ +50.0% vs Q4 2024')).toBeVisible();
+  await expect(quarter.getByText('↑ +50.0%', { exact: true })).toBeVisible();
   await expect(quarter.getByText('vs Q4 2024: N/A (previous total is zero)')).toBeVisible();
   await expectNoHorizontalOverflow(page);
 });
