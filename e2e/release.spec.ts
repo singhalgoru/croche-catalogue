@@ -513,6 +513,7 @@ test('admin reviews and saves a Google category suggestion', async ({ page }) =>
   await expect(product.getByText(/Draft category: 6552 \(not saved yet\)/)).toBeVisible();
   await product.getByRole('button', { name: 'Save changes' }).click();
   await expect(page.getByText('Rose Charm was updated.')).toBeVisible();
+  await product.getByRole('button', { name: 'Close Edit Rose Charm' }).click();
   await product.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(product.getByText(/Saved feed category: 6552 \(reviewed selection\)/)).toBeVisible();
 });
