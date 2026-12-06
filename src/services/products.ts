@@ -4,6 +4,7 @@ import type {
   Product,
   ProductDetails,
   ProductPricingInputs,
+  ProductQuestion,
   ProductVariant,
   ProductVariantImage,
 } from '../types/product';
@@ -79,6 +80,7 @@ interface ProductRow {
   dimensions?: string | null;
   included_items?: string | null;
   care_instructions?: string | null;
+  custom_faq?: ProductQuestion[];
   featured: boolean;
   price: number | null;
   regular_price?: number | null;
@@ -298,6 +300,7 @@ const mapProductRow = (row: ProductRow): ManagedProduct => {
     dimensions: row.dimensions?.trim() || undefined,
     includedItems: row.included_items?.trim() || undefined,
     careInstructions: row.care_instructions?.trim() || undefined,
+    customFaq: row.custom_faq ?? [],
     makingVideo: mapMakingVideo(row.product_making_videos),
     featured: row.featured,
     color: primaryVariant.color,
@@ -321,6 +324,7 @@ const productDetailColumns = (details: ProductDetails) => {
     dimensions?: string | null;
     included_items?: string | null;
     care_instructions?: string | null;
+    custom_faq?: ProductQuestion[];
   } = {};
   for (const [field, column, maxLength] of [
     ['cardName', 'card_name', 160],
@@ -339,6 +343,18 @@ const productDetailColumns = (details: ProductDetails) => {
       throw new Error('Product SEO description must be text of at most 160 characters.');
     }
     columns.seo_description = details.seoDescription.trim() || null;
+  }
+  if (details.customFaq !== undefined) {
+    if (!Array.isArray(details.customFaq) || details.customFaq.length > 10
+      || details.customFaq.some(item => typeof item.question !== 'string' || typeof item.answer !== 'string'
+        || !item.question.trim() || item.question.trim().length > 300
+        || !item.answer.trim() || item.answer.trim().length > 1000)) {
+      throw new Error('Provide up to 10 complete product questions and answers (300 and 1,000 characters maximum).');
+    }
+    columns.custom_faq = details.customFaq.map(item => ({
+      question: item.question.trim(),
+      answer: item.answer.trim(),
+    }));
   }
   const fields = [
     ['materials', 'materials'],

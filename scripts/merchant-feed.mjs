@@ -9,6 +9,7 @@ import { loadEnv } from 'vite';
 import { escapeHtml, fetchBootstrapCategories, fetchProducts, fetchSiteWhatsAppNumber, renderProductPage, toProductReference, toProductSlug, toVariantSlug } from './prerender.mjs';
 import { getCategoryHotspots } from '../src/utils/categoryImage.js';
 import { googleProductCategory } from '../src/utils/googleProductCategory.js';
+import { richTextToPlainText } from '../src/utils/richText.ts';
 export { googleProductCategory };
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -118,7 +119,7 @@ export const renderMerchantFeed = (items) => {
 ${items.map((item) => `<item>${[
     field('id', item.merchantId),
     field('title', item.name.slice(0, 150)),
-    field('description', item.description.slice(0, 5000)),
+    field('description', richTextToPlainText(item.description).slice(0, 5000)),
     field('link', item.url),
     field('image_link', item.image),
     ...(item.additionalImages ?? []).map((image) => field('additional_image_link', image)),
@@ -145,7 +146,7 @@ export const renderMetaCatalogFeed = (items) => {
 ${items.map((item) => `<item>${[
     field('id', item.merchantId),
     field('title', item.name.slice(0, 150)),
-    field('description', item.description.slice(0, 5000)),
+    field('description', richTextToPlainText(item.description).slice(0, 5000)),
     field('availability', item.inStock ? 'in_stock' : 'out_of_stock'),
     field('condition', 'new'),
     field('price', `${(item.regularPrice > item.price ? item.regularPrice : item.price).toFixed(2)} INR`),
@@ -203,7 +204,7 @@ export const renderChatGPTProductFeed = (items) => {
       item_id: item.merchantId,
       ...variant,
       title: item.name.trim().slice(0, 150),
-      description: item.description.trim().slice(0, 5000),
+      description: richTextToPlainText(item.description).slice(0, 5000),
       url: item.url,
       brand: 'Luvia Creations',
       seller_name: 'Luvia Creations',
@@ -226,7 +227,7 @@ export const renderPinterestCatalogFeed = (items) => {
 ${items.map((item) => `<item>${[
     field('id', item.merchantId),
     field('title', item.name.slice(0, 150)),
-    field('description', item.description.slice(0, 5000)),
+    field('description', richTextToPlainText(item.description).slice(0, 5000)),
     field('availability', item.inStock ? 'in stock' : 'out of stock'),
     field('condition', 'new'),
     field('price', `${(item.regularPrice > item.price ? item.regularPrice : item.price).toFixed(2)} INR`),
@@ -248,7 +249,7 @@ export const renderPinterestPinFeed = (items) => `<?xml version="1.0" encoding="
 ${items.map((item) => `<item>
 <guid isPermaLink="false">${escapeHtml(`luvia-${item.merchantId}`)}</guid>
 <title>${escapeHtml(item.name.slice(0, 150))}</title>
-<description>${escapeHtml(item.description.slice(0, 5000))}</description>
+<description>${escapeHtml(richTextToPlainText(item.description).slice(0, 5000))}</description>
 <link>${escapeHtml(item.url)}</link>
 <media:content url="${escapeHtml(item.pinterestImage)}" type="image/jpeg" medium="image" />
 </item>`).join('\n')}

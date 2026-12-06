@@ -18,3 +18,8 @@ it('renders allowed formatting as React elements and keeps untrusted markup as t
   expect(container.querySelector('img')).toBeNull();
   expect(screen.getByText('<img src=x onerror=alert(1)>')).toBeTruthy();
 });
+
+it('preserves nested emphasis in rich text', () => {
+  const { container } = render(<RichTextContent value="**Handmade _carefully_**" />);
+  expect(container.querySelector('strong em')?.textContent).toBe('carefully');
+});

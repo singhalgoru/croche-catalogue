@@ -79,14 +79,24 @@ const variantImageProduct: Product = {
   ],
 };
 
-it('shows product-specific questions with stored details on the full product page', () => {
-  render(<ProductModal product={{ ...product, dimensions: '10 cm', careInstructions: 'Hand wash gently' }}
+it('shows automatic product questions when no custom questions are saved', () => {
+  render(<ProductModal product={{ ...product, customFaq: [], dimensions: '10 cm', careInstructions: 'Hand wash gently' }}
     currentIndex={0} totalProducts={1} onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} presentation="page" />);
   const section = screen.getByRole('region', { name: 'Product questions' });
   expect(section.textContent).toContain('What size is Crochet Rose?');
   expect(section.textContent).toContain('10 cm');
   expect(section.textContent).toContain('Red, Ivory');
   expect(section.textContent).toContain('Hand wash gently');
+  cleanup();
+});
+
+it('uses authored questions instead of automatic questions', () => {
+  render(<ProductModal product={{ ...product, dimensions: '10 cm', customFaq: [{ question: 'What fits?', answer: 'A phone.' }] }}
+    currentIndex={0} totalProducts={1} onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} presentation="page" />);
+  const section = screen.getByRole('region', { name: 'Product questions' });
+  expect(section.textContent).toContain('What fits?');
+  expect(section.textContent).toContain('A phone.');
+  expect(section.textContent).not.toContain('What size is');
   cleanup();
 });
 

@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { analyzeProductImage, type ProductAnalysis } from '../../services/productAnalysis';
-import type { Category } from '../../types/product';
+import type { Category, ProductQuestion } from '../../types/product';
 import ProductDetails from '../ProductDetails';
 import { PRODUCT_DETAIL_FIELDS } from '../../utils/productDetails';
 import { getProductImageUrl } from '../../utils/productImageUrl';
@@ -16,6 +16,7 @@ export interface DetailDraft {
   dimensions: string;
   includedItems: string;
   careInstructions: string;
+  customFaq?: ProductQuestion[];
 }
 
 interface AnalysisDraft extends DetailDraft {
@@ -149,6 +150,29 @@ export default function ProductDetailsEditor({
         leave blank for an automatic summary. Use a complete, product-specific sentence with
         confirmed facts, not keyword lists or unsupported promises. Google may choose a different snippet.
       </p>
+      <fieldset className="space-y-3">
+        <legend className="text-sm font-semibold text-cocoa">Custom product questions</legend>
+        <p className="text-xs text-cocoa/70">Optional. Custom questions replace the automatically generated questions. Review them when product details or prices change.</p>
+        {(value.customFaq ?? []).map((item, index) => (
+          <div key={index} className="space-y-2 rounded-xl border border-mustard/40 p-3">
+            <label className="block text-sm">Question {index + 1}
+              <input value={item.question} maxLength={300} disabled={disabled || busy}
+                onChange={event => onChange({ customFaq: (value.customFaq ?? []).map((entry, i) => i === index ? { ...entry, question: event.target.value } : entry) })}
+                className="mt-1 w-full rounded-xl border border-mustard/60 bg-white px-3 py-2" />
+            </label>
+            <label className="block text-sm">Answer {index + 1}
+              <textarea value={item.answer} maxLength={1000} disabled={disabled || busy}
+                onChange={event => onChange({ customFaq: (value.customFaq ?? []).map((entry, i) => i === index ? { ...entry, answer: event.target.value } : entry) })}
+                className="mt-1 w-full rounded-xl border border-mustard/60 bg-white px-3 py-2" />
+            </label>
+            <button type="button" disabled={disabled || busy} onClick={() => onChange({ customFaq: (value.customFaq ?? []).filter((_, i) => i !== index) })}
+              className="text-sm underline">Remove question {index + 1}</button>
+          </div>
+        ))}
+        <button type="button" disabled={disabled || busy || (value.customFaq?.length ?? 0) >= 10}
+          onClick={() => onChange({ customFaq: [...(value.customFaq ?? []), { question: '', answer: '' }] })}
+          className="text-sm underline">Add product question</button>
+      </fieldset>
       <h3 className="font-heading text-lg font-bold text-cocoa">Specifications &amp; care</h3>
       <p className="text-sm text-cocoa/70">
         {requirePublishDetails ? "Materials and what's included are required to publish. Dimensions and care are optional." : 'Optional. Only filled fields appear to customers.'}

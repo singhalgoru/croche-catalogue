@@ -299,6 +299,7 @@ describe('product detail loading', () => {
       ...row, materials: ' Cotton ', dimensions: ' 10 cm ', included_items: ' 1 keychain ',
       seo_description: ' Handmade lavender crochet bunny. ',
       care_instructions: ' Spot clean ',
+      custom_faq: [{ question: 'What fits?', answer: 'A phone.' }],
     };
     const published = queueQuery([{ ...detailedRow, product_profit_margins: [] }]);
     const managed = queueQuery([{
@@ -311,6 +312,7 @@ describe('product detail loading', () => {
       price: 300, profitMarginPercent: null, gstPercent: null, inStock: true,
       minimumOrderQuantity: 3,
       seoDescription: 'Handmade lavender crochet bunny.',
+      customFaq: [{ question: 'What fits?', answer: 'A phone.' }],
     });
     expect(loadedProducts[1][0]).toMatchObject({
       materials: 'Cotton', dimensions: '10 cm', includedItems: '1 keychain', careInstructions: 'Spot clean',
@@ -425,6 +427,20 @@ describe('product detail persistence', () => {
     expect(saved).toMatchObject({ cardName: 'Card name', seoHeading: 'Page heading', seoTitle: 'Search title' });
     await expect(updateProduct(product, { ...update, seoTitle: 'x'.repeat(61) }))
       .rejects.toThrow('seoTitle');
+  });
+  it('saves and reloads custom questions, rejecting incomplete entries', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const write = queueQuery({ id: row.id });
+    const faq = [{ question: 'What fits?', answer: 'A phone.' }];
+    queueQuery({ ...row, custom_faq: faq });
+    const saved = await updateProduct(product, {
+      ...update, customFaq: [{ question: ' What fits? ', answer: ' A phone. ' }],
+    });
+    expect(write.update).toHaveBeenCalledWith(expect.objectContaining({ custom_faq: faq }));
+    expect(saved.customFaq).toEqual(faq);
+    await expect(updateProduct(product, { ...update, customFaq: [{ question: 'Question?', answer: ' ' }] }))
+      .rejects.toThrow('complete product questions');
   });
   it('stores trimmed snake-case details during upload and returns them on reload', async () => {
     queueQuery([]);

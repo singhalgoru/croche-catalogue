@@ -83,6 +83,20 @@ it('renders product questions using saved facts without inventing missing detail
   expect(noFacts).not.toContain('Check the product page for the current option');
 });
 
+it('renders authored product questions and rich text safely on static pages', () => {
+  const sample = toProduct({ ...row, description: '**Handmade _carefully_**\n\n- First <item>\n- Second',
+    custom_faq: [{ question: 'What fits?', answer: 'A phone <easily>.' }] });
+  const doc = new DOMParser().parseFromString(renderProductPage(sample), 'text/html');
+  const questions = doc.querySelector('#product-questions-title')?.parentElement;
+  expect(questions?.querySelectorAll('details')).toHaveLength(1);
+  expect(questions?.textContent).toContain('What fits?');
+  expect(questions?.textContent).toContain('A phone <easily>.');
+  expect(doc.querySelector('main strong em')?.textContent).toBe('carefully');
+  expect([...doc.querySelectorAll('main ul li')].some(item => item.textContent === 'First <item>')).toBe(true);
+  expect(doc.querySelector('main item')).toBeNull();
+  expect(doc.querySelector('main')?.textContent).not.toContain('What options are available');
+});
+
 it('uses the saved card name for product image descriptions without changing the product URL', () => {
   const sample = { ...product, name: 'Old name', cardName: 'Crochet Web Charm', variants: [
     { ...product.variants[0], name: 'Old variant', images: ['https://example.com/other.jpg'] },

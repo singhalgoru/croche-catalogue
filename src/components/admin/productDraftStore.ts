@@ -60,6 +60,7 @@ export const isProductDraftEmpty = (draft: ProductDraft, variants: VariantDraft[
   !draft.seoHeading?.trim() &&
   !draft.seoTitle?.trim() &&
   !draft.seoDescription?.trim() &&
+  !(draft.customFaq?.length) &&
   draft.price.trim() === '' &&
   draft.materials.trim() === '' &&
   draft.dimensions.trim() === '' &&

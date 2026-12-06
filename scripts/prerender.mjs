@@ -32,6 +32,7 @@ import { fetchVideoUploadDate, renderVideoPage, videoPath, videoPlayer, videoSch
 import { instagramHomepagePostLimit } from '../supabase/functions/_shared/instagramFeed.ts';
 import { getProductFaq } from '../src/utils/productFaq.ts';
 import { getProductDeliveryBullets, productOrderingBullets } from '../src/utils/productDisclosureBullets.ts';
+import { parseRichTextBlocks, parseRichTextInline, richTextToPlainText } from '../src/utils/richText.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -45,14 +46,14 @@ export const injectHomepageInstagramSnapshot = (html, snapshot) => snapshot
   : html;
 
 const PRODUCT_SELECT =
-  'id,public_slug,name,card_name,seo_heading,seo_title,category,description,seo_description,materials,dimensions,included_items,care_instructions,google_product_category,price,regular_price,discount_percent,show_price,color,in_stock,featured,image_url,image_path,published,published_at,updated_at,sort_order,created_at,' +
+  'id,public_slug,name,card_name,seo_heading,seo_title,category,description,seo_description,materials,dimensions,included_items,care_instructions,custom_faq,google_product_category,price,regular_price,discount_percent,show_price,color,in_stock,featured,image_url,image_path,published,published_at,updated_at,sort_order,created_at,' +
   'product_variants(id,public_slug,name,color,price,regular_price,in_stock,available_quantity,image_url,image_path,sort_order,product_variant_images(id,image_url,image_path,sort_order)),product_making_videos(video_url,poster_url,duration_seconds,width,height,title)';
 
 // --- helpers mirrored from src/ (scripts/prerender.test.ts asserts parity) ---
 
 export const getProductMetaDescription = (product) => {
   if (product.seoDescription?.trim()) return product.seoDescription.trim();
-  const text = product.description.replace(/\s+/g, ' ').trim();
+  const text = richTextToPlainText(product.description).replace(/\s+/g, ' ').trim();
   if (/[.!?]$/.test(text) && text.length <= 160) return text;
   const first = text.match(/^.+?[.!?](?=\s|$)/)?.[0];
   if (first && first.length <= 160) return first;
@@ -150,6 +151,17 @@ export const escapeHtml = (value) =>
     .replace(/"/g, '&quot;')
     .replace(/'/g, '&#39;');
 
+const renderInlineRichText = tokens => tokens.map(token => token.type === 'text'
+  ? escapeHtml(token.value)
+  : `<${token.type}>${renderInlineRichText(token.children)}</${token.type}>`).join('');
+
+const renderRichText = value => parseRichTextBlocks(value).map(block => {
+  const lines = block.lines.map(line => renderInlineRichText(parseRichTextInline(line)));
+  return block.type === 'paragraph'
+    ? `<p>${lines.join('<br>')}</p>`
+    : `<${block.type}>${lines.map(line => `<li>${line}</li>`).join('')}</${block.type}>`;
+}).join('');
+
 export const renderGoogleReviewLink = (review = googleReviews) =>
   `<a href="${escapeHtml(review.writeReviewUrl)}" target="_blank" rel="noopener noreferrer"><img src="/images/google-g-192.png" alt="" width="48" height="48" loading="lazy" style="width:48px;height:48px;background:#fff;border-radius:8px;vertical-align:middle"> Review us on Google</a>`;
 
@@ -184,6 +196,7 @@ const toProduct = (row) => {
     dimensions: row.dimensions?.trim() || undefined,
     includedItems: row.included_items?.trim() || undefined,
     careInstructions: row.care_instructions?.trim() || undefined,
+    customFaq: row.custom_faq ?? [],
     makingVideo: video ? {
       title: video.title,
       videoUrl: video.video_url,
@@ -252,7 +265,7 @@ const productJsonLd = (product, showCategoryLink = true) => {
     '@type': 'Product',
     '@id': `${url}#product`,
     name: product.name,
-    description: product.description,
+    description: richTextToPlainText(product.description),
     category: product.category,
     url,
     image: product.image ? getProductImageUrl(product.image, 960) : undefined,
@@ -545,7 +558,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
           return [
             '<li>',
             `<article>${image}<h4><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h4>`,
-            `<p>${escapeHtml(truncate(product.description, 150))}</p>`,
+            `<p>${escapeHtml(truncate(richTextToPlainText(product.description), 150))}</p>`,
             `<p>${escapeHtml(`${price.trim()} ${stock}`)}</p>`,
             discountMarkup(product),
             '</article></li>',
@@ -741,7 +754,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
       ${product.price !== null ? '<p>Shipping calculated at checkout</p>' : ''}
       <p class="stock">${stockLabel(product)}.</p>
       <p>Free shipping on items worth ₹500 or more after coupon discounts.</p>
-      <p>${escapeHtml(product.description)}</p>
+      ${renderRichText(product.description)}
       ${product.category.toLowerCase() === 'toys' ? `<aside aria-labelledby="toy-suitability-title"><h2 id="toy-suitability-title">Toy suitability</h2><p>${escapeHtml(storeContent.toySafetyNotice)}</p></aside>` : ''}
       ${product.category.toLowerCase() === 'hair accessories' ? `<p><a href="/how-to-style-crochet-gajra/">Read our guide to styling a crochet gajra</a></p>` : ''}
       ${details}

@@ -26,6 +26,18 @@ afterEach(() => {
 });
 
 describe('ProductDetailsEditor', () => {
+  it('lets admins add, edit and remove custom questions', () => {
+    const onChange = vi.fn();
+    const view = render(<ProductDetailsEditor value={value} categories={['Home']} onChange={onChange} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Add product question' }));
+    expect(onChange).toHaveBeenLastCalledWith({ customFaq: [{ question: '', answer: '' }] });
+    view.rerender(<ProductDetailsEditor value={{ ...value, customFaq: [{ question: 'What fits?', answer: 'A phone.' }] }} categories={['Home']} onChange={onChange} />);
+    fireEvent.change(screen.getByLabelText('Answer 1'), { target: { value: 'A small phone.' } });
+    expect(onChange).toHaveBeenLastCalledWith({ customFaq: [{ question: 'What fits?', answer: 'A small phone.' }] });
+    fireEvent.click(screen.getByRole('button', { name: 'Remove question 1' }));
+    expect(onChange).toHaveBeenLastCalledWith({ customFaq: [] });
+  });
+
   it('lets admins edit the separate catalogue name, heading, and search title', () => {
     const onChange = vi.fn();
     render(<ProductDetailsEditor value={value} categories={['Home']} onChange={onChange} />);

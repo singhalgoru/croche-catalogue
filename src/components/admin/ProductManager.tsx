@@ -82,6 +82,7 @@ const createDraft = (product: ManagedProduct): EditDraft => ({
   dimensions: product.dimensions ?? '',
   includedItems: product.includedItems ?? '',
   careInstructions: product.careInstructions ?? '',
+  customFaq: product.customFaq ?? [],
 });
 
 /** Returns the rupee amount, or `undefined` when the entry is not a valid price. */

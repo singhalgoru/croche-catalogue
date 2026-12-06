@@ -51,6 +51,12 @@ export interface ProductDetails {
   dimensions?: string;
   includedItems?: string;
   careInstructions?: string;
+  customFaq?: ProductQuestion[];
+}
+
+export interface ProductQuestion {
+  question: string;
+  answer: string;
 }
 
 export interface ProductPricingInputs {
