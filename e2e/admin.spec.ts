@@ -1977,6 +1977,15 @@ test('promotes a gallery photo to the main image without losing it, and removes 
   page,
 }) => {
   const state = await installMockSupabase(page);
+  await page.route('**/rest/v1/rpc/save_product_variant_edits', route => {
+    const edit = route.request().postDataJSON().p_edits[0];
+    const variant = state.products[0].product_variants.find(item => item.id === edit.id);
+    if (!variant || edit.expected_image_path !== variant.image_path) {
+      return route.fulfill({ status: 400, json: { message: 'Variant changed since editing started.' } });
+    }
+    variant.price = edit.price;
+    return route.fulfill({ json: true });
+  });
   await signIn(page, 'manage');
 
   const rose = page.locator('article').filter({
@@ -2007,6 +2016,8 @@ test('promotes a gallery photo to the main image without losing it, and removes 
   const galleryImagePathBeforeSwap = variantRow().product_variant_images[0].image_path;
   expect(galleryImagePathBeforeSwap).toBe('seed/rose-angle.jpg');
 
+  await rosePink.getByRole('button', { name: 'Edit', exact: true }).click();
+  await rosePink.getByLabel('Variant price (₹)').fill('325');
   await rosePink.locator('button[aria-label^="Set additional photo"]').first().click();
   await expect(page.getByText('Updated the main photo for “Rose Pink”.')).toBeVisible();
 
@@ -2018,6 +2029,9 @@ test('promotes a gallery photo to the main image without losing it, and removes 
   expect(variantRow().product_variant_images.map((item) => item.image_path)).toContain(
     mainImagePathBeforeSwap,
   );
+  await rose.getByRole('button', { name: 'Save changes' }).click();
+  await expect(page.getByText('Rose Charm was updated.')).toBeVisible();
+  expect(variantRow().price).toBe(325);
 
   await rosePink.locator('button[aria-label^="Remove additional photo"]').first().click();
   await expect(page.getByText('Removed a photo from “Rose Pink”.')).toBeVisible();

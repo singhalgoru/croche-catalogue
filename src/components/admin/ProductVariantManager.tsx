@@ -200,6 +200,20 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
     });
   };
 
+  const acknowledgeSavedMainImage = (before: ProductVariant, saved: ManagedProduct, expectedPath: string) => {
+    const updated = saved.variants.find(variant => variant.id === before.id);
+    if (!updated || updated.imagePath !== expectedPath) return;
+    const rebase = (base: ProductVariant) => base.imagePath === before.imagePath
+      ? { ...base, imagePath: updated.imagePath, image: updated.image }
+      : base;
+    if (editingId === before.id) setOriginal(current => current ? rebase(current) : current);
+    setStaged(current => {
+      const entry = current[before.id];
+      if (!entry || entry.original.imagePath !== before.imagePath) return current;
+      return { ...current, [before.id]: { ...entry, original: rebase(entry.original) } };
+    });
+  };
+
   const selectImage = (event: ChangeEvent<HTMLInputElement>) => {
     const file = event.target.files?.[0] ?? null;
     if (file && !ACCEPTED_IMAGE_TYPES.includes(file.type)) {
@@ -542,6 +556,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
     setError(null);
     try {
       const saved = await setVariantMainImage(product, variant, image);
+      acknowledgeSavedMainImage(variant, saved, image.imagePath);
       await onSaved(saved, `Updated the main photo for “${variant.name}”.`);
     } catch (makeMainError) {
       setError(makeMainError instanceof Error ? makeMainError.message : 'Unable to set the main photo.');

@@ -2,7 +2,7 @@ import { createRef } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ProductVariantManager, { type VariantEditorHandle } from './ProductVariantManager';
-import { addVariantGalleryImage, reduceVariantStock, recordVariantSale, type ManagedProduct } from '../../services/products';
+import { addVariantGalleryImage, reduceVariantStock, recordVariantSale, setVariantMainImage, type ManagedProduct } from '../../services/products';
 import VariantDraftFields from './VariantDraftFields';
 import { createEmptyVariant } from './variantDraft';
 
@@ -11,6 +11,7 @@ vi.mock('../../services/products', async original => ({
   addVariantGalleryImage: vi.fn(),
   reduceVariantStock: vi.fn(),
   recordVariantSale: vi.fn(),
+  setVariantMainImage: vi.fn(),
 }));
 
 const product: ManagedProduct = {
@@ -50,6 +51,44 @@ it('retains and validates drafts across variants without individual save buttons
   expect(() => ref.current?.prepare()).toThrow('Check the name');
   fireEvent.click(pink.getByRole('button', { name: 'Discard variant edits' }));
   expect(ref.current?.prepare()).toHaveLength(1);
+});
+
+it.each([false, true])('preserves %s staged edits after choosing a new main image', async switchVariant => {
+  const image = { id: 'g1', image: '/angle.webp', imagePath: 'angle.webp' };
+  const pink = { ...product.variants[0], gallery: [image] };
+  const blue = { ...pink, id: 'v2', name: 'Blue', gallery: [] };
+  const originalProduct = { ...product, variants: [pink, blue] };
+  const saved = { ...originalProduct, variants: [{ ...pink, image: image.image, imagePath: image.imagePath }, blue] };
+  vi.mocked(setVariantMainImage).mockResolvedValue(saved);
+  const ref = createRef<VariantEditorHandle>();
+  const onSaved = vi.fn().mockResolvedValue(undefined);
+  render(<ProductVariantManager ref={ref} product={originalProduct} onSaved={onSaved} />);
+  const group = within(screen.getByRole('group', { name: 'Pink variant' }));
+  fireEvent.click(group.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(group.getByLabelText('Variant name'), { target: { value: 'Rose pink' } });
+  if (switchVariant) fireEvent.click(within(screen.getByRole('group', { name: 'Blue variant' })).getByRole('button', { name: 'Edit' }));
+  fireEvent.click(group.getByRole('button', { name: 'Set additional photo 1 as the main image for Pink' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(ref.current?.prepare()).toEqual([expect.objectContaining({
+    original: expect.objectContaining({ imagePath: 'angle.webp', name: 'Pink', availableQuantity: 5 }),
+    update: expect.objectContaining({ name: 'Rose pink' }),
+  })]);
+});
+
+it('does not accept an unrelated main-image change as the chosen photo', async () => {
+  const image = { id: 'g1', image: '/angle.webp', imagePath: 'angle.webp' };
+  const pink = { ...product.variants[0], gallery: [image] };
+  const originalProduct = { ...product, variants: [pink] };
+  const saved = { ...originalProduct, variants: [{ ...pink, imagePath: 'other.webp' }] };
+  vi.mocked(setVariantMainImage).mockResolvedValue(saved);
+  const ref = createRef<VariantEditorHandle>();
+  const onSaved = vi.fn().mockResolvedValue(undefined);
+  render(<ProductVariantManager ref={ref} product={originalProduct} onSaved={onSaved} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.change(screen.getByLabelText('Variant name'), { target: { value: 'Rose pink' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Set additional photo 1 as the main image for Pink' }));
+  await waitFor(() => expect(onSaved).toHaveBeenCalled());
+  expect(ref.current?.prepare()[0].original.imagePath).toBe('rose.webp');
 });
 
 it.each([6 * 1024 * 1024 + 1, 20 * 1024 * 1024])(
