@@ -460,7 +460,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
   const instagramCards = (instagramSnapshot?.posts ?? []).map((post, index) => {
     const caption = instagramCaptionSummary(post.caption, 90);
     const fullCaption = post.caption.trim();
-    const productId = instagramProductIds[post.id] ?? post.productId;
+    const productId = post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id] ?? post.productId;
     const product = products.find(item => item.id === productId && item.inStock);
     const productPath = product ? `/p/${toProductSlug(product)}/` : null;
     const price = product && product.showPrice !== false && product.price != null

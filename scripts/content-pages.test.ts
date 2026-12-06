@@ -137,6 +137,18 @@ describe('collection and information pages', () => {
     const outOfStock = buildContentPages([{ ...muffler, inStock: false }], '919205907350', [], [], [], snapshot);
     expect(new JSDOM(outOfStock.get('/from-instagram/')).window.document.querySelector('main a[href="/p/muffler/"]')).toBeNull();
   });
+  it('uses manual matches ahead of curated matches in the static gallery', () => {
+    const muffler = { ...toy, id: '1012411c-0ac7-434c-a020-095b79b93c11', publicSlug: 'muffler' };
+    const chosen = { ...toy, id: 'manual', publicSlug: 'manual-choice' };
+    const snapshot = { username: 'luvia', fetchedAt: new Date().toISOString(), stale: false,
+      posts: [{ id: '18098446496682883', permalink: 'https://www.instagram.com/reel/Dgc2tdqSP-m/',
+        previewUrl: '/instagram-snapshot/18098446496682883.webp', caption: 'A scarf',
+        timestamp: new Date().toISOString(), mediaType: 'VIDEO', productId: 'manual',
+        productMatchStatus: 'matched', productMatchSource: 'manual' }] };
+    const doc = new JSDOM(buildContentPages([muffler, chosen], '919205907350', [], [], [], snapshot).get('/from-instagram/')).window.document;
+    expect(doc.querySelector('main a[href="/p/manual-choice/"]')).toBeTruthy();
+    expect(doc.querySelector('main a[href="/p/muffler/"]')).toBeNull();
+  });
   it('publishes the gift guide without catalogue data, with matching metadata, useful links and automatic discovery', () => {
     const guide = storeContent.giftGuide;
     const generated = buildContentPages([], '919205907350');

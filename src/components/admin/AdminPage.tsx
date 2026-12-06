@@ -28,6 +28,7 @@ import CustomerLoveManager from './CustomerLoveManager';
 import MarketingDashboard from './MarketingDashboard';
 import IntegrationSettings from './IntegrationSettings';
 import SpotlightSettings from './SpotlightSettings';
+import InstagramProductSettings from './InstagramProductSettings';
 import MaterialsPanel from './MaterialsPanel';
 import PaymentGateways from './PaymentGateways';
 import { hasGatewayTestReturn } from './sandboxReturn';
@@ -350,6 +351,7 @@ export default function AdminPage({ onProductPublished }: Props) {
           Settings: <>
             <PaymentGateways />
             <SpotlightSettings />
+            <InstagramProductSettings />
             <IntegrationSettings />
             <AdminUsers />
             <WelcomeOfferManager />

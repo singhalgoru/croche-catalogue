@@ -323,6 +323,20 @@ it.each(['carousel', 'gallery'] as const)('keeps the curated muffler link when t
   expect(screen.queryByRole('link', { name: /Shop this|Shop Crochet Muffler|Shop Other product/ })).toBeNull();
 });
 
+it('uses a manual selection ahead of a curated product and hides it if unavailable', async () => {
+  const curated = { ...products[0], id: '1012411c-0ac7-434c-a020-095b79b93c11', name: 'Muffler', inStock: true };
+  const chosen = { ...products[0], id: 'other', name: 'Chosen', publicSlug: 'chosen', inStock: true };
+  mocks.fetchInstagramFeed.mockResolvedValue({
+    username: 'luvia', posts: [{ ...post, id: '18098446496682883', productId: chosen.id,
+      productMatchStatus: 'matched', productMatchSource: 'manual' }],
+    fetchedAt: new Date().toISOString(), stale: false,
+  });
+  const { rerender } = render(<InstagramFeed products={[curated, chosen]} />);
+  expect((await screen.findByRole('link', { name: /Shop this/ })).getAttribute('href')).toContain('/p/chosen/');
+  rerender(<InstagramFeed products={[curated, { ...chosen, inStock: false }]} />);
+  expect(screen.queryByRole('link', { name: /Shop this/ })).toBeNull();
+});
+
 it('does not infer a product link from a caption without a curated post ID', async () => {
   mocks.fetchInstagramFeed.mockResolvedValue({
     username: 'luviacreations',

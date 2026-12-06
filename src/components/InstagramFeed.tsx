@@ -97,7 +97,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
         const mediaDescription = post.mediaType === 'VIDEO' ? 'video' : post.mediaType === 'CAROUSEL_ALBUM' ? 'photo carousel' : 'photo';
         const caption = cleanInstagramCaption(post.caption);
         const summary = instagramCaptionSummary(post.caption, presentation === 'gallery' ? 90 : 180);
-        const productId = instagramProductIds[post.id] ?? post.productId;
+        const productId = post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id] ?? post.productId;
         const product = productId
           ? products.find(item => item.id === productId && item.inStock)
           : undefined;

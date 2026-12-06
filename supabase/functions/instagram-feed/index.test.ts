@@ -2,7 +2,7 @@
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
-  fetchInstagramFeed: vi.fn(), loadMetaAccess: vi.fn(), readCache: vi.fn(), readProducts: vi.fn(), saveCache: vi.fn(),
+  fetchInstagramFeed: vi.fn(), loadMetaAccess: vi.fn(), readCache: vi.fn(), readProducts: vi.fn(), readOverrides: vi.fn(), saveCache: vi.fn(),
 }));
 vi.mock('./meta.ts', async original => ({
   ...await original<typeof import('./meta')>(),
@@ -16,7 +16,8 @@ vi.mock('https://esm.sh/@supabase/supabase-js@2', () => ({
         select: () => ({ eq: () => ({ maybeSingle: mocks.readCache }) }),
         upsert: mocks.saveCache,
       }
-      : { select: () => ({ eq: mocks.readProducts }) },
+      : table === 'instagram_product_overrides' ? { select: mocks.readOverrides }
+        : { select: () => ({ eq: mocks.readProducts }) },
   }),
 }));
 
@@ -44,6 +45,7 @@ beforeEach(() => {
   vi.resetAllMocks();
   mocks.readCache.mockResolvedValue({ data: null, error: null });
   mocks.readProducts.mockResolvedValue({ data: [], error: null });
+  mocks.readOverrides.mockResolvedValue({ data: [], error: null });
   mocks.saveCache.mockResolvedValue({ error: null });
   mocks.loadMetaAccess.mockResolvedValue({ config: { accessToken: 'token-fixture', accountId: '123', graphApiVersion: 'v27.0' } });
   mocks.fetchInstagramFeed.mockResolvedValue({ username: 'luvia', posts: [post] });
@@ -67,6 +69,24 @@ it('serves a fresh cache without contacting Meta', async () => {
   const response = await handle(request());
   expect((await response.json()).posts).toEqual([processedPost]);
   expect(mocks.fetchInstagramFeed).not.toHaveBeenCalled();
+});
+
+it('applies manual choices to cached posts without altering automatic matches', async () => {
+  mocks.readCache.mockResolvedValue({
+    data: { username: 'luvia', posts: [processedPost], fetched_at: new Date(now - 1000).toISOString() }, error: null,
+  });
+  mocks.readOverrides.mockResolvedValue({ data: [{ media_id: post.id, product_id: 'chosen' }], error: null });
+  const response = await handle(request());
+  expect((await response.json()).posts).toEqual([{ ...post, productId: 'chosen', productMatchStatus: 'matched', productMatchSource: 'manual' }]);
+  expect(mocks.saveCache).not.toHaveBeenCalled();
+  mocks.readOverrides.mockResolvedValue({ data: [], error: null });
+  expect((await (await handle(request())).json()).posts).toEqual([processedPost]);
+});
+
+it('surfaces override read errors rather than serving incorrect product links', async () => {
+  mocks.readOverrides.mockResolvedValue({ data: null, error: { message: 'Unavailable' } });
+  const response = await handle(request());
+  expect(response.status).toBe(503);
 });
 
 it('returns explicitly stale cached posts if Meta refresh fails', async () => {

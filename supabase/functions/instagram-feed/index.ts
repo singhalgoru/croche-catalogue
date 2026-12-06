@@ -48,6 +48,22 @@ export async function handler(request: Request) {
   if (!url || !serviceKey) return json({ error: unavailable }, 503);
 
   const service = createClient(url, serviceKey, { auth: { persistSession: false } });
+  const { data: overrideRows, error: overrideError } = await service.from('instagram_product_overrides')
+    .select('media_id,product_id');
+  if (overrideError || !Array.isArray(overrideRows) || !overrideRows.every(row =>
+    row && typeof row.media_id === 'string' && /^\d{1,30}$/.test(row.media_id)
+    && typeof row.product_id === 'string' && row.product_id.length > 0)) {
+    console.error('Unable to read Instagram product overrides:', overrideError?.message ?? 'Invalid override list.');
+    return json({ error: unavailable }, 503);
+  }
+  const overrides = new Map<string, string>(overrideRows.map(row => [row.media_id, row.product_id]));
+  const withOverrides = (feed: ReturnType<typeof parseInstagramFeedResponse>) => ({
+    ...feed,
+    posts: feed.posts.map(post => {
+      const productId = overrides.get(post.id);
+      return productId ? { ...post, productId, productMatchStatus: 'matched' as const, productMatchSource: 'manual' as const } : post;
+    }),
+  });
   const { data, error } = await service.from('instagram_feed_cache')
     .select('username,posts,fetched_at').eq('id', true).maybeSingle();
   if (error) {
@@ -73,7 +89,7 @@ export async function handler(request: Request) {
           });
           if (cacheError) console.error('Unable to save Instagram product matches:', cacheError.message);
         }
-        return json({ ...cached, posts });
+        return json(withOverrides({ ...cached, posts }));
       }
     } catch (failure) {
       console.error('Stored Instagram feed cache is invalid:', failure instanceof Error ? failure.message : 'Invalid cache.');
@@ -89,7 +105,7 @@ export async function handler(request: Request) {
     console.error('Unable to refresh the Instagram feed:', failure instanceof Error ? failure.message : 'Meta request failed.');
     if (cached) {
       const posts = await matchFeedProducts(cached.posts, service, env('GEMINI_API_KEY'));
-      return json({ ...cached, posts, stale: true });
+      return json(withOverrides({ ...cached, posts, stale: true }));
     }
     return json({ error: unavailable }, 502);
   }
@@ -107,10 +123,10 @@ export async function handler(request: Request) {
   });
   if (cacheError) {
     console.error('Unable to save the refreshed Instagram feed:', cacheError.message);
-    if (cached) return json({ ...cached, stale: true });
+    if (cached) return json(withOverrides({ ...cached, stale: true }));
     return json({ error: unavailable }, 503);
   }
-  return json(feed);
+  return json(withOverrides(feed));
 }
 
 Deno.serve(handler);

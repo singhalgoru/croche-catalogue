@@ -651,6 +651,36 @@ test('records a material purchase and shows collapsed financial snapshots', asyn
   await expectNoHorizontalOverflow(page);
 });
 
+test('links an Instagram reel to a product from admin settings', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  let override: string | null = null;
+  await page.route('**/functions/v1/instagram-feed', route => route.fulfill({ json: {
+    username: 'luvia', fetchedAt: new Date().toISOString(), stale: false,
+    posts: [{ id: '123', permalink: 'https://www.instagram.com/reel/abc/',
+      previewUrl: 'https://cdninstagram.com/test.jpg', caption: 'Handmade gift',
+      mediaType: 'VIDEO', timestamp: new Date().toISOString(), productId: null, productMatchStatus: 'unmatched' }],
+  } }));
+  await page.route('**/rest/v1/instagram_product_overrides?*', route => route.fulfill({ json: override
+    ? [{ media_id: '123', product_id: override }] : [] }));
+  await page.route('**/rest/v1/rpc/set_instagram_product_override', route => {
+    override = route.request().postDataJSON().p_product_id;
+    return route.fulfill({ json: true });
+  });
+  await signIn(page);
+  await goToAdminSection(page, 'Settings');
+  await page.getByRole('button', { name: 'Instagram product links' }).click();
+  const select = page.getByLabel('Product for Instagram video 123');
+  await expect(select).toBeVisible();
+  await select.selectOption(state.products[0].id);
+  await page.getByRole('button', { name: 'Save product link' }).click();
+  await expect(page.getByText('Manual selection')).toBeVisible();
+  expect(override).toBe(state.products[0].id);
+  await select.selectOption('');
+  await page.getByRole('button', { name: 'Save product link' }).click();
+  await expect.poll(() => override).toBeNull();
+  await expectNoHorizontalOverflow(page);
+});
+
 test('compares financial snapshot profit across years and quarters', async ({ page }) => {
   await installMockSupabase(page);
   await page.route('**/rest/v1/seller_sales?*', route => route.fulfill({ json: [] }));
