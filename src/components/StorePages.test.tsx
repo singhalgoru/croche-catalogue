@@ -19,6 +19,13 @@ const initial = { products, categorySettings: [{ name: 'Toys', priority: 10 }], 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); localStorage.clear(); window.history.replaceState(null, '', '/'); document.querySelector('meta[name="robots"]')?.remove(); });
 
 describe('live store pages', () => {
+  it('shows the renamed keychains collection at its existing address', () => {
+    window.history.replaceState(null, '', '/collections/charms-keychains/');
+    render(<StorePages {...initial} products={[{ ...products[0], category: 'Charms & Keychains' }]}
+      categorySettings={[{ name: 'Charms & Keychains', priority: 1 }]} />);
+    expect(screen.getByRole('heading', { level: 1, name: 'Crochet Keychains & Bag Charms' })).toBeTruthy();
+    expect(document.title).toBe('Crochet Keychains & Bag Charms | Luvia Creations');
+  });
   it.each(['/from-instagram/', '/from-instagram'])('renders the Instagram gallery at %s', pathname => {
     window.history.replaceState(null, '', pathname);
     expect(isStorePage()).toBe(true);
@@ -189,6 +196,7 @@ describe('live store pages', () => {
       ...products[0], publicSlug: 'og-mogra-gajra', name: 'OG Mogra Gajra',
     }]} />);
     expect(screen.getByRole('img', { name: 'OG Mogra Gajra styling inspiration' }).getAttribute('draggable')).toBe('false');
+    expect(document.title).toBe('How to Style a Crochet Gajra | Luvia');
     for (const section of article.sections!) {
       expect(screen.getByRole('heading', { name: section.title })).toBeTruthy();
       for (const paragraph of section.paragraphs) expect(screen.getByText(paragraph)).toBeTruthy();
@@ -199,6 +207,11 @@ describe('live store pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: article.title })).toBeTruthy();
     expect(screen.getByText(article.intro)).toBeTruthy();
     expect(screen.queryByRole('img', { name: 'OG Mogra Gajra styling inspiration' })).toBeNull();
+  });
+  it('keeps the full short budget title after rendering', () => {
+    window.history.replaceState(null, '', '/handmade-gifts-by-budget/');
+    render(<StorePages {...initial} />);
+    expect(document.title).toBe('Handmade Gift Ideas Under ₹500, ₹1,000 & ₹2,000 | Luvia');
   });
   it('renders the dedicated international quote form and preselects a linked catalogue product', () => {
     window.history.replaceState(null, '', '/international-quote/?product=p1');

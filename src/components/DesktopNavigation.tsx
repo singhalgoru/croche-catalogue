@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type MouseEvent } from 'react';
-import { collectionPath } from '../utils/collectionLink.js';
+import { collectionDisplayName, collectionPath } from '../utils/collectionLink.js';
 import { getGeneralWhatsAppLink } from '../utils/whatsapp';
 import SocialFollowLinks from './SocialFollowLinks';
 import googleReviews from '../content/googleReviews.json';
@@ -92,7 +92,7 @@ export default function DesktopNavigation({
             </button>
           </form>
           <div className="mt-4 grid grid-cols-2 gap-2">
-            {featured && <a href={collectionPath(featured)} className="flex min-h-12 items-center rounded-xl bg-mustard px-3 text-sm font-bold text-cocoa hover:bg-mustard/80 focus-visible:outline-2 focus-visible:outline-cocoa">{featured}</a>}
+            {featured && <a href={collectionPath(featured)} className="flex min-h-12 items-center rounded-xl bg-mustard px-3 text-sm font-bold text-cocoa hover:bg-mustard/80 focus-visible:outline-2 focus-visible:outline-cocoa">{collectionDisplayName(featured)}</a>}
             <a href="/crochet-gift-guide/" className="flex min-h-12 items-center rounded-xl bg-white px-3 text-sm font-bold text-cocoa hover:bg-cocoa/5 focus-visible:outline-2 focus-visible:outline-cocoa">Gift Ideas</a>
           </div>
           {collections.length > 0 && <section className="mt-5" aria-labelledby={`${id}-collections`}>
@@ -103,7 +103,7 @@ export default function DesktopNavigation({
                   <span aria-hidden="true" className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-cocoa/70">
                     <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.5"><circle cx="12" cy="12" r="8" /><path d="M5 10c5 0 9 2 12 7M7 6c5 1 9 4 11 8M9 19c1-5 5-10 9-11" /></svg>
                   </span>
-                  <span className="min-w-0 flex-1">{category}</span><span aria-hidden="true" className="text-lg font-normal">→</span>
+                  <span className="min-w-0 flex-1">{collectionDisplayName(category)}</span><span aria-hidden="true" className="text-lg font-normal">→</span>
                 </a>
               </li>)}
             </ul>

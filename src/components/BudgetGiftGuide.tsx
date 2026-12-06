@@ -42,7 +42,7 @@ export default function BudgetGiftGuide({ article, products, showCatalogue, onAd
     {items.map(({ product, low, high }) => <li key={product.id} className="min-w-0 overflow-hidden rounded-2xl border border-cocoa/10 bg-white">
       <a href={toProductPageUrl(product)} aria-label={`View ${product.name}`}
         className="block aspect-square overflow-hidden bg-cream">
-        {product.image && <img src={getProductImageUrl(product.image, 480)} alt={product.name}
+        {product.image && <img src={getProductImageUrl(product.image, 480)} alt={product.cardName?.trim() || product.name}
           width={480} height={480} loading="lazy" decoding="async" {...productImageProtection}
           className="h-full w-full object-contain transition-transform duration-300 hover:scale-105" />}
       </a>

@@ -15,7 +15,7 @@ import bulkOrders from '../content/bulkOrders.json';
 import BulkOrders from './BulkOrders';
 import InternationalQuote from './InternationalQuote';
 import internationalQuote from '../content/internationalQuote.json';
-import { collectionBreadcrumbList, collectionPath } from '../utils/collectionLink.js';
+import { collectionBreadcrumbList, collectionDisplayName, collectionPageTitle, collectionPath } from '../utils/collectionLink.js';
 import { toProductPageUrl } from '../utils/productLink';
 import { compareCatalogueProducts } from '../utils/catalogueSort';
 import { formatWhatsAppNumber, getGeneralWhatsAppLink } from '../utils/whatsapp';
@@ -158,7 +158,7 @@ export default function StorePages({
   const title = productCollection?.title ?? policy?.title ?? (isStory ? story ? `Customer story from ${story.display_name}` : story === null ? 'Customer story unavailable' : 'Customer story'
     : isCustomerLove ? 'Customer Love' : isGiftGuide ? storeContent.giftGuide.title : isInstagramPage ? instagramPageTitle : article?.title ?? (isInternationalQuote ? internationalQuote.title : isArtisans ? artisanOnboarding.title : isSearch ? 'Search products' : isBulkOrders ? bulkOrders.title : isAbout ? storeContent.brandStory.title
     : pathname.startsWith('/faq') ? 'Ordering, delivery & care FAQ'
-      : isCollection ? category ? `Handmade ${category}` : 'Collection unavailable'
+      : isCollection ? category ? collectionPageTitle(category) : 'Collection unavailable'
         : 'Explore our handmade collections'));
 
   useEffect(() => {
@@ -198,7 +198,7 @@ export default function StorePages({
       trackPageView();
       return;
     }
-    document.title = getBoundedMetaTitle(title);
+    document.title = article?.metaTitle || getBoundedMetaTitle(title);
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = `${window.location.origin}${requestedPath}`;
     if (isSearch || isArtisans) {
@@ -256,7 +256,7 @@ export default function StorePages({
         name: product.name, url: toProductPageUrl(product),
       })) : isCollection ? collectionProducts.map(product => ({
         name: product.name, url: toProductPageUrl(product),
-      })) : visibleCategories.map(item => ({ name: item.name, url: `${window.location.origin}${collectionPath(item.name)}` }));
+      })) : visibleCategories.map(item => ({ name: collectionDisplayName(item.name), url: `${window.location.origin}${collectionPath(item.name)}` }));
       schema.textContent = JSON.stringify({
         '@context': 'https://schema.org', '@type': 'CollectionPage', name: title, url: `${window.location.origin}${requestedPath}`,
         breadcrumb: productCollection ? {
@@ -282,10 +282,10 @@ export default function StorePages({
           const count = items.length;
           const image = getCategoryImage(items, item);
           return <li key={item.name} className="min-w-0">
-            <a href={collectionPath(item.name)} aria-label={item.name} aria-description={`${count} ${count === 1 ? 'product' : 'products'}`} className={`group flex h-full min-h-20 items-center gap-2 rounded-2xl border border-mustard/40 p-3 text-left transition-colors hover:border-cocoa/40 hover:bg-mustard/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:gap-3 ${item.isSeasonal ? 'bg-mustard/15' : 'bg-white/70'}`}>
+            <a href={collectionPath(item.name)} aria-label={collectionDisplayName(item.name)} aria-description={`${count} ${count === 1 ? 'product' : 'products'}`} className={`group flex h-full min-h-20 items-center gap-2 rounded-2xl border border-mustard/40 p-3 text-left transition-colors hover:border-cocoa/40 hover:bg-mustard/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:gap-3 ${item.isSeasonal ? 'bg-mustard/15' : 'bg-white/70'}`}>
               <img src={image ? getProductImageUrl(image, 160) : '/images/luvia-logo-320.webp'} alt="" width={64} height={64}
                 loading="lazy" decoding="async" className="h-10 w-10 shrink-0 rounded-xl bg-cream-dark object-contain sm:h-16 sm:w-16" {...productImageProtection} />
-              <span className="min-w-0"><span className="block font-heading text-sm font-bold leading-snug group-hover:underline sm:text-base">{item.name}</span>
+              <span className="min-w-0"><span className="block font-heading text-sm font-bold leading-snug group-hover:underline sm:text-base">{collectionDisplayName(item.name)}</span>
                 <span className="mt-1 block text-xs text-cocoa/70">{count} {count === 1 ? 'product' : 'products'}</span></span>
               <span aria-hidden="true" className="ml-auto hidden shrink-0 text-lg text-cocoa/65 sm:block">&rarr;</span>
             </a>

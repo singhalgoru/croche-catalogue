@@ -76,8 +76,22 @@ it('renders product questions using saved facts without inventing missing detail
   expect(questions?.textContent).toContain('Hand wash gently');
   expect(questions?.textContent).toContain('Ivory, Blush');
   const missing = renderProductPage({ ...product, dimensions: undefined, careInstructions: undefined });
-  expect(missing).toContain('contact Luvia to confirm the dimensions');
-  expect(missing).toContain('contact Luvia to confirm care instructions');
+  const missingDoc = new DOMParser().parseFromString(missing, 'text/html');
+  expect(missingDoc.querySelector('#product-questions-title')?.parentElement?.querySelectorAll('details')).toHaveLength(1);
+  const noFacts = renderProductPage({ ...product, dimensions: undefined, careInstructions: undefined, variants: [product.variants[0]] });
+  expect(noFacts).not.toContain('id="product-questions-title"');
+  expect(noFacts).not.toContain('Check the product page for the current option');
+});
+
+it('uses the saved card name for product image descriptions without changing the product URL', () => {
+  const sample = { ...product, name: 'Old name', cardName: 'Crochet Web Charm', variants: [
+    { ...product.variants[0], name: 'Old variant', images: ['https://example.com/other.jpg'] },
+  ] };
+  const doc = new DOMParser().parseFromString(renderProductPage(sample), 'text/html');
+  expect(doc.querySelector('img.hero')?.getAttribute('alt')).toBe('Crochet Web Charm');
+  expect(doc.querySelector('meta[property="og:image:alt"]')?.getAttribute('content')).toBe('Crochet Web Charm');
+  expect([...doc.querySelectorAll('.gallery img')].every(img => img.getAttribute('alt')?.startsWith('Crochet Web Charm'))).toBe(true);
+  expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://luviacreations.com/p/ivory-rose-gajra/');
 });
 
 it('embeds only homepage Instagram posts safely in the homepage shell', () => {
@@ -288,6 +302,13 @@ describe('parity with the app helpers', () => {
     expect(html).toContain('<h1>Page heading</h1>');
     expect(html).toContain('<title>Search title | Luvia</title>');
     expect(html).toContain(`<link rel="canonical" href="https://luviacreations.com/p/${sample.publicSlug}/"`);
+  });
+  it('renders delivery and ordering disclosures as concise bullet lists', () => {
+    const html = renderProductPage(product);
+    expect(html).toContain('<ul class="disclosure-list">');
+    expect(html).toContain('India orders dispatch within 5 days');
+    expect(html).toContain('Never share your card PIN, OTP or passwords');
+    expect(html).toContain('.disclosure-list{list-style:disc');
   });
   it('links static breadcrumbs and their schema to the crawlable collection', () => {
     const html = renderProductPage(product);

@@ -11,7 +11,7 @@ export default function ProductDetailPreview({ product, variantReference }: { pr
   return (
     <section aria-label={`${product.name} details`} aria-busy="true"
       className="grid gap-5 rounded-2xl bg-white p-4 sm:p-6 md:grid-cols-2">
-      <img src={getProductImageUrl(variant?.image || product.image, 960)} alt={product.name}
+      <img src={getProductImageUrl(variant?.image || product.image, 960)} alt={product.cardName?.trim() || product.name}
         width={960} height={960} fetchPriority="high"
         className="aspect-square w-full rounded-xl object-contain" {...productImageProtection} />
       <div className="space-y-4 text-cocoa">

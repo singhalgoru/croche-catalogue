@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import InstallAppButton from './InstallAppButton';
 import CartMenuButton from './CartMenuButton';
-import { collectionPath } from '../utils/collectionLink.js';
+import { collectionDisplayName, collectionPath } from '../utils/collectionLink.js';
 import MobileNavigation from './MobileNavigation';
 import SocialFollowLinks from './SocialFollowLinks';
 import DesktopNavigation from './DesktopNavigation';
@@ -254,14 +254,14 @@ export default function Header({
               </p>}
               {featuredCategory && <a href={collectionPath(featuredCategory)}
                 className="mb-1 flex min-h-11 items-center justify-between rounded-lg bg-cocoa px-3 text-sm font-bold text-cream focus-visible:outline-2 focus-visible:outline-cocoa">
-                {featuredCategory}<span aria-hidden="true">→</span>
+                {collectionDisplayName(featuredCategory)}<span aria-hidden="true">→</span>
               </a>}
               {mobileCollections.length > 0 && <p className="px-3 pb-1 pt-2 text-xs font-bold uppercase tracking-wide text-cocoa/70">Shop by collection</p>}
               <div>
               {mobileCollections.map((category) => (
                 <a key={category} href={collectionPath(category)}
                   className="flex min-h-11 items-center justify-between rounded-lg px-3 py-2 text-sm font-semibold hover:bg-cream focus-visible:outline-2 focus-visible:outline-cocoa">
-                  {category}<span aria-hidden="true">→</span>
+                  {collectionDisplayName(category)}<span aria-hidden="true">→</span>
                 </a>
               ))}
               </div>

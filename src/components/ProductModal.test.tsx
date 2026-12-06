@@ -90,6 +90,16 @@ it('shows product-specific questions with stored details on the full product pag
   cleanup();
 });
 
+it('omits empty product questions and uses the card name in image descriptions', () => {
+  const sample = { ...product, cardName: 'Crochet Web Charm', variants: [product.variants[0]] };
+  render(<ProductModal product={sample} currentIndex={0} totalProducts={1}
+    onClose={vi.fn()} onPrevious={vi.fn()} onNext={vi.fn()} presentation="page" />);
+  expect(screen.queryByRole('region', { name: 'Product questions' })).toBeNull();
+  expect(screen.getByRole('img', { name: 'Crochet Web Charm' })).toBeTruthy();
+  expect(screen.queryByText(/Check the product page for the current option/)).toBeNull();
+  cleanup();
+});
+
 it('uses the saved product page heading without changing the modal name', () => {
   const updated = { ...product, seoHeading: 'Handmade Rose for Gifting' };
   const view = render(<ProductModal product={updated}
@@ -329,6 +339,10 @@ describe('ProductModal touch controls', () => {
       'What size is Crochet Rose?', 'What options are available for Crochet Rose?', 'How should I care for Crochet Rose?',
     ]);
     expect(screen.getByText(/does not take payment or confirm an order/)).toBeTruthy();
+    const orderingDetails = screen.getByText('Before you order').closest('details');
+    expect(orderingDetails?.querySelectorAll('li')).toHaveLength(5);
+    const deliveryDetails = screen.getByText('Delivery and returns').closest('details');
+    expect(deliveryDetails?.querySelectorAll('li')).toHaveLength(6);
     expect(screen.getByRole('link', { name: 'Shipping information' }).getAttribute('href')).toBe('/faq/#faq-delivery');
     expect(screen.getByRole('link', { name: 'Payment information' }).getAttribute('href')).toBe('/faq/#payment-options');
     expect(screen.getByText('Cotton yarn').closest('details')?.open).toBe(false);

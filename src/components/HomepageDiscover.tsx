@@ -101,7 +101,7 @@ function SpotlightCarousel({ product, variant, image, onSelect, compact = false 
         }}
         onTouchCancel={() => { touchStart.current = null; }}
         className="block aspect-square overflow-hidden rounded-xl bg-cream-dark focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
-        <img src={getProductImageUrl(images[imageIndex] ?? image, 480)} alt={product.name} width={480} height={480}
+        <img src={getProductImageUrl(images[imageIndex] ?? image, 480)} alt={product.cardName?.trim() || product.name} width={480} height={480}
           loading="lazy" className="h-full w-full object-contain" {...productImageProtection} />
       </a>
       {!compact && images.length > 1 && <>

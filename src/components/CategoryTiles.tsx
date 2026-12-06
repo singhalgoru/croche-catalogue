@@ -1,6 +1,6 @@
 import type { CategorySettings, Product } from '../types/product';
 import { matchesCategory } from '../utils/categorySelection';
-import { collectionPath } from '../utils/collectionLink.js';
+import { collectionDisplayName, collectionPath } from '../utils/collectionLink.js';
 import { getProductCardSrcSet, getProductImageUrl } from '../utils/productImageUrl';
 import { productImageProtection } from '../utils/imageProtection';
 import RotatingCarousel from './RotatingCarousel';
@@ -29,7 +29,7 @@ export default function CategoryTiles({ categories, products, categorySettings =
         sizes="(min-width: 1024px) 180px, (min-width: 640px) 24vw, 38vw"
         alt="" width={480} height={480} loading={isPinned || isAboveFold ? 'eager' : 'lazy'}
         className="aspect-square w-full shrink-0 bg-cream-dark object-contain" {...productImageProtection} />
-      <span className={`block flex-1 break-words p-3 text-center text-sm font-semibold text-cocoa ${isSeasonal ? 'badge-glow bg-mustard/20' : ''}`}>{category}</span>
+      <span className={`block flex-1 break-words p-3 text-center text-sm font-semibold text-cocoa ${isSeasonal ? 'badge-glow bg-mustard/20' : ''}`}>{collectionDisplayName(category)}</span>
     </a>;
   };
 

@@ -5,7 +5,7 @@ import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
 import artisanOnboarding from '../src/content/artisanOnboarding.json' with { type: 'json' };
 import internationalQuote from '../src/content/internationalQuote.json' with { type: 'json' };
 import contentArticles from '../src/content/contentArticles.json' with { type: 'json' };
-import { collectionBreadcrumbList, collectionPath } from '../src/utils/collectionLink.js';
+import { collectionBreadcrumbList, collectionDisplayName, collectionPageTitle, collectionPath } from '../src/utils/collectionLink.js';
 import { limitCategoryOverview } from '../src/utils/categoryOverview.js';
 import { getCategoryHotspots, getCategoryImage } from '../src/utils/categoryImage.js';
 import { getBestsellerProducts, getFeaturedProducts, productCollections } from '../src/utils/productCollections.js';
@@ -28,8 +28,8 @@ const navigation = () => '<a href="/">Shop all</a><a href="/search/">Search prod
 export const renderSiteHeader = () => `<a class="skip" href="#main">Skip to content</a><header><a class="brand" href="/"><img src="/images/luvia-logo-160.webp" width="48" height="48" alt="">Luvia Creations</a><nav aria-label="Main navigation">${navigation()}</nav></header>`;
 const renderMobileNavigation = pathname => `<nav class="static-mobile-navigation" aria-label="Mobile navigation"><a href="/">Home</a><a href="/collections/"${pathname.startsWith('/collections/') ? ' aria-current="page"' : ''}>Collections</a><a href="/?checkout=cart">Cart</a><a href="/?account=orders">Account</a><a href="#store-links">More</a></nav>`;
 export const renderSiteFooter = () => `<footer><nav aria-label="Footer navigation">${navigation()}${renderGoogleReviewLink()}</nav><p>Handmade crochet accessories, toys, gifts and decor, crafted with love in India.</p><p>Gurugram, Haryana, India</p><section aria-label="Payment methods"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:24px"><span>We accept</span><img src="/images/payments/upi.svg" alt="UPI" width="68" height="24" loading="lazy"><img src="/images/payments/visa.svg" alt="Visa" width="64" height="27" loading="lazy"><img src="/images/payments/mastercard.svg" alt="Mastercard" width="58" height="36" loading="lazy"><img src="/images/payments/amex.png" alt="American Express" width="50" height="50" loading="lazy"><img src="/images/payments/rupay.svg" alt="RuPay" width="68" height="18" loading="lazy"><span style="display:inline-flex;align-items:center;gap:8px"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 8H5a2 2 0 0 1 0-4h13v4M3 6v13a2 2 0 0 0 2 2h15V8"/><path d="M20 12h-5a2 2 0 0 0 0 4h5z"/></svg>Wallet</span></div><p class="note">Secure online payments. Available payment methods are shown at checkout.</p></section><p>Orders: <a href="mailto:orders@luviacreations.com">orders@luviacreations.com</a> · General enquiries: <a href="mailto:hello@luviacreations.com">hello@luviacreations.com</a></p></footer>`;
-const page = (pathname, title, description, body, schema, socialImage = `${ORIGIN}/images/luvia-logo.jpg`) => {
-  const metaTitle = getBoundedMetaTitle(title);
+const page = (pathname, title, description, body, schema, socialImage = `${ORIGIN}/images/luvia-logo.jpg`, customMetaTitle) => {
+  const metaTitle = customMetaTitle || getBoundedMetaTitle(title);
   return `<!doctype html>
 <html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self' https://images.luviacreations.com https://*.supabase.co https://*.r2.dev; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'" />
@@ -79,7 +79,7 @@ const productCards = items => items.map((product, index) => {
   const price = range ? `${range.low !== range.high ? 'From ' : ''}₹${range.low.toLocaleString('en-IN')}` : 'Price on request';
   return `<li class="card product-card" style="position:relative"><a class="product-photo" href="/p/${toProductSlug(product)}/" aria-label="View ${escapeHtml(product.name)}">
   ${product.image ? `<img class="photo-backdrop" src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" alt="" aria-hidden="true" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">
-  <img src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" alt="${escapeHtml(product.name)}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">` : ''}
+  <img src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" alt="${escapeHtml(product.cardName?.trim() || product.name)}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">` : ''}
   </a>${product.makingVideo ? `<a href="/p/${toProductSlug(product)}/?watch=making-video#making-video" aria-label="Watch making video for ${escapeHtml(product.name)}" title="Watch making video" style="position:absolute;top:8px;right:8px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:1px solid #60423933;background:#fffaf0f2;color:#604239;box-shadow:0 1px 2px #0002"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5a1 1 0 0 1 1.5-.86l10 6.5a1 1 0 0 1 0 1.72l-10 6.5A1 1 0 0 1 8 18.5z"/></svg></a>` : ''}<div class="product-copy"><h2><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h2><p class="product-price">${price}</p>
   <p>View photos, product details and current availability.</p>
   <a class="button" href="/p/${toProductSlug(product)}/">Choose options &amp; add to cart</a>
@@ -99,7 +99,7 @@ const budgetGiftGuide = (article, products) => {
   });
   const cards = items => `<ul class="budget-grid">${items.map(({ product, low, high }) =>
     `<li class="budget-card"><a class="product-photo" href="/p/${toProductSlug(product)}/" aria-label="View ${escapeHtml(product.name)}">
-      ${product.image ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}" alt="${escapeHtml(product.name)}" width="480" height="480" loading="lazy" decoding="async">` : ''}</a>
+      ${product.image ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}" alt="${escapeHtml(product.cardName?.trim() || product.name)}" width="480" height="480" loading="lazy" decoding="async">` : ''}</a>
       <div class="product-copy"><p class="budget-category">${escapeHtml(product.category)}</p>
         <h3><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h3>
         <div class="budget-purchase"><p class="product-price">${low !== high ? 'From ' : ''}${money(low)}</p>
@@ -142,7 +142,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
     <nav aria-label="Explore collections"><ul>${visibleCollections.map(([category, items]) => {
       const image = getCategoryImage(items, categories.find(item => item.name === category));
       const src = image ? getProductImageUrl(image, 160) : '/images/luvia-logo-320.webp';
-      return `<li><a href="${escapeHtml(collectionPath(category))}" aria-label="${escapeHtml(category)}" aria-description="${items.length} ${items.length === 1 ? 'product' : 'products'}"><img src="${escapeHtml(src)}" alt="" width="64" height="64" loading="lazy" decoding="async"><div><strong>${escapeHtml(category)}</strong><span>${items.length} ${items.length === 1 ? 'product' : 'products'}</span></div><span class="collection-arrow" aria-hidden="true">&rarr;</span></a></li>`;
+      return `<li><a href="${escapeHtml(collectionPath(category))}" aria-label="${escapeHtml(collectionDisplayName(category))}" aria-description="${items.length} ${items.length === 1 ? 'product' : 'products'}"><img src="${escapeHtml(src)}" alt="" width="64" height="64" loading="lazy" decoding="async"><div><strong>${escapeHtml(collectionDisplayName(category))}</strong><span>${items.length} ${items.length === 1 ? 'product' : 'products'}</span></div><span class="collection-arrow" aria-hidden="true">&rarr;</span></a></li>`;
     }).join('')}</ul></nav>
     <a href="/collections/">View all collections</a></section>` : '';
   const contact = `https://wa.me/${encodeURIComponent(whatsappNumber)}?text=${encodeURIComponent('Hi Luvia, I would like to ask about your crochet products.')}`;
@@ -154,7 +154,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
   for (const [category, items] of groups) {
     const pathname = collectionPath(category);
     if (pages.has(pathname)) throw new Error(`Duplicate collection path: ${category}`);
-    const title = `Handmade ${category}`;
+    const title = collectionPageTitle(category);
     const settings = categories.find(item => item.name === category);
     const coverImage = settings?.coverImage;
     const categoryImage = getCategoryImage(items, settings);
@@ -190,10 +190,10 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
     if (items.length) {
       const image = categoryImage;
       const src = image ? getProductImageUrl(image, 480) : '/images/luvia-logo-320.webp';
-      collectionLinks.push(`<li class="card product-card"><a class="collection-tile" href="${pathname}" aria-label="${escapeHtml(category)}">
+      collectionLinks.push(`<li class="card product-card"><a class="collection-tile" href="${pathname}" aria-label="${escapeHtml(collectionDisplayName(category))}">
         <span class="collection-photo">${image ? `<img class="photo-backdrop" src="${escapeHtml(src)}" alt="" aria-hidden="true" width="480" height="480" loading="lazy" decoding="async">` : ''}
         <img src="${escapeHtml(src)}" alt="" width="480" height="480" loading="lazy" decoding="async"></span>
-        <div class="product-copy"><h2>${escapeHtml(category)}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p></div></a></li>`);
+        <div class="product-copy"><h2>${escapeHtml(collectionDisplayName(category))}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p></div></a></li>`);
     }
   }
   for (const collection of productCollections) {
@@ -265,7 +265,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
           { '@type': 'ListItem', position: 1, name: 'Home', item: `${ORIGIN}/` },
           { '@type': 'ListItem', position: 2, name: article.title, item: `${ORIGIN}${article.path}` },
         ] },
-      }, productShareImage(shareProduct)));
+      }, productShareImage(shareProduct), article.metaTitle));
   }
   pages.set('/search/', page('/search/', 'Search products', 'Search Luvia Creations handmade crochet products by name, category, description or colour.',
     `<form role="search" action="/search/" method="get"><label for="product-search">Search products</label><input id="product-search" name="q" type="search" enterkeyhint="search" aria-describedby="search-help" placeholder="Try keychain, gajra or bunny"></form><p id="search-help">Results update as you type. Press Enter to save a shareable search URL.</p><p>Enable JavaScript for search results, or <a href="/collections/">browse our collections</a>.</p>${collectionsNavigation}`,

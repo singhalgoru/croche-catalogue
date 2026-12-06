@@ -219,7 +219,7 @@ export default function ProductCard({
             loading={isFirstProduct ? 'eager' : 'lazy'}
             fetchPriority={isFirstProduct ? 'high' : 'auto'}
             decoding="async"
-            alt={product.name}
+            alt={product.cardName?.trim() || product.name}
             className="h-full w-full object-contain"
             {...productImageProtection}
           />

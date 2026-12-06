@@ -23,7 +23,7 @@ import { loadEnv } from 'vite';
 import storeContent from '../src/content/storeContent.json' with { type: 'json' };
 import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
 import { getProductMetaTitle } from '../src/utils/productMetaTitle.js';
-import { collectionPath } from '../src/utils/collectionLink.js';
+import { collectionDisplayName, collectionPath } from '../src/utils/collectionLink.js';
 import { getCategoryImage } from '../src/utils/categoryImage.js';
 import { getBestsellerProducts, getFeaturedProducts, getSpotlightProduct } from '../src/utils/productCollections.js';
 import { testimonialPath } from '../src/utils/testimonialLink.js';
@@ -31,6 +31,7 @@ import googleReviews from '../src/content/googleReviews.json' with { type: 'json
 import { fetchVideoUploadDate, renderVideoPage, videoPath, videoPlayer, videoSchema, videoSitemapEntry } from './video-pages.mjs';
 import { instagramHomepagePostLimit } from '../supabase/functions/_shared/instagramFeed.ts';
 import { getProductFaq } from '../src/utils/productFaq.ts';
+import { getProductDeliveryBullets, productOrderingBullets } from '../src/utils/productDisclosureBullets.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -497,6 +498,8 @@ const SHELL_STYLE = `<style>
 .catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{min-height:12rem;border:1px solid #f6c45366;border-radius:1rem;background:#fff;padding:1rem;overflow:auto}
 .catalogue-shell section[aria-labelledby="brand-story-teaser-title"] img{float:left;width:6rem;height:8rem;object-fit:cover;border-radius:.75rem;margin:0 1rem .5rem 0}
 .catalogue-shell ul{list-style:none;padding:0}
+.catalogue-shell .disclosure-list{list-style:disc;padding-left:1.25rem;margin:.5rem 0}
+.catalogue-shell .disclosure-list li+li{margin-top:.5rem}
 .catalogue-shell nav ul{display:flex;flex-wrap:wrap;gap:.5rem}
 .catalogue-shell nav ul a{display:inline-block;background:#fff;border:1px solid #f6c453;border-radius:999px;padding:.3rem .8rem}
 .catalogue-shell main>section>ul{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,15rem),1fr));gap:1rem}
@@ -537,7 +540,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
           const price = ` ${priceLabel(product)}.`;
           const stock = `${stockLabel(product)}.`;
           const image = product.id === firstProductId && product.image
-            ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" loading="lazy" decoding="async" alt="${escapeHtml(product.name)}" />`
+            ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" loading="lazy" decoding="async" alt="${escapeHtml(product.cardName?.trim() || product.name)}" />`
             : '';
           return [
             '<li>',
@@ -572,8 +575,8 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     `<p>${escapeHtml(storeContent.brandStory.teaser.text)}</p><p>${escapeHtml(storeContent.brandStory.teaser.communityLabel)}</p><a href="/about/">${escapeHtml(storeContent.brandStory.teaser.linkLabel)}</a> · <a href="#collaborate">Create with Luvia</a></section>`,
     '<section aria-labelledby="collections-heading"><h2 id="collections-heading">Explore collections</h2>',
     `<nav aria-label="Explore collections"><ul>${collectionNames.map(name =>
-      `<li><a href="${collectionPath(name)}">${escapeHtml(name)}</a></li>`).join('')}</ul></nav></section>`,
-    latest && latestImage ? `<section aria-labelledby="latest-product-title"><p>${escapeHtml(wording?.eyebrow || 'Product spotlight')}</p><h2 id="latest-product-title">${wording?.heading ? escapeHtml(wording.heading) : 'Latest from Luvia<sup aria-hidden="true">™</sup>'}</h2><a href="/p/${escapeHtml(toProductSlug(latest))}/"><img src="${escapeHtml(getProductImageUrl(latestImage, 480))}" alt="${escapeHtml(latest.name)}" width="160" height="160" loading="lazy"><span>${escapeHtml(latest.name)}</span></a>${wording?.description ? `<p>${escapeHtml(wording.description)}</p>` : ''}<a href="/p/${escapeHtml(toProductSlug(latest))}/">${escapeHtml(wording?.link_label || 'Explore this piece')}</a></section>` : '',
+      `<li><a href="${collectionPath(name)}">${escapeHtml(collectionDisplayName(name))}</a></li>`).join('')}</ul></nav></section>`,
+    latest && latestImage ? `<section aria-labelledby="latest-product-title"><p>${escapeHtml(wording?.eyebrow || 'Product spotlight')}</p><h2 id="latest-product-title">${wording?.heading ? escapeHtml(wording.heading) : 'Latest from Luvia<sup aria-hidden="true">™</sup>'}</h2><a href="/p/${escapeHtml(toProductSlug(latest))}/"><img src="${escapeHtml(getProductImageUrl(latestImage, 480))}" alt="${escapeHtml(latest.cardName?.trim() || latest.name)}" width="160" height="160" loading="lazy"><span>${escapeHtml(latest.name)}</span></a>${wording?.description ? `<p>${escapeHtml(wording.description)}</p>` : ''}<a href="/p/${escapeHtml(toProductSlug(latest))}/">${escapeHtml(wording?.link_label || 'Explore this piece')}</a></section>` : '',
     `<section aria-label="Explore gifting and customisation"><p><a href="${escapeHtml(storeContent.giftGuide.path)}">Festive &amp; wedding gifts — Browse the gift guide</a></p><p><a id="bulk-orders" href="${escapeHtml(bulkOrders.path)}">Bulk orders &amp; gifting — Request a quote</a></p><p><a href="${escapeHtml(customisationUrl)}">Make it your own — Chat on WhatsApp</a></p></section>`,
     sections,
     '<section aria-labelledby="ordering-guide-title">',
@@ -631,6 +634,8 @@ h1{font-size:1.7rem;margin:0 0 6px;color:#5f3825}
 .cta{display:inline-block;margin:6px 10px 6px 0;padding:11px 20px;border-radius:999px;background:#5f3825;color:#fff;text-decoration:none;font-weight:600}
 .cta.alt{background:#fff;color:#5f3825;border:1px solid #d8bfa8}
 ul.variants{padding-left:20px}
+.disclosure-list{list-style:disc;padding-left:20px;margin:12px 0}
+.disclosure-list li+li{margin-top:8px}
 footer{margin-top:40px;padding-top:18px;border-top:1px solid #ecd9c6;font-size:.85rem;color:#8a6b57}`;
 
 /**
@@ -654,9 +659,11 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
   const shareImage = socialImage?.url ?? image;
   const redirect = appRedirectScript(toProductSlug(product));
   const variantNames = product.variants.map((variant) => variant.name).filter(Boolean);
+  const productQuestions = getProductFaq(product);
+  const imageName = product.cardName?.trim() || product.name;
   const gallery = product.variants.flatMap(variant => [
-    { image: variant.image, alt: `${product.name} — ${variant.name}` },
-    ...(variant.images ?? []).map((image, index) => ({ image, alt: `${product.name} — ${variant.name}, photo ${index + 2}` })),
+    { image: variant.image, alt: `${imageName}${product.variants.length > 1 ? ` — ${variant.name}` : ''}` },
+    ...(variant.images ?? []).map((image, index) => ({ image, alt: `${imageName}${product.variants.length > 1 ? ` — ${variant.name}` : ''}, photo ${index + 2}` })),
   ]).filter((photo, index, photos) =>
     photo.image && photo.image !== product.image && photos.findIndex(item => item.image === photo.image) === index,
   ).slice(0, 5);
@@ -707,7 +714,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
     <meta property="og:image:height" content="${socialImage.height}" />
     `
         : ''
-    }<meta property="og:image:alt" content="${escapeHtml(product.name)}" />
+    }<meta property="og:image:alt" content="${escapeHtml(imageName)}" />
     <meta name="twitter:card" content="summary_large_image" />
     <meta name="twitter:title" content="${escapeHtml(title)}" />
     <meta name="twitter:description" content="${escapeHtml(description)}" />
@@ -725,7 +732,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
       <nav class="crumb" aria-label="Breadcrumb"><a href="/">Home</a> › ${showCategoryLink ? `<a href="${collectionPath(product.category)}">${escapeHtml(product.category)}</a>` : escapeHtml(product.category)} › <span aria-current="page">${escapeHtml(product.name)}</span></nav>
       <h1>${escapeHtml(product.seoHeading || product.name)}</h1>
       <p class="cat">Handmade crochet from the ${escapeHtml(product.category)} collection by Luvia Creations</p>
-      <img class="hero" src="${escapeHtml(image)}" alt="${escapeHtml(product.name)}" width="460" height="460" fetchpriority="high" decoding="async" />
+      <img class="hero" src="${escapeHtml(image)}" alt="${escapeHtml(imageName)}" width="460" height="460" fetchpriority="high" decoding="async" />
       ${gallery.length ? `<div class="gallery" aria-label="Product photos">${gallery.map(photo =>
         `<img src="${escapeHtml(getProductImageUrl(photo.image, 480))}" alt="${escapeHtml(photo.alt)}" width="160" height="160" loading="lazy" decoding="async" />`,
       ).join('')}</div>` : ''}
@@ -738,9 +745,9 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
       ${product.category.toLowerCase() === 'toys' ? `<aside aria-labelledby="toy-suitability-title"><h2 id="toy-suitability-title">Toy suitability</h2><p>${escapeHtml(storeContent.toySafetyNotice)}</p></aside>` : ''}
       ${product.category.toLowerCase() === 'hair accessories' ? `<p><a href="/how-to-style-crochet-gajra/">Read our guide to styling a crochet gajra</a></p>` : ''}
       ${details}
-      <section aria-labelledby="product-questions-title"><h2 id="product-questions-title">Product questions</h2>
-        ${getProductFaq(product).map(item => `<details><summary>${escapeHtml(item.question)}</summary><p style="white-space:pre-line">${escapeHtml(item.answer)}</p></details>`).join('')}
-      </section>
+      ${productQuestions.length ? `<section aria-labelledby="product-questions-title"><h2 id="product-questions-title">Product questions</h2>
+        ${productQuestions.map(item => `<details><summary>${escapeHtml(item.question)}</summary><p style="white-space:pre-line">${escapeHtml(item.answer)}</p></details>`).join('')}
+      </section>` : ''}
       ${product.makingVideo ? `<section id="making-video"><h2>See how it is made</h2>${videoPlayer(product)}<p><a href="${videoPath(product)}">Open making video page</a></p></section>` : ''}
       ${
         variantNames.length > 1
@@ -756,12 +763,10 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
       <p>Shopping without JavaScript? Contact Luvia for assisted ordering.</p>
       <p><a href="/faq/#packaging"><svg aria-hidden="true" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="#15803d" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:middle"><path d="M20 4C11 4 5 7 5 14a5 5 0 0 0 5 5c7 0 10-6 10-15Z"/><path d="M4 21c3-5 6-8 12-11"/></svg> ${escapeHtml(storeContent.packaging.label)}</a> ${escapeHtml(storeContent.packaging.note)}</p>
       <p>${escapeHtml(storeContent.international.invitation)} <a href="/international-quote/?product=${encodeURIComponent(product.id)}">Request an international quote</a></p>
-      <details><summary>Delivery and shipping</summary><p>${escapeHtml(storeContent.dispatch)}</p><p>${escapeHtml(storeContent.shipping)}</p><p>${escapeHtml(storeContent.international.details)}</p><p>${escapeHtml(storeContent.international.customs)}</p><p>${escapeHtml(storeContent.international.returns)}</p></details>
+      <details><summary>Delivery and shipping</summary><ul class="disclosure-list">${getProductDeliveryBullets().map(({ text }) => `<li>${escapeHtml(text)}</li>`).join('')}</ul></details>
       <section aria-labelledby="order-information-title">
         <h2 id="order-information-title">${escapeHtml(storeContent.orderingDisclosure.title)}</h2>
-        <p>${escapeHtml(storeContent.orderingDisclosure.request)}</p>
-        <p>${escapeHtml(storeContent.orderingDisclosure.price)}</p>
-        <p>${escapeHtml(storeContent.orderingDisclosure.payment)}</p>
+        <ul class="disclosure-list">${productOrderingBullets.map(item => `<li>${escapeHtml(item)}</li>`).join('')}</ul>
         <p><a href="/faq/#faq-delivery">Shipping information</a> · <a href="/faq/#payment-options">Payment information</a> · <a href="/about/">About &amp; contact</a></p>
       </section>
       <footer>
@@ -1157,7 +1162,7 @@ const main = async () => {
       /(<meta\s+(?:property="og:image"|name="twitter:image")\s+content=")[^"]*(")/g,
       (_, before, after) => `${before}${escapeHtml(image.url)}${after}`,
     ).replace(/(<meta property="og:image:alt" content=")[^"]*(")/,
-      (_, before, after) => `${before}${escapeHtml(homeProduct.name)}${after}`);
+      (_, before, after) => `${before}${escapeHtml(homeProduct.cardName?.trim() || homeProduct.name)}${after}`);
   }
   const today = new Date().toISOString().slice(0, 10);
   const { buildContentPages, renderContentSitemap } = await import('./content-pages.mjs');

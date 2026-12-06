@@ -265,7 +265,8 @@ test('mobile menu prioritizes collections and keeps a single active bottom-bar i
   await expect(menu.getByText('Explore Luvia', { exact: false })).toHaveCount(0);
   await expect(menu.getByRole('link', { name: 'Home', exact: true })).toHaveCount(0);
   const bounds = (await menu.boundingBox())!;
-  const priorityLinks = ['Winter Special', ...names.slice(0, 7)];
+  const priorityLinks = ['Winter Special', ...names.slice(0, 7).map(name =>
+    name === 'Charms & Keychains' ? 'Crochet Keychains & Bag Charms' : name)];
   let visible = 0;
   for (const name of priorityLinks) {
     const link = menu.getByRole('link', { name, exact: true });

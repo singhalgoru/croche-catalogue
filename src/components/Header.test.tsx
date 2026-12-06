@@ -257,7 +257,7 @@ describe('Header', () => {
     expect(screen.queryByRole('navigation', { name: 'Main navigation' })).toBeNull();
     fireEvent.click(button);
     expect(button.getAttribute('aria-expanded')).toBe('true');
-    expect(screen.getByRole('link', { name: 'Charms & Keychains' }).getAttribute('href'))
+    expect(screen.getByRole('link', { name: 'Crochet Keychains & Bag Charms' }).getAttribute('href'))
       .toBe('/collections/charms-keychains/');
     fireEvent.click(screen.getByText('More links & policies'));
     expect(screen.getByRole('link', { name: 'Return and refund policy' }).getAttribute('href'))

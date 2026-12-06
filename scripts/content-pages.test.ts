@@ -22,6 +22,16 @@ const pages = buildContentPages([toy, hair], '919205907350');
 const documentFor = (pathname: string) => new JSDOM(pages.get(pathname)).window.document;
 
 describe('collection and information pages', () => {
+  it('retitles the keychains collection without changing its canonical URL', () => {
+    const charm = { ...toy, category: 'Charms & Keychains' };
+    const result = buildContentPages([charm], '919205907350', [{ name: 'Charms & Keychains', priority: 1 }]);
+    const doc = new JSDOM(result.get('/collections/charms-keychains/')).window.document;
+    expect(doc.querySelector('h1')?.textContent).toBe('Crochet Keychains & Bag Charms');
+    expect(doc.title).toBe('Crochet Keychains & Bag Charms | Luvia Creations');
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://luviacreations.com/collections/charms-keychains/');
+    const hub = new JSDOM(result.get('/collections/')).window.document;
+    expect(hub.querySelector('a[href="/collections/charms-keychains/"]')?.getAttribute('aria-label')).toBe('Crochet Keychains & Bag Charms');
+  });
   it('renders crawlable Instagram posts with escaped captions and matching in-stock product links', () => {
     const snapshot = {
       username: 'luvia', fetchedAt: new Date().toISOString(), stale: false,
@@ -116,7 +126,10 @@ describe('collection and information pages', () => {
     const gajra = contentArticles.find(article => article.path === '/how-to-style-crochet-gajra/')!;
     const gajraDoc = new JSDOM(generated.get(gajra.path)).window.document;
     expect(gajraDoc.querySelector('h1')?.textContent).toBe(gajra.title);
+    expect(gajraDoc.title).toBe('How to Style a Crochet Gajra | Luvia');
+    expect(gajraDoc.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe(gajraDoc.title);
     expect(gajraDoc.body.textContent).toContain('A crochet gajra brings a handmade floral detail');
+    expect(gajraDoc.body.textContent).toContain('wrap the green vine around it');
     expect(gajraDoc.querySelector('a[href="/p/og-mogra-gajra/"]')).toBeTruthy();
     const styled = new JSDOM(buildContentPages([{
       ...toy, publicSlug: 'og-mogra-gajra', name: 'OG Mogra Gajra',
@@ -135,6 +148,7 @@ describe('collection and information pages', () => {
 
     const budget = contentArticles.find(article => article.path === '/handmade-gifts-by-budget/')!;
     const budgetDoc = new JSDOM(generated.get(budget.path)).window.document;
+    expect(budgetDoc.title).toBe('Handmade Gift Ideas Under ₹500, ₹1,000 & ₹2,000 | Luvia');
     expect(budgetDoc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toContain('bunny.webp');
     expect(budgetDoc.querySelector('h1')?.textContent).toBe(budget.title);
     expect([...budgetDoc.querySelectorAll('a[href="/p/bunny/"]')].some(link => link.textContent?.trim() === 'Bunny')).toBe(true);

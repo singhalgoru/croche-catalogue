@@ -33,6 +33,7 @@ import { normalizeMinimumOrderQuantity } from '../utils/minimumOrderQuantity';
 import RichTextContent from './RichTextContent';
 import { richTextToPlainText } from '../utils/richText';
 import { getProductFaq } from '../utils/productFaq';
+import { productOrderingBullets } from '../utils/productDisclosureBullets';
 import storeContent from '../content/storeContent.json';
 
 interface Props {
@@ -91,6 +92,8 @@ export default function ProductModal({
     return () => query.removeEventListener('change', update);
   }, [isPage]);
   const minimumOrderQuantity = normalizeMinimumOrderQuantity(product.minimumOrderQuantity);
+  const productQuestions = getProductFaq(product);
+  const imageName = product.cardName?.trim() || product.name;
   const touchStart = useRef<{ x: number; y: number } | null>(null);
   const controlsTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
   const shareCloseRef = useRef<HTMLButtonElement>(null);
@@ -417,9 +420,9 @@ export default function ProductModal({
   const orderingDisclosure = (
     <details className={desktopPage ? 'border-b border-cocoa/15 py-2 text-sm text-cocoa' : `mt-4 rounded-xl border border-mustard/40 p-3 text-sm text-cocoa ${isPage ? 'md:order-2' : ''}`}>
       <summary className="cursor-pointer font-semibold">{storeContent.orderingDisclosure.title}</summary>
-      <p className="mt-2">{storeContent.orderingDisclosure.request}</p>
-      <p className="mt-2">{storeContent.orderingDisclosure.price}</p>
-      <p className="mt-2">{storeContent.orderingDisclosure.payment}</p>
+      <ul className="mt-2 list-disc space-y-2 pl-5">
+        {productOrderingBullets.map(item => <li key={item}>{item}</li>)}
+      </ul>
       <div className="mt-2 flex flex-wrap gap-4">
         <a href="/faq/#faq-delivery" className="inline-block py-2 underline">Shipping information</a>
         <a href="/faq/#payment-options" className="inline-block py-2 underline">Payment information</a>
@@ -561,8 +564,8 @@ export default function ProductModal({
                 src={getProductImageUrl(activeImage, 960)}
                 alt={
                   selectedVariant && product.variants.length > 1
-                    ? `${product.name} — ${selectedVariant.name}`
-                    : product.name
+                    ? `${imageName} — ${selectedVariant.name}`
+                    : imageName
                 }
                 className="block aspect-square w-full object-contain"
                 {...productImageProtection}
@@ -647,7 +650,7 @@ export default function ProductModal({
           >
             {displayedThumbnails.map((item, index) => {
               const thumbnailVariant = product.variants.find(variant => variant.id === item.variantId);
-              const description = `${product.name}${thumbnailVariant ? ` — ${thumbnailVariant.name}` : ''}`;
+              const description = `${imageName}${thumbnailVariant && product.variants.length > 1 ? ` — ${thumbnailVariant.name}` : ''}`;
               return (
               <button
                 key={item.id}
@@ -797,9 +800,9 @@ export default function ProductModal({
             {orderingDisclosure}
           </div>}
           {!desktopPage && orderingDisclosure}
-          {isPage && <section aria-label="Product questions" className="mt-4 space-y-2 text-sm text-cocoa md:order-2">
+          {isPage && productQuestions.length > 0 && <section aria-label="Product questions" className="mt-4 space-y-2 text-sm text-cocoa md:order-2">
             <h2 className="font-semibold">Product questions</h2>
-            {getProductFaq(product).map(item => <details key={item.question} className="rounded-xl border border-mustard/30 p-3">
+            {productQuestions.map(item => <details key={item.question} className="rounded-xl border border-mustard/30 p-3">
               <summary className="cursor-pointer font-semibold">{item.question}</summary>
               <p className="mt-2 whitespace-pre-line">{item.answer}</p>
             </details>)}
@@ -995,8 +998,8 @@ export default function ProductModal({
           image={getProductImageUrl(activeImage, 1600)}
           alt={
             selectedVariant && product.variants.length > 1
-              ? `${product.name} — ${selectedVariant.name}`
-              : product.name
+              ? `${imageName} — ${selectedVariant.name}`
+              : imageName
           }
           onClose={() => setIsZoomOpen(false)}
           hasMultipleImages={galleryImages.length > 1}

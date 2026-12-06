@@ -18,7 +18,7 @@ it('preserves category links and uses the first product image in saved display o
   render(<CategoryTiles categories={['Toys', 'Charms & Keychains', 'Empty']}
     products={[product, available, { ...product, id: 'toy', category: 'Toys' }]} />);
   const links = within(screen.getByRole('navigation', { name: 'Explore collections' })).getAllByRole('link');
-  expect(links.map(link => link.textContent)).toEqual(['Toys', 'Charms & Keychains']);
+  expect(links.map(link => link.textContent)).toEqual(['Toys', 'Crochet Keychains & Bag Charms']);
   expect(links[1].getAttribute('href')).toContain('/collections/charms-keychains/');
   expect(links[1].querySelector('img')?.getAttribute('src')).toContain('sold');
   expect(links.map(link => link.querySelector('img')?.getAttribute('loading'))).toEqual(['eager', 'eager']);
@@ -26,13 +26,13 @@ it('preserves category links and uses the first product image in saved display o
 it('uses uploaded covers for regular categories too', () => {
   render(<CategoryTiles categories={['Charms & Keychains']} products={[product]}
     categorySettings={[{ name: 'Charms & Keychains', priority: 1, coverImage: '/styled.webp' }]} />);
-  expect(screen.getByRole('link', { name: 'Charms & Keychains' }).querySelector('img')?.getAttribute('src')).toContain('styled');
+  expect(screen.getByRole('link', { name: 'Crochet Keychains & Bag Charms' }).querySelector('img')?.getAttribute('src')).toContain('styled');
 });
 it('places seasonal categories first even when supplied after regular categories', () => {
   render(<CategoryTiles categories={['Charms & Keychains', 'Festive']}
     products={[product]} categorySettings={[{ name: 'Festive', priority: 999, isSeasonal: true, productIds: ['a'] }]} />);
   const nav = screen.getByRole('navigation', { name: 'Explore collections' });
-  expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual(['Festive', 'Charms & Keychains']);
+  expect(within(nav).getAllByRole('link').map(link => link.textContent)).toEqual(['Festive', 'Crochet Keychains & Bag Charms']);
 });
 
 it('pins the seasonal category at one place with a glowing card halo while remaining categories rotate', () => {

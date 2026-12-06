@@ -28,7 +28,7 @@ export default function ProductCarousel({ products, onSelect, title, label, view
             <img src={getProductImageUrl(variant?.image ?? product.image, 160)} alt="" aria-hidden="true"
               width={160} height={160} loading="lazy" decoding="async"
               className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl" {...productImageProtection} />
-            <img src={getProductImageUrl(variant?.image ?? product.image, 480)} alt={product.name}
+            <img src={getProductImageUrl(variant?.image ?? product.image, 480)} alt={product.cardName?.trim() || product.name}
               srcSet={getProductCardSrcSet(variant?.image ?? product.image)}
               sizes="(min-width: 1024px) 270px, (min-width: 640px) 32vw, 42vw"
               width={480} height={480} loading="lazy" decoding="async"

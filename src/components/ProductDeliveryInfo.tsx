@@ -1,16 +1,19 @@
 import storeContent from '../content/storeContent.json';
 import internationalQuote from '../content/internationalQuote.json';
+import { getProductDeliveryBullets } from '../utils/productDisclosureBullets';
 
 export default function ProductDeliveryInfo({ productId, accordion = false }: { productId?: string; accordion?: boolean }) {
+  const quoteUrl = `${internationalQuote.path}${productId ? `?product=${encodeURIComponent(productId)}` : ''}`;
+  const deliveryList = <ul className="list-disc space-y-2 pl-5">
+    {getProductDeliveryBullets(accordion ? quoteUrl : undefined).map(({ text, link }) => (
+      <li key={text}>{text}{link && <> <a href={link.href} className="underline">{link.label}</a></>}</li>
+    ))}
+    {accordion && <li>Packaging varies by product. <a href="/faq/#packaging" className="underline">{storeContent.packaging.label}</a></li>}
+  </ul>;
   if (accordion) return <details className="border-b border-cocoa/15 py-2 text-sm text-cocoa">
     <summary className="cursor-pointer font-semibold">Delivery and returns</summary>
     <div className="mt-3 space-y-2 text-cocoa/80">
-      <p>{storeContent.dispatch}</p><p>{storeContent.shipping}</p>
-      <p>{storeContent.international.invitation} <a href={`${internationalQuote.path}${productId ? `?product=${encodeURIComponent(productId)}` : ''}`} className="underline">Request an international quote</a></p>
-      <p>{storeContent.international.details}</p><p>{storeContent.international.customs}</p>
-      <p>{storeContent.international.returns}</p>
-      <p>Returns are accepted for defective, damaged or incorrect items only, not change of mind. Customised items remain eligible for remedies if defective, damaged or incorrectly fulfilled.</p>
-      <p><a href="/faq/#packaging" className="underline">{storeContent.packaging.label}</a> {storeContent.packaging.note}</p>
+      {deliveryList}
       <p><a href="/faq/#faq-delivery" className="underline">Delivery FAQ</a> · <a href="/return-policy/" className="underline">Full return and refund policy</a></p>
     </div>
   </details>;
@@ -26,16 +29,11 @@ export default function ProductDeliveryInfo({ productId, accordion = false }: { 
       </a>
       <span>{storeContent.packaging.note}</span>
     </p>
-    <p>{storeContent.international.invitation} <a href={`${internationalQuote.path}${productId ? `?product=${encodeURIComponent(productId)}` : ''}`} className="inline-flex min-h-11 items-center underline">Request an international quote</a></p>
+    <p>{storeContent.international.invitation} <a href={quoteUrl} className="inline-flex min-h-11 items-center underline">Request an international quote</a></p>
     <details>
       <summary className="min-h-11 cursor-pointer content-center font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">Delivery and returns</summary>
       <div className="mt-2 space-y-2">
-        <p>{storeContent.dispatch}</p>
-        <p>{storeContent.shipping}</p>
-        <p>{storeContent.international.details}</p>
-        <p>{storeContent.international.customs}</p>
-        <p>{storeContent.international.returns}</p>
-        <p>Returns are accepted for defective, damaged or incorrect items only, not change of mind. Customised items remain eligible for remedies if defective, damaged or incorrectly fulfilled.</p>
+        {deliveryList}
         <div className="flex flex-wrap gap-x-4">
           <a href="/faq/#faq-delivery" className="inline-flex min-h-11 items-center underline">Delivery FAQ</a>
           <a href="/return-policy/" className="inline-flex min-h-11 items-center underline">Full return and refund policy</a>

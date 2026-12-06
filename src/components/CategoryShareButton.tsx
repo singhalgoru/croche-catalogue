@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { collectionPath } from '../utils/collectionLink.js';
+import { collectionDisplayName, collectionPath } from '../utils/collectionLink.js';
 import { getShareableImageFile, toShareFileName } from '../utils/shareImage';
 import ShareIconButton from './ShareIconButton';
 
@@ -31,7 +31,8 @@ export default function CategoryShareButton({ category, imageUrl = '' }: { categ
       if (imageUrl && !file) setError(current?.error
         ? `${current.error} Sharing the collection link without a photo.`
         : 'The collection photo is loading or unavailable. Sharing the collection link without a photo.');
-      const text = `Explore ${category} from Luvia Creations.`;
+      const name = collectionDisplayName(category);
+      const text = `Explore ${name} from Luvia Creations.`;
       const canShareImage =
         file !== null &&
         typeof navigator.canShare === 'function' &&
@@ -40,12 +41,12 @@ export default function CategoryShareButton({ category, imageUrl = '' }: { categ
         await navigator.share(
           canShareImage
             ? {
-                title: `${category} | Luvia Creations`,
+                title: `${name} | Luvia Creations`,
                 text: `${text}\n${url}`,
                 files: [file],
               }
             : {
-                title: `${category} | Luvia Creations`,
+                title: `${name} | Luvia Creations`,
                 text,
                 url,
               },
@@ -63,7 +64,7 @@ export default function CategoryShareButton({ category, imageUrl = '' }: { categ
 
   return <div className="flex shrink-0 flex-col items-start gap-1">
     <ShareIconButton
-      productName={`${category} collection`}
+      productName={`${collectionDisplayName(category)} collection`}
       onClick={() => void share()}
       overlay={false}
       className="self-start"
