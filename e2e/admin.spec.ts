@@ -979,6 +979,34 @@ test('uploads and replaces a seasonal cover, deletes the old R2 renditions and r
   await expect(card.locator('img:not([aria-hidden])')).not.toHaveAttribute('src', cover.replace('.webp', '-w480.webp'));
 });
 
+test('edits sub-collections from their category cards and focuses the category editor', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  const product = state.products[0];
+  const category = product.category;
+  state.categorySettings[category].subcollections = [{
+    id: 'roses', slug: 'roses', title: 'Roses', description: 'Find roses.', visible: true,
+    productIds: [product.id], metaTitle: '', coverImage: '', questions: [],
+  }];
+  await signIn(page);
+  await goToAdminSection(page, 'Settings');
+  await page.getByRole('button', { name: /Manage categories/ }).click();
+  const subcollections = page.getByRole('region', { name: `Sub-collections for ${category}` });
+  const card = subcollections.locator('..');
+  const editSubcollection = subcollections.getByRole('button', { name: 'Edit Roses' });
+  await editSubcollection.click();
+  const dialog = page.getByRole('dialog', { name: `Edit sub-collection in ${category}` });
+  await expect(dialog).toBeVisible();
+  await expect(dialog.getByLabel('Title')).toHaveValue('Roses');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(editSubcollection).toBeFocused();
+  await card.getByRole('button', { name: 'Edit image & overview' }).click();
+  const editor = page.getByRole('region', { name: `Edit ${category} category` });
+  await expect(editor).toBeFocused();
+  await expect(editor).toBeInViewport();
+  await expectNoHorizontalOverflow(page);
+});
+
 test('authors regular category image hotspots and shoppers explore products in the look', async ({ page }) => {
   const state = await installMockSupabase(page);
   const product = state.products[0];

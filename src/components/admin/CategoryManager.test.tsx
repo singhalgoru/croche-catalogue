@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { setCategoryVisibility } from '../../services/categories';
 import CategoryManager from './CategoryManager';
@@ -15,13 +15,22 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it('shows sub-collection management without requiring a category deletion', () => {
-  render(<CategoryManager categories={[{ name: 'Hair', priority: 1 }, { name: 'Bags', priority: 2 }]} onChanged={vi.fn()} />);
+it('shows sub-collections inside their parent category cards', () => {
+  const categories = [
+    { name: 'Hair', priority: 1, subcollections: [{ id: 'one', slug: 'roses', title: 'Roses', description: 'Roses', visible: true, productIds: ['p1'], coverImage: '', metaTitle: '', questions: [] }] },
+    { name: 'Bags', priority: 2 },
+    { name: 'Festive', priority: 3, isSeasonal: true },
+  ];
+  render(<CategoryManager categories={categories} onChanged={vi.fn()} />);
   fireEvent.click(screen.getByRole('button', { name: /Manage categories/ }));
-  expect(screen.getByRole('region', { name: 'Manage sub-collections' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Add sub-collection to Hair' })).toBeTruthy();
+  const hair = screen.getByRole('region', { name: 'Sub-collections for Hair' });
+  const bags = screen.getByRole('region', { name: 'Sub-collections for Bags' });
+  expect(within(hair).getByRole('button', { name: 'Edit Roses' })).toBeTruthy();
+  expect(within(hair).getByRole('button', { name: 'Add sub-collection to Hair' })).toBeTruthy();
+  expect(within(bags).queryByRole('button', { name: 'Edit Roses' })).toBeNull();
+  expect(screen.queryByRole('region', { name: 'Sub-collections for Festive' })).toBeNull();
   fireEvent.click(screen.getAllByRole('button', { name: 'Delete' })[0]);
-  expect(screen.getAllByRole('region', { name: 'Manage sub-collections' })).toHaveLength(1);
+  expect(screen.getAllByRole('region', { name: 'Sub-collections for Hair' })).toHaveLength(1);
 });
 
 it('hides and restores regular and seasonal categories without removing products', async () => {
@@ -54,4 +63,26 @@ it('shows save failures and prevents visibility changes while the category edito
   expect(await screen.findByText('Database unavailable')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Edit image & overview' }));
   expect(screen.getByRole('button', { name: 'Hide Bags category' })).toHaveProperty('disabled', true);
+});
+
+it('focuses and scrolls to the category editor when opened or selected again', () => {
+  const scroll = vi.fn();
+  const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+  Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scroll });
+  try {
+    render(<CategoryManager categories={[{ name: 'Bags', priority: 1 }]} onChanged={vi.fn()} />);
+    fireEvent.click(screen.getByRole('button', { name: /Manage categories/ }));
+    const edit = screen.getByRole('button', { name: 'Edit image & overview' });
+    fireEvent.click(edit);
+    const panel = screen.getByRole('region', { name: 'Edit Bags category' });
+    expect(document.activeElement).toBe(panel);
+    expect(scroll).toHaveBeenCalledWith({ behavior: 'smooth', block: 'start' });
+    edit.focus();
+    fireEvent.click(edit);
+    expect(document.activeElement).toBe(panel);
+    expect(scroll).toHaveBeenCalledTimes(2);
+  } finally {
+    if (original) Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', original);
+    else Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+  }
 });

@@ -4,15 +4,15 @@ import { fetchManagedProducts, type ManagedProduct } from '../../services/produc
 import type { CategorySettings, Subcollection } from '../../types/product';
 import { countOverviewWords } from '../../utils/categoryOverview.js';
 import { subcollectionPath } from '../../utils/focusedCollections';
+import AdminDialog from './AdminDialog';
 import ImageFilePicker from './ImageFilePicker';
 
 type Draft = Pick<Subcollection, 'id' | 'slug' | 'title' | 'description' | 'visible' | 'productIds' | 'coverImage'> & { parent: string };
 const slugFor = (title: string) => title.toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 80).replace(/-+$/g, '');
 
-export default function SubcollectionManager({ categories, onChanged }: {
-  categories: CategorySettings[]; onChanged: () => Promise<void>;
+export default function SubcollectionManager({ category, onChanged }: {
+  category: CategorySettings; onChanged: () => Promise<void>;
 }) {
-  const parents = categories.filter(category => !category.isSeasonal);
   const [draft, setDraft] = useState<Draft | null>(null);
   const [products, setProducts] = useState<ManagedProduct[]>([]);
   const [loading, setLoading] = useState(false);
@@ -100,23 +100,21 @@ export default function SubcollectionManager({ categories, onChanged }: {
     } finally { setBusy(false); }
   };
 
-  return <section aria-label="Manage sub-collections" className="mt-6 rounded-xl border border-mustard/40 bg-white p-4">
-    <h3 className="font-heading text-xl font-bold">Manage sub-collections</h3>
-    <p className="mt-2 text-sm text-cocoa/70">Select products from a parent category. Hidden or empty sub-collections are not shown to shoppers. URLs stay fixed after creation.</p>
-    {parents.map(parent => <div key={parent.name} className="mt-4">
-      <h4 className="font-semibold">{parent.name}</h4>
-      <ul className="mt-2 space-y-2">
-        {(parent.subcollections ?? []).map(collection => <li key={collection.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-cream p-2">
-          <span>{collection.title} · {collection.visible ? 'Visible' : 'Hidden'} · {collection.productIds.length} selected</span>
-          <button type="button" disabled={busy || Boolean(draft)} onClick={() => edit(parent.name, collection)}
-            className="min-h-11 rounded-full border border-cocoa/30 px-3 text-sm font-semibold">Edit {collection.title}</button>
-        </li>)}
-      </ul>
-      <button type="button" disabled={busy || Boolean(draft)} onClick={() => edit(parent.name)}
-        className="mt-2 min-h-11 rounded-full border border-cocoa/30 px-3 text-sm font-semibold">Add sub-collection to {parent.name}</button>
-    </div>)}
-    {draft && <section aria-label="Edit sub-collection" className="mt-5 space-y-3 rounded-xl border border-mustard/40 p-4">
-      <h4 className="font-heading text-lg font-bold">{draft.id ? 'Edit' : 'New'} sub-collection in {draft.parent}</h4>
+  return <section aria-label={`Sub-collections for ${category.name}`} className="mt-4 border-t border-mustard/30 pt-3">
+    <h3 className="text-sm font-semibold">Sub-collections</h3>
+    <ul className="mt-2 grid gap-2 sm:grid-cols-2">
+      {(category.subcollections ?? []).map(collection => <li key={collection.id} className="rounded-lg border border-mustard/40 bg-white p-3">
+        <button type="button" disabled={busy || Boolean(draft)} onClick={() => edit(category.name, collection)}
+          className="min-h-11 text-left text-sm font-semibold underline underline-offset-2">Edit {collection.title}</button>
+        <p className="text-xs text-cocoa/70">{collection.visible ? 'Visible' : 'Hidden'} · {collection.productIds.length} selected</p>
+      </li>)}
+    </ul>
+    <button type="button" disabled={busy || Boolean(draft)} onClick={() => edit(category.name)}
+      className="mt-2 min-h-11 text-sm font-semibold underline underline-offset-2">Add sub-collection to {category.name}</button>
+    {draft && <AdminDialog title={`${draft.id ? 'Edit' : 'New'} sub-collection in ${draft.parent}`}
+      busy={busy || savedWaiting} onClose={() => { void cancel(); }}>
+      <div className="space-y-3 p-4">
+      <p className="text-sm text-cocoa/70">Hidden or empty sub-collections are not shown to shoppers. URLs stay fixed after creation.</p>
       <label className="block text-sm font-semibold">Title
         <input value={draft.title} maxLength={80} disabled={busy} onChange={event => {
           const title = event.target.value;
@@ -172,13 +170,14 @@ export default function SubcollectionManager({ categories, onChanged }: {
           onClick={() => { void save(); }} className="min-h-11 rounded-full bg-cocoa px-4 py-2 font-semibold text-cream disabled:opacity-60">Save sub-collection</button>
         <button type="button" disabled={busy || savedWaiting} onClick={() => { void cancel(); }} className="min-h-11 rounded-full border border-cocoa/30 px-4 py-2">Cancel</button>
       </div>
-    </section>}
-    {message && <p role="status" className="mt-3 text-sm">{message}</p>}
-    {error && <p role="alert" className="mt-3 text-sm text-red-700">{error}</p>}
-    {draft && error && savedWaiting && <button type="button" disabled={busy} onClick={() => {
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      {error && savedWaiting && <button type="button" disabled={busy} onClick={() => {
       setBusy(true); setError('');
       void finishCleanup(pendingCleanup).catch(failure => setError(failure instanceof Error ? failure.message : 'Cleanup failed.'))
         .finally(() => setBusy(false));
-    }} className="mt-3 min-h-11 rounded-full border border-cocoa/30 px-4 py-2">Retry cleanup and refresh</button>}
+      }} className="min-h-11 rounded-full border border-cocoa/30 px-4 py-2">Retry cleanup and refresh</button>}
+      </div>
+    </AdminDialog>}
+    {message && <p role="status" className="mt-3 text-sm">{message}</p>}
   </section>;
 }

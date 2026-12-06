@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   createCategory,
   deleteCategory,
@@ -28,6 +28,18 @@ export default function CategoryManager({ categories, onChanged }: Props) {
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
   const seasonalCategory = categories.find(category => category.name === seasonalName);
+  const editorRef = useRef<HTMLDivElement>(null);
+  const focusEditor = () => {
+    editorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    editorRef.current?.focus({ preventScroll: true });
+  };
+  useEffect(() => {
+    if (seasonalName) focusEditor();
+  }, [seasonalName]);
+  const openEditor = (name: string) => {
+    if (name === seasonalName) focusEditor();
+    else setSeasonalName(name);
+  };
 
   const addCategory = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -203,19 +215,20 @@ export default function CategoryManager({ categories, onChanged }: Props) {
             {message}
           </p>
         )}
-        {seasonalCategory && <SeasonalCategoryEditor
-          key={seasonalCategory.name} category={seasonalCategory}
-          onChanged={onChanged} onClose={() => setSeasonalName(null)} />}
+        {seasonalCategory && <div ref={editorRef} tabIndex={-1} aria-label={`Edit ${seasonalCategory.name} category`} role="region">
+          <SeasonalCategoryEditor key={seasonalCategory.name} category={seasonalCategory}
+            onChanged={onChanged} onClose={() => setSeasonalName(null)} />
+        </div>}
 
         <div className="mt-5 grid gap-3 sm:grid-cols-2">
           {categories.map((category) => (
           <div key={category.name} className="rounded-xl border border-mustard/30 bg-cream/50 p-3">
             <p className="mb-2 text-xs font-semibold text-cocoa/70">{category.isSeasonal ? 'Seasonal' : 'Regular'} · {category.visible === false ? 'Hidden' : 'Visible'}{category.isSeasonal ? ` · ${category.productIds?.length ?? 0} products` : ''}</p>
             {category.isSeasonal && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <button type="button" disabled={busyName !== null} onClick={() => setSeasonalName(category.name)}
+              <button type="button" disabled={busyName !== null} onClick={() => openEditor(category.name)}
                 className="min-h-11 rounded-full border border-cocoa/30 px-3 text-sm font-semibold">Manage products</button>
             </div>}
-            {!category.isSeasonal && <button type="button" disabled={busyName !== null} onClick={() => setSeasonalName(category.name)}
+            {!category.isSeasonal && <button type="button" disabled={busyName !== null} onClick={() => openEditor(category.name)}
               className="mb-3 min-h-11 rounded-full border border-cocoa/30 px-3 text-sm font-semibold">Edit image & overview</button>}
             {editingName === category.name ? (
               <form onSubmit={(event) => void saveRename(event, category.name)}>
@@ -343,10 +356,10 @@ export default function CategoryManager({ categories, onChanged }: Props) {
                 </div>
               </div>
             )}
+            {!category.isSeasonal && <SubcollectionManager category={category} onChanged={onChanged} />}
           </div>
           ))}
         </div>
-        <SubcollectionManager categories={categories} onChanged={onChanged} />
       </div>
     </section>
   );
