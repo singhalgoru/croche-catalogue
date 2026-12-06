@@ -17,6 +17,7 @@ import { instagramPageTitle, instagramPageDescription, instagramPageIntro, insta
 import { instagramProductIds } from '../supabase/functions/_shared/instagramProductIds.ts';
 import { richTextToPlainText } from '../src/utils/richText.ts';
 import { PRODUCT_DETAIL_FIELDS } from '../src/utils/productDetails.ts';
+import { getGiftBandItems, getGiftPicks, giftPairings, giftShippingMessage } from '../src/utils/giftPicks.ts';
 export { collectionPath };
 
 const ORIGIN = 'https://luviacreations.com';
@@ -59,7 +60,7 @@ nav{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:16px}.intro{max-width:7
 .button{display:inline-block;background:#604239;color:white;padding:10px 18px;border-radius:24px;text-decoration:none;margin:8px 0}.note{font-size:.9rem}details{margin:12px 0}summary{cursor:pointer;font-weight:600}footer{border-top:1px solid #edc357;margin-top:32px}main{min-height:50vh}
 .about-contact{overflow:hidden;margin-top:24px;border:1px solid #edc35788;border-radius:16px;background:#fffaf0}.about-contact-intro,.about-contact-links{padding:20px}.about-contact-intro h2{scroll-margin-top:96px;margin:8px 0 0}.about-contact-intro>p{margin:4px 0}.about-contact-intro .button{display:block;text-align:center;margin:20px 0 0;font-weight:700}.about-contact-intro .contact-number{text-align:center;font-size:.875rem}.about-contact-links{border-top:1px solid #60423922;background:#ffffffb3}.about-contact-links p{margin:0 0 12px;font-size:.875rem}.about-contact-links a{display:inline-flex;align-items:center;min-height:44px;overflow-wrap:anywhere}.about-contact-links .contact-help{border-top:1px solid #60423922;padding-top:8px;margin-bottom:0}
 .about-collections{margin-top:32px}.about-collections>p{font-size:.875rem}.about-collections ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;padding:0}.about-collections li{min-width:0}.about-collections li a{display:flex;align-items:center;gap:8px;min-height:80px;padding:12px;border:1px solid #edc35788;border-radius:16px;background:#ffffffb3;text-decoration:none}.about-collections li a:hover strong{text-decoration:underline}.about-collections li img{width:40px;height:40px;flex-shrink:0;border-radius:12px;background:#fdf1d6;object-fit:contain}.about-collections li div{min-width:0}.about-collections li strong{font-size:.875rem}.about-collections li span{display:block;font-size:.75rem}.about-collections li .collection-arrow{display:none;margin-left:auto;flex-shrink:0}.about-collections>a{display:inline-flex;align-items:center;min-height:44px;font-weight:700;font-size:.875rem}@media(min-width:640px){.about-collections ul{grid-template-columns:repeat(3,minmax(0,1fr))}.about-collections li a{gap:12px}.about-collections li img{width:64px;height:64px}.about-collections li strong{font-size:1rem}.about-collections li .collection-arrow{display:block}}@media(min-width:1024px){.about-collections ul{grid-template-columns:repeat(4,minmax(0,1fr))}}
-.budget-intro{padding:24px;border:1px solid #edc35766;border-radius:24px;background:#edc35719}.budget-eyebrow{font-size:.75rem;text-transform:uppercase;letter-spacing:.1em}.budget-picker{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.budget-picker a{padding:12px;border:1px solid #60423922;border-radius:16px;background:white;text-decoration:none}.budget-picker span,.budget-picker strong{display:block}.budget-picker strong{font-size:clamp(1.2rem,4vw,2rem)}.budget-picker span{font-size:.75rem}
+.budget-intro{padding:24px;border:1px solid #edc35766;border-radius:24px;background:#edc35719}.budget-eyebrow{font-size:.75rem;text-transform:uppercase;letter-spacing:.1em}.budget-picker{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}@media(min-width:640px){.budget-picker{grid-template-columns:repeat(4,minmax(0,1fr))}}.budget-picker a{padding:12px;border:1px solid #60423922;border-radius:16px;background:white;text-decoration:none}.budget-picker span,.budget-picker strong{display:block}.budget-picker strong{font-size:clamp(1.2rem,4vw,2rem)}.budget-picker span{font-size:.75rem}
 .budget-band{scroll-margin-top:96px;margin:40px 0}.budget-band h2{margin-bottom:8px}.budget-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;list-style:none;padding:0}.budget-card{min-width:0;overflow:hidden;border:1px solid #60423922;border-radius:16px;background:white}.budget-card .product-copy{padding:12px}.budget-card h3{margin:8px 0;font-size:1rem;line-height:1.4}.budget-card h3 a{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;min-height:2.8em}.budget-card p{margin:8px 0}.budget-card .budget-category{font-size:.65rem;text-transform:uppercase;letter-spacing:.05em}.budget-card .product-price{font-size:1.15rem}.budget-card .note{font-size:.75rem}.budget-band details{padding:0;border:0;background:transparent}.budget-band summary{width:fit-content;margin:auto;padding:12px 20px;border:1px solid #60423944;border-radius:28px;text-align:center;font-size:.875rem}
 .budget-help{display:grid;gap:20px;padding:24px;background:#604239;color:#fffaf0;border-radius:24px}.budget-help h2{font-size:1.25rem}.budget-help a{display:inline-flex;align-items:center;min-height:44px}.budget-help p{font-size:.875rem}.budget-help>div+div{border-top:1px solid #fffaf033;padding-top:16px}@media(min-width:640px){.budget-help{grid-template-columns:repeat(2,minmax(0,1fr))}.budget-help>div+div{border-top:0;border-left:1px solid #fffaf033;padding:0 0 0 24px}}@media(min-width:1024px){.budget-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}}
 .budget-purchase{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:44px}.budget-purchase .product-price{min-width:0;font-size:1rem}.budget-cart{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;border-radius:50%;background:#604239;color:white}
@@ -86,32 +87,57 @@ const productCards = items => items.map((product, index) => {
   <a class="button" href="https://wa.me/?text=${encodeURIComponent(`${product.name} — ${ORIGIN}/p/${toProductSlug(product)}/`)}" aria-label="Share ${escapeHtml(product.name)}">Share</a></div></li>`;
 }).join('');
 
-const budgetGiftGuide = (article, products) => {
+const giftPicksHtml = (products, slugs, maximumPrice) => {
+  const picks = getGiftPicks(products, slugs).filter(item => maximumPrice === undefined || item.low < maximumPrice);
+  if (!picks.length) return '';
   const money = value => `₹${value.toLocaleString('en-IN')}`;
-  const priced = products.flatMap(product => {
-    const range = priceRange(product);
-    return range && Number.isFinite(range.low) ? [{ product, ...range }] : [];
-  }).sort((a, b) => a.low - b.low);
-  const bands = article.budgetBands.map((band, index) => {
+  return `<div><p><strong>Gift picks</strong></p><ul>${picks.map(({ product, low, high }) =>
+    `<li><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a> — ${
+      low !== high ? maximumPrice !== undefined && high >= maximumPrice
+        ? `from ${money(low)} (other options may cost more)` : `${money(low)}–${money(high)}` : money(low)
+    }${product.inStock ? '' : ' (out of stock)'}</li>`).join('')}</ul></div>`;
+};
+
+const budgetGiftGuide = (article, products, bestsellerIds) => {
+  const money = value => `₹${value.toLocaleString('en-IN')}`;
+  const bands = [...article.budgetBands.map((band, index) => {
     const minimum = index === 0 ? 0 : article.budgetBands[index - 1].maximumPrice;
     return { ...band, minimum, id: `budget-${band.maximumPrice}`,
-      items: priced.filter(item => item.low > minimum && item.low <= band.maximumPrice) };
-  });
-  const cards = items => `<ul class="budget-grid">${items.map(({ product, low, high }) =>
-    `<li class="budget-card"><a class="product-photo" href="/p/${toProductSlug(product)}/" aria-label="View ${escapeHtml(product.name)}">
+      items: getGiftBandItems(products, minimum, band.maximumPrice) };
+  }), { title: 'Gift ideas over ₹2,000', text: 'Explore a special handmade piece for a memorable occasion.',
+    maximumPrice: null, minimum: 2000, id: 'budget-over-2000', items: getGiftBandItems(products, 2000, null) }];
+  const under300 = getGiftBandItems(products, 0, 299).filter(item => item.product.inStock);
+  const best = bestsellerIds.flatMap(id => under300.filter(item => item.product.id === id));
+  const featured = best.length ? best : under300.slice(0, 6);
+  const cards = items => `<ul class="budget-grid">${items.map(({ product, low, high, variant }) => {
+    const url = variant && product.variants.length > 1 && variant.name
+      ? `/p/${toProductSlug(product)}/variant/${toVariantSlug(variant)}/` : `/p/${toProductSlug(product)}/`;
+    return `<li class="budget-card"><a class="product-photo" href="${escapeHtml(url)}" aria-label="View ${escapeHtml(product.name)}">
       ${product.image ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}" alt="${escapeHtml(product.cardName?.trim() || product.name)}" width="480" height="480" loading="lazy" decoding="async">` : ''}</a>
       <div class="product-copy"><p class="budget-category">${escapeHtml(product.category)}</p>
-        <h3><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h3>
+        <h3><a href="${escapeHtml(url)}">${escapeHtml(product.cardName || product.name)}</a></h3>
         <div class="budget-purchase"><p class="product-price">${low !== high ? 'From ' : ''}${money(low)}</p>
-          ${product.inStock ? `<a class="budget-cart" href="/p/${toProductSlug(product)}/" aria-label="Choose options for ${escapeHtml(product.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H7M14 9v4M12 11h4"/></svg></a>` : ''}</div>
-        <p class="note">${product.inStock ? 'Choose colours &amp; add to cart' : 'Currently out of stock'}</p></div></li>`).join('')}</ul>`;
+          ${product.inStock ? `<a class="budget-cart" href="${escapeHtml(url)}" aria-label="Choose options for ${escapeHtml(product.name)}"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><circle cx="9" cy="20" r="1"/><circle cx="18" cy="20" r="1"/><path d="M3 4h2l2.4 10.2a2 2 0 0 0 2 1.6h7.8a2 2 0 0 0 2-1.6L21 8H7M14 9v4M12 11h4"/></svg></a>` : ''}</div>
+        <p class="note">${product.inStock ? 'Choose colours &amp; add to cart' : 'Currently out of stock'}</p>
+        <p class="note">${escapeHtml(giftShippingMessage(low))}</p></div></li>`;
+  }).join('')}</ul>`;
   return `<section class="budget-intro" aria-label="Find a gift by budget">
     <p class="budget-eyebrow">Thoughtful gifting, made simple</p><p class="intro">${escapeHtml(article.intro)}</p>
     <nav class="budget-picker" aria-label="Choose a gift budget">${bands.map(band =>
-      `<a href="#${band.id}"><span>Up to</span><strong>${money(band.maximumPrice)}</strong><span>${band.items.length} gift ${band.items.length === 1 ? 'idea' : 'ideas'} &rarr;</span></a>`).join('')}</nav>
-    <p class="note">Grouped by starting product price, without repeats. Variant prices may differ. Shipping is separate; review your final checkout total.</p></section>
+      `<a href="#${band.id}"><span>${band.maximumPrice === null ? 'Over' : 'Up to'}</span><strong>${money(band.maximumPrice ?? band.minimum)}</strong><span>${band.items.length} gift ${band.items.length === 1 ? 'idea' : 'ideas'} &rarr;</span></a>`).join('')}</nav>
+    <p class="note">Grouped by option price. Products with options in different ranges appear in each matching range. Check the selected option and final checkout total.</p></section>
+    ${featured.length ? `<section><h2>${best.length ? 'Popular gifts under ₹300' : 'Gift ideas under ₹300'}</h2>${cards(featured)}</section>` : ''}
+    <section><h2>Make a gift pairing</h2><p>These are suggestions, not discounted bundles. Add each item separately; check options, availability and the final total at checkout.</p>
+    ${giftPairings.map(pairing => {
+      const picks = getGiftPicks(products, pairing.slugs);
+      if (picks.length !== pairing.slugs.length) return '';
+      const total = picks.reduce((sum, item) => sum + item.low, 0);
+      return `<div><h3>${escapeHtml(pairing.title)}</h3><ul>${picks.map(({ product, low, high }) =>
+        `<li><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a> — ${low !== high ? 'from ' : ''}${money(low)}${product.inStock ? '' : ' (out of stock)'}</li>`).join('')}</ul>
+        <p>From ${money(total)} when bought separately. ${escapeHtml(giftShippingMessage(total))}</p></div>`;
+    }).join('')}</section>
     ${bands.map(band => `<section class="budget-band" id="${band.id}" aria-labelledby="${band.id}-title">
-      <p class="budget-eyebrow">${band.minimum === 0 ? `Up to ${money(band.maximumPrice)}` : `Over ${money(band.minimum)}, up to ${money(band.maximumPrice)}`}</p>
+      <p class="budget-eyebrow">${band.maximumPrice === null ? `Over ${money(band.minimum)}` : band.minimum === 0 ? `Up to ${money(band.maximumPrice)}` : `Over ${money(band.minimum)}, up to ${money(band.maximumPrice)}`}</p>
       <h2 id="${band.id}-title">${escapeHtml(band.title)}</h2><p class="note">${band.items.length} to explore</p><p>${escapeHtml(band.text)}</p>
       ${band.items.length ? cards(band.items.slice(0, 6)) : '<p>No gifts in this range right now. <a href="/collections/">Explore all collections</a>.</p>'}
       ${band.items.length > 6 ? `<details><summary>Show ${band.items.length - 6} more ${band.items.length === 7 ? 'gift' : 'gifts'} in this range</summary>${cards(band.items.slice(6))}</details>` : ''}</section>`).join('')}
@@ -228,15 +254,17 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       <ol><li>1. Choose for their everyday</li><li>2. Add a personal touch</li><li>3. Check the date &amp; total</li></ol></section>
     <nav class="gift-start" aria-label="Related guides">${contentArticles.map(article =>
       `<a href="${escapeHtml(article.path)}" aria-label="${escapeHtml(article.title)}"><span class="budget-eyebrow">${article.budgetBands ? 'Find your budget' : 'A little inspiration'}</span><strong>${escapeHtml(article.title)}</strong><span aria-hidden="true">&rarr;</span></a>`).join('')}</nav>
+    <div class="gift-steps">${guide.occasions.map((occasion, index) =>
+      `<section class="gift-step"><h2>${escapeHtml(occasion.title)}</h2><p>${escapeHtml(occasion.text)}</p>${giftPicksHtml(products, occasion.picks, index === 1 ? 300 : undefined)}</section>`).join('')}</div>
     <div class="gift-steps">${guide.sections.map((section, index) =>
-      `<section class="gift-step"><p class="budget-eyebrow" aria-hidden="true">${String(index + 1).padStart(2, '0')}</p><h2>${escapeHtml(section.title)}</h2><p>${escapeHtml(section.text)}</p><a href="${escapeHtml(section.link.href)}">${escapeHtml(section.link.label)}</a></section>`).join('')}</div>
+      `<section class="gift-step"><p class="budget-eyebrow" aria-hidden="true">${String(index + 1).padStart(2, '0')}</p><h2>${escapeHtml(section.title)}</h2><p>${escapeHtml(section.text)}</p>${giftPicksHtml(products, section.picks)}<a href="${escapeHtml(section.link.href)}">${escapeHtml(section.link.label)}</a></section>`).join('')}</div>
     <nav class="gift-ordering" aria-label="Gift ordering information"><a href="/return-policy/">Read the return and refund policy</a><a href="${internationalQuote.path}">Request an international quote</a></nav></article>`,
     { ...baseSchema('WebPage', guide.path, guide.title, guide.description),
       breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
         { '@type': 'ListItem', position: 1, name: 'Home', item: `${ORIGIN}/` },
         { '@type': 'ListItem', position: 2, name: guide.title, item: `${ORIGIN}${guide.path}` },
       ] },
-    }, productShareImage(generalShareProduct)));
+    }, productShareImage(generalShareProduct), guide.metaTitle));
   for (const article of contentArticles) {
     const heroHref = article.sections?.[0]?.links[0]?.href;
     const heroProduct = heroHref ? products.find(product => `/p/${toProductSlug(product)}/` === heroHref) : undefined;
@@ -245,7 +273,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
         && priceRange(product).low <= article.budgetBands.at(-1).maximumPrice)
       : heroProduct;
     const body = `<article class="${article.budgetBands ? 'budget-guide' : 'styling-guide'}">
-      ${article.budgetBands ? budgetGiftGuide(article, products) : `<section class="styling-hero${heroProduct?.image ? ' has-photo' : ''}" aria-label="Handmade florals, styled your way">
+      ${article.budgetBands ? budgetGiftGuide(article, products, bestsellerIds) : `<section class="styling-hero${heroProduct?.image ? ' has-photo' : ''}" aria-label="Handmade florals, styled your way">
         <div class="styling-intro"><p class="budget-eyebrow">The finishing touch</p><h2>Handmade florals, styled your way</h2><p>${escapeHtml(article.intro)}</p>
         <p class="note">For wedding mornings, festive evenings and little moments worth dressing up for.</p></div>
         ${heroProduct?.image ? `<figure><img src="${escapeHtml(getProductImageUrl(heroProduct.image, 1080))}" alt="${escapeHtml(heroProduct.name)} styling inspiration" width="1080" height="1080"></figure>` : ''}</section>`}

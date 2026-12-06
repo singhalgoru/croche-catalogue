@@ -37,6 +37,7 @@ import { getBoundedMetaDescription, getCollectionMetaDescription } from '../util
 import { getProductImageUrl } from '../utils/productImageUrl';
 import { getCategoryImage } from '../utils/categoryImage.js';
 import BudgetGiftGuide from './BudgetGiftGuide';
+import GiftPicks from './GiftPicks';
 import { InstagramIcon, MailIcon, WhatsAppIcon } from './SocialIcons';
 import InstagramFeed from './InstagramFeed';
 import { instagramPageTitle, instagramPageDescription, instagramPageIntro } from '../utils/instagramContent.js';
@@ -86,7 +87,7 @@ export default function StorePages({
   const incomingCollection = new URLSearchParams(window.location.search).get('collectionPage');
   const requestedPath = incomingCollection ? `/collections/${encodeURIComponent(incomingCollection)}/` : pathname.replace(/\/?$/, '/');
   const productCollection = productCollections.find(item => item.path === requestedPath);
-  const bestsellers = useBestsellerIds(initialBestsellerIds, requestedPath === '/bestsellers/');
+  const bestsellers = useBestsellerIds(initialBestsellerIds, requestedPath === '/bestsellers/' || requestedPath === '/handmade-gifts-by-budget/');
   const curatedProducts = useMemo(() => requestedPath === '/bestsellers/'
     ? getBestsellerProducts(products, bestsellers.ids) : getFeaturedProducts(products), [products, requestedPath, bestsellers.ids]);
   const policy = policies.find(item => item.path === requestedPath);
@@ -198,7 +199,7 @@ export default function StorePages({
       trackPageView();
       return;
     }
-    document.title = article?.metaTitle || getBoundedMetaTitle(title);
+    document.title = article?.metaTitle || (isGiftGuide ? storeContent.giftGuide.metaTitle : getBoundedMetaTitle(title));
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = `${window.location.origin}${requestedPath}`;
     if (isSearch || isArtisans) {
@@ -368,12 +369,20 @@ export default function StorePages({
             <span aria-hidden="true" className="mt-4 block text-xl">&rarr;</span>
           </a>)}
         </nav>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {storeContent.giftGuide.occasions.map((occasion, index) => <section key={occasion.title} className="rounded-2xl border border-cocoa/10 bg-white p-5">
+            <h2 className="font-heading text-xl font-bold">{occasion.title}</h2>
+            <p className="mb-3 mt-2 text-sm">{occasion.text}</p>
+            {showCatalogue && <GiftPicks products={products} slugs={occasion.picks} maximumPrice={index === 1 ? 300 : undefined} />}
+          </section>)}
+        </div>
         <div className="grid gap-4 sm:grid-cols-2 sm:gap-5">
           {storeContent.giftGuide.sections.map((section, index) => <section key={section.title}
             className={`flex flex-col items-start rounded-2xl border border-cocoa/10 p-5 sm:p-6 ${index === storeContent.giftGuide.sections.length - 1 ? 'bg-cocoa text-cream sm:col-span-2' : 'bg-white'}`}>
             <p aria-hidden="true" className="mb-3 font-heading text-2xl font-bold opacity-50">{String(index + 1).padStart(2, '0')}</p>
             <h2 className="font-heading text-xl font-bold">{section.title}</h2>
             <p className="mb-4 mt-3 max-w-3xl text-sm leading-relaxed">{section.text}</p>
+            {showCatalogue && <GiftPicks products={products} slugs={section.picks} />}
             <a href={section.link.href} className="mt-auto inline-flex min-h-11 items-center text-sm font-semibold underline underline-offset-4">{section.link.label}</a>
           </section>)}
         </div>
@@ -384,7 +393,7 @@ export default function StorePages({
       </article> : article ? <article className="space-y-8">
         {'budgetBands' in article && article.budgetBands
           ? <BudgetGiftGuide article={article} products={products} showCatalogue={showCatalogue}
-            onAddToCart={onAddToCart} isCartBusy={isCartBusy || isLoading || Boolean(loadError)} getCartQuantity={getCartQuantity} />
+            onAddToCart={onAddToCart} isCartBusy={isCartBusy || isLoading || Boolean(loadError)} getCartQuantity={getCartQuantity} bestsellerIds={bestsellers.ids} />
           : <section aria-label="Handmade florals, styled your way"
             className={`grid overflow-hidden rounded-3xl border border-mustard/40 bg-mustard/10 ${articleHeroProduct?.image ? 'md:grid-cols-2' : ''}`}>
             <div className="flex flex-col justify-center space-y-4 p-5 sm:p-8">

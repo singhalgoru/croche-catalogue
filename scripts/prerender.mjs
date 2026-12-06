@@ -206,6 +206,7 @@ const toProduct = (row) => {
       height: video.height,
     } : undefined,
     price: row.show_price === false ? null : (row.price ?? null),
+    showPrice: row.show_price !== false,
     regularPrice: row.regular_price ?? null,
     discountPercent: row.discount_percent ?? 0,
     featured: row.featured === true,

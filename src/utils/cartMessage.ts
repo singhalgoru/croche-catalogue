@@ -3,9 +3,10 @@ import { formatINR } from './currency';
 import { getCurrentDeliveryEstimate, getEstimatedShippingCharge } from './deliveryEstimate';
 import { toProductUrl } from './productLink';
 import { deliveryAddressText } from './customer';
+import { FREE_SHIPPING_THRESHOLD } from './shippingThreshold.js';
 
 const PRICE_ON_ENQUIRY = 'Price on enquiry';
-export const FREE_SHIPPING_THRESHOLD = 500;
+export { FREE_SHIPPING_THRESHOLD };
 export const INDICATIVE_SHIPPING_CHARGE = 100;
 
 const productUrlFor = (item: CartItem) =>

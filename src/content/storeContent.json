@@ -24,44 +24,74 @@
   "collectionsIntro": "Browse by the kind of piece you have in mind, from everyday accessories to gifts and decor. Each product page has its own photos and available options; ask us if you need help confirming a detail before ordering. For someone who enjoys accessories, explore the hair pieces, brooches and wearables; for a small present, look through charms and keychains. Bags, toys and decor offer different ways to choose by occasion or use. Open a collection to compare its available designs, then visit an individual product for its photos, price, materials and any listed dimensions. Colours and availability can change, so check the chosen option before adding it to your cart. If you have a question about fit, care or customisation, contact Luvia before ordering.",
   "giftGuide": {
     "path": "/crochet-gift-guide/",
-    "title": "How to choose a handmade crochet gift",
-    "description": "Choose handmade crochet gifts in India: compare accessories, toys and decor, plan your budget, and check customisation, suitability and delivery before ordering.",
+    "title": "Crochet Gift Ideas in India by Budget & Occasion",
+    "metaTitle": "Crochet Gift Ideas in India by Budget & Occasion | Luvia",
+    "description": "Crochet gift ideas in India under ₹500 and beyond. Compare accessories, toys and decor, and check customisation, suitability and delivery before ordering.",
     "intro": "The best handmade gift feels like them. Think about what they wear, carry or love having around, then find a crochet piece that fits their everyday. Here is a simple way to choose with care.",
+    "occasions": [
+      {
+        "title": "Christmas and winter gifts",
+        "text": "Choose a cosy wearable or a clutch for a festive evening. Dispatch within India is within five days, but courier delivery takes additional time; contact us with your destination and date before ordering.",
+        "picks": ["handmade-maroon-crochet-muffler", "woollen-headband", "chunky-crochet-dumpling-clutch-bag"]
+      },
+      {
+        "title": "Secret Santa gifts under ₹300",
+        "text": "Small crochet charms and hair accessories make thoughtful Secret Santa gifts. Check the selected option and shipping at checkout.",
+        "picks": ["star-keychain", "watermelon-slice-keychain", "lilac-ruffle-scrunchie"]
+      },
+      {
+        "title": "Wedding favours and festive gifts",
+        "text": "Explore floral hair accessories or ask about charms for a group. For wedding favours, confirm quantities, customisation and delivery timing before ordering.",
+        "picks": ["ivory-rose-gajra", "red-rose-bun-pin", "evil-eye-charm-bag-key-car"]
+      },
+      {
+        "title": "Valentine's Day gifts",
+        "text": "Choose a handmade keepsake in a colour or style they love. Check the selected variant and contact us about any personalisation before ordering.",
+        "picks": ["heart-trinket-dish", "red-rose-bun-pin", "bow-bag-charm"]
+      }
+    ],
     "sections": [
       {
         "title": "Little gifts, big smiles",
         "text": "For a birthday, a thank-you or a just-because surprise, consider a charm, keychain or hair accessory that suits their style. Check the dimensions, attachment and available colours on the product page, not just the styled photograph.",
-        "link": { "href": "/collections/", "label": "Explore current collections" }
+        "link": { "href": "/collections/", "label": "Explore current collections" },
+        "picks": ["star-keychain", "watermelon-slice-keychain", "bow-bag-charm"]
       },
       {
         "title": "For their home or collection",
         "text": "Think handmade characters for a collector, or decor for someone who loves styling a space. Check size, materials, care and what is included; photo props may not be part of the gift. For children, confirm age suitability, construction and small parts with Luvia. Never assume a handmade toy is baby-safe.",
-        "link": { "href": "/faq/#materials-sizing-care", "label": "Read materials, sizing and care FAQs" }
+        "link": { "href": "/faq/#materials-sizing-care", "label": "Read materials, sizing and care FAQs" },
+        "picks": ["bunny-toy", "lotus-flower-decor"]
       },
       {
         "title": "Find your comfort budget",
         "text": "Start with an amount that feels right, then check your selected colour or variant, quantity and shipping. The final checkout total matters more than a starting price. Bestsellers offer ideas, but choose what fits your person rather than popularity alone.",
-        "link": { "href": "/bestsellers/", "label": "Browse current bestsellers" }
+        "link": { "href": "/bestsellers/", "label": "Browse current bestsellers" },
+        "picks": ["lilac-ruffle-scrunchie", "cute-bunny"]
       },
       {
         "title": "Make it personal",
         "text": "Have a favourite colour or a little message in mind? Share the product link and your idea before ordering. Customisation, gift packaging, messages and direct delivery need confirmation, including any price or dispatch changes. They are not automatically included.",
-        "link": { "href": "/about/#contact-luvia", "label": "Contact Luvia about your gift" }
+        "link": { "href": "/about/#contact-luvia", "label": "Contact Luvia about your gift" },
+        "picks": ["ivory-rose-gajra", "red-rose-bun-pin"]
       },
       {
         "title": "Give it time to arrive",
         "text": "Share the occasion date and destination before paying. Dispatch means handing the parcel to the courier, not arrival at your recipient's door. Check current India dispatch and shipping terms. International gifts require an individual quote; Indian checkout and shipping offers do not apply.",
-        "link": { "href": "/faq/#dispatch-delivery", "label": "Read dispatch and delivery information" }
+        "link": { "href": "/faq/#dispatch-delivery", "label": "Read dispatch and delivery information" },
+        "picks": ["handmade-maroon-crochet-muffler", "chunky-crochet-dumpling-clutch-bag"]
       },
       {
         "title": "Gifting for a group?",
         "text": "For return gifts, a team or a celebration, share your product ideas, quantity, budget, destination and required date. We will confirm available designs, colours, personalisation, pricing and timelines individually. An enquiry does not confirm an order.",
-        "link": { "href": "/bulk-orders/", "label": "Enquire about bulk orders and corporate gifting" }
+        "link": { "href": "/bulk-orders/", "label": "Enquire about bulk orders and corporate gifting" },
+        "picks": ["emoji-keychain", "mini-bow-hair-clips"]
       },
       {
         "title": "One last check, then gift with care",
         "text": "Review materials, dimensions, care, your selected variant, availability and the return policy. Ask about anything missing before payment, especially for a custom or date-sensitive gift. Customer Love shares selected, consented stories: testimonials, not independent ratings or a guarantee.",
-        "link": { "href": "/customer-love/", "label": "Read customer stories" }
+        "link": { "href": "/customer-love/", "label": "Read customer stories" },
+        "picks": ["panda-charm", "evil-eye-charm-bag-key-car"]
       }
     ]
   },

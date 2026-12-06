@@ -103,7 +103,7 @@ describe('live store pages', () => {
         expect(screen.getByRole('link', { name: section.link.label }).getAttribute('href')).toBe(section.link.href);
       }
       expect(screen.getByRole('link', { name: 'Read the return and refund policy' }).getAttribute('href')).toBe('/return-policy/');
-      expect(document.title).toBe(`${guide.title} | Luvia Creations`);
+      expect(document.title).toBe(guide.metaTitle);
       expect(meta.content).toBe(guide.description);
       expect(canonical.href).toBe(`${window.location.origin}${guide.path}`);
       expect(screen.queryByText('Find your favourites by collection, then open a product for photos and details.')).toBeNull();
@@ -128,13 +128,13 @@ describe('live store pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: article.title })).toBeTruthy();
     const firstBudget = screen.getByRole('heading', { name: 'Gift ideas under ₹500' }).closest('section')!;
     const secondBudget = screen.getByRole('heading', { name: 'Gift ideas under ₹1,000' }).closest('section')!;
-    expect(new URL(screen.getByRole('link', { name: 'Bunny' }).getAttribute('href')!).pathname).toBe('/p/bunny/');
+    expect(new URL(within(firstBudget).getByRole('link', { name: 'Bunny' }).getAttribute('href')!).pathname).toBe('/p/bunny/variant/white/');
     expect(within(firstBudget).getByRole('link', { name: 'Bunny' })).toBeTruthy();
     expect(within(secondBudget).queryByRole('link', { name: 'Bunny' })).toBeNull();
     expect(screen.queryByRole('link', { name: 'Private price' })).toBeNull();
-    expect(screen.queryByRole('link', { name: 'Over budget' })).toBeNull();
+    expect(within(document.getElementById('budget-over-2000')!).getByRole('link', { name: 'Over budget' })).toBeTruthy();
     expect(within(firstBudget).getByRole('img', { name: 'Bunny' }).getAttribute('src')).toContain('bunny');
-    expect(screen.getByRole('navigation', { name: 'Choose a gift budget' }).querySelectorAll('a')).toHaveLength(3);
+    expect(screen.getByRole('navigation', { name: 'Choose a gift budget' }).querySelectorAll('a')).toHaveLength(4);
     expect(screen.queryByRole('heading', { name: 'Explore collections' })).toBeNull();
     expect(document.title.length).toBeLessThanOrEqual(60);
   });
@@ -151,10 +151,51 @@ describe('live store pages', () => {
       expect(within(band(maximum)).getByRole('link', { name: `Gift ${price}` })).toBeTruthy();
       expect(screen.getAllByRole('link', { name: `Gift ${price}` })).toHaveLength(1);
     }
-    expect(screen.queryByRole('link', { name: 'Gift 2000.01' })).toBeNull();
+    expect(within(document.getElementById('budget-over-2000')!).getByRole('link', { name: 'Gift 2000.01' })).toBeTruthy();
     expect(within(band(500)).queryByRole('link', { name: 'Variant-priced gift' })).toBeNull();
     expect(within(band(1000)).getByRole('link', { name: 'Variant-priced gift' })).toBeTruthy();
-    expect(within(band(1000)).getByText('From ₹900')).toBeTruthy();
+    expect(within(band(1000)).getByText('₹900')).toBeTruthy();
+    expect(within(band(2000)).getByText('₹1,200')).toBeTruthy();
+  });
+  it('shows higher-priced options in their own band and selects that option', async () => {
+    window.history.replaceState(null, '', '/handmade-gifts-by-budget/');
+    const headband = { ...products[0], name: 'Woollen Headband', publicSlug: 'woollen-headband',
+      variants: [{ ...products[0].variants[0], price: 500 }, { ...products[0].variants[0], id: 'v2', name: 'Wide', price: 800 }] };
+    render(<StorePages {...initial} products={[headband]} />);
+    const band = document.getElementById('budget-1000')!;
+    expect(within(band).getByText('₹800')).toBeTruthy();
+    expect(within(band).getByRole('link', { name: 'Woollen Headband' }).getAttribute('href')).toContain('/variant/wide/');
+    fireEvent.click(within(band).getByRole('button', { name: 'Add to cart — Woollen Headband' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Woollen Headband' });
+    expect(within(dialog).getByRole('button', { name: 'Wide' }).getAttribute('aria-pressed')).toBe('true');
+  });
+  it('shows current separate-item prices and the free-shipping shortfall for gift pairings', () => {
+    window.history.replaceState(null, '', '/handmade-gifts-by-budget/');
+    const item = (id: string, slug: string, name: string, price: number) => ({
+      ...products[0], id, publicSlug: slug, name, price,
+    });
+    render(<StorePages {...initial} products={[
+      item('gajra', 'ivory-rose-gajra', 'Rose Gajra', 449),
+      item('pin', 'red-rose-bun-pin', 'Rose Pin', 249),
+    ]} initialBestsellerIds={['pin']} />);
+    expect(screen.getByRole('heading', { name: 'Popular gifts under ₹300' })).toBeTruthy();
+    expect(screen.getByText('From ₹698 when bought separately. Free shipping when the items subtotal after discounts is at least ₹500.')).toBeTruthy();
+    expect(screen.getAllByText(/add ₹251 more for free shipping/).length).toBeGreaterThan(0);
+    expect(screen.getByText(/not discounted bundles/)).toBeTruthy();
+    expect(screen.queryByText(/₹649/)).toBeNull();
+  });
+  it('shows live gift picks by occasion without promising a Christmas delivery date', () => {
+    window.history.replaceState(null, '', '/crochet-gift-guide/');
+    const muffler = { ...products[0], publicSlug: 'handmade-maroon-crochet-muffler', name: 'Muffler', price: 1199 };
+    const keychain = { ...products[0], id: 'key', publicSlug: 'star-keychain', name: 'Star Keychain', price: 249 };
+    render(<StorePages {...initial} products={[muffler, keychain]} />);
+    const winter = screen.getByRole('heading', { name: 'Christmas and winter gifts' }).closest('section')!;
+    expect(within(winter).getByRole('link', { name: 'Muffler' })).toBeTruthy();
+    expect(winter.textContent).toContain('₹1,199');
+    expect(within(winter).getByText(/courier delivery takes additional time/)).toBeTruthy();
+    const santa = screen.getByRole('heading', { name: 'Secret Santa gifts under ₹300' }).closest('section')!;
+    expect(within(santa).getByRole('link', { name: 'Star Keychain' })).toBeTruthy();
+    expect(santa.textContent).toContain('₹249');
   });
   it.each([
     { isLoading: true, loadError: null },
@@ -175,7 +216,7 @@ describe('live store pages', () => {
     ] };
     const onAddToCart = vi.fn().mockResolvedValue(true);
     const view = render(<StorePages {...initial} products={[bunny]} onAddToCart={onAddToCart} />);
-    fireEvent.click(screen.getByRole('button', { name: 'Add to cart — Bunny' }));
+    fireEvent.click(within(document.getElementById('budget-500')!).getByRole('button', { name: 'Add to cart — Bunny' }));
     const dialog = await screen.findByRole('dialog', { name: 'Bunny' });
     expect(onAddToCart).not.toHaveBeenCalled();
     expect(within(dialog).getByRole('button', { name: 'Gold' }).getAttribute('aria-pressed')).toBe('true');
@@ -185,9 +226,9 @@ describe('live store pages', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Close product details' }));
     expect(screen.queryByRole('dialog')).toBeNull();
     view.rerender(<StorePages {...initial} products={[bunny]} isCartBusy={true} />);
-    expect((screen.getByRole('button', { name: 'Add to cart — Bunny' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(document.getElementById('budget-500')!).getByRole('button', { name: 'Add to cart — Bunny' }) as HTMLButtonElement).disabled).toBe(true);
     view.rerender(<StorePages {...initial} products={[{ ...bunny, inStock: false }]} />);
-    expect((screen.getByRole('button', { name: 'Add to cart — Bunny' }) as HTMLButtonElement).disabled).toBe(true);
+    expect((within(document.getElementById('budget-500')!).getByRole('button', { name: 'Add to cart — Bunny' }) as HTMLButtonElement).disabled).toBe(true);
   });
   it('keeps the styled gajra guide readable with or without its featured catalogue photo', () => {
     window.history.replaceState(null, '', '/how-to-style-crochet-gajra/');
@@ -211,7 +252,7 @@ describe('live store pages', () => {
   it('keeps the full short budget title after rendering', () => {
     window.history.replaceState(null, '', '/handmade-gifts-by-budget/');
     render(<StorePages {...initial} />);
-    expect(document.title).toBe('Handmade Gift Ideas Under ₹500, ₹1,000 & ₹2,000 | Luvia');
+    expect(document.title).toBe('Crochet Gift Ideas Under ₹500, ₹1,000 & ₹2,000 | Luvia');
   });
   it('renders the dedicated international quote form and preselects a linked catalogue product', () => {
     window.history.replaceState(null, '', '/international-quote/?product=p1');

@@ -148,7 +148,7 @@ describe('collection and information pages', () => {
 
     const budget = contentArticles.find(article => article.path === '/handmade-gifts-by-budget/')!;
     const budgetDoc = new JSDOM(generated.get(budget.path)).window.document;
-    expect(budgetDoc.title).toBe('Handmade Gift Ideas Under ₹500, ₹1,000 & ₹2,000 | Luvia');
+    expect(budgetDoc.title).toBe('Crochet Gift Ideas Under ₹500, ₹1,000 & ₹2,000 | Luvia');
     expect(budgetDoc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toContain('bunny.webp');
     expect(budgetDoc.querySelector('h1')?.textContent).toBe(budget.title);
     expect([...budgetDoc.querySelectorAll('a[href="/p/bunny/"]')].some(link => link.textContent?.trim() === 'Bunny')).toBe(true);
@@ -171,16 +171,44 @@ describe('collection and information pages', () => {
     expect(first.querySelectorAll(':scope > ul > li')).toHaveLength(6);
     expect(first.querySelectorAll('details li')).toHaveLength(2);
     expect(first.querySelector('summary')?.textContent).toBe('Show 2 more gifts in this range');
-    expect(doc.querySelectorAll('nav[aria-label="Choose a gift budget"] a')).toHaveLength(3);
+    expect(doc.querySelectorAll('nav[aria-label="Choose a gift budget"] a')).toHaveLength(4);
     expect(doc.querySelector('a[aria-label="Choose options for Gift 0"]')?.getAttribute('href')).toBe('/p/gift-0/');
     expect(first.querySelector('img')?.getAttribute('src')).toContain('bunny');
     expect(first.textContent).not.toContain('Variant gift');
     expect(doc.getElementById('budget-1000')?.textContent).toContain('Variant gift');
     expect(doc.getElementById('budget-1000')?.textContent).toContain('Edge 1000');
     expect(doc.getElementById('budget-2000')?.textContent).toContain('Edge 2000');
-    expect(doc.querySelector('article')?.textContent).not.toContain('Edge 2000.01');
+    expect(doc.getElementById('budget-over-2000')?.textContent).toContain('Edge 2000.01');
     expect(doc.querySelector('article a[href="/about/#contact-luvia"]')).toBeTruthy();
     expect(doc.querySelector('article a[aria-label="Share Bunny"]')).toBeNull();
+  });
+  it('prerenders current gift picks, separate-item pairings, and matching price-band variants', () => {
+    const gift = (id: string, publicSlug: string, name: string, price: number) => ({
+      ...toy, id, publicSlug, name, price, inStock: true,
+    });
+    const band = { ...gift('headband', 'woollen-headband', 'Headband', 500), variants: [
+      { id: 'a', name: 'Standard', price: 500 }, { id: 'b', name: 'Wide', price: 800 },
+    ] };
+    const products = [
+      band, gift('gajra', 'ivory-rose-gajra', 'Rose Gajra', 449),
+      gift('pin', 'red-rose-bun-pin', 'Rose Pin', 249),
+      gift('clutch', 'chunky-crochet-dumpling-clutch-bag', 'Clutch', 4000),
+      { ...gift('hidden', 'star-keychain', 'Hidden price', 199), showPrice: false, variants: [{ price: 199 }] },
+    ];
+    const generated = buildContentPages(products, '919205907350', [], ['pin']);
+    const budget = new JSDOM(generated.get('/handmade-gifts-by-budget/')).window.document;
+    expect(budget.getElementById('budget-over-2000')?.textContent).toContain('Clutch');
+    expect(budget.getElementById('budget-1000')?.textContent).toContain('₹800');
+    expect(budget.getElementById('budget-1000')?.querySelector('a[href="/p/woollen-headband/variant/wide/"]')).toBeTruthy();
+    expect(budget.querySelector('article')?.textContent).toContain('From ₹698 when bought separately');
+    expect(budget.querySelector('article')?.textContent).toContain('add ₹251 more for free shipping');
+    expect(budget.querySelector('article')?.textContent).not.toContain('Hidden price');
+    const guide = new JSDOM(generated.get('/crochet-gift-guide/')).window.document;
+    expect(guide.title).toBe(storeContent.giftGuide.metaTitle);
+    const winter = [...guide.querySelectorAll('section')].find(section => section.querySelector('h2')?.textContent === 'Christmas and winter gifts');
+    expect(winter?.querySelector('a[href="/p/chunky-crochet-dumpling-clutch-bag/"]')).toBeTruthy();
+    expect(winter?.textContent).toContain('₹4,000');
+    expect(winter?.textContent).toContain('courier delivery takes additional time');
   });
   it('prerenders consented customer stories with escaped quotes, product links and discovery but no ratings', () => {
     const generated = buildContentPages([toy, hair], '919205907350', [], [], [{
