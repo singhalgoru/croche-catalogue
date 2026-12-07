@@ -110,6 +110,9 @@ verify_jwt = true
 [functions.export-recovery-secrets]
 verify_jwt = true
 
+[functions.backup-recovery-secrets]
+verify_jwt = false
+
 [functions.marketing-read]
 verify_jwt = true
 

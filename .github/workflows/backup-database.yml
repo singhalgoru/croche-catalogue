@@ -14,6 +14,10 @@ on:
     - cron: '0 21 * * *' # 21:00 UTC = ~02:30 IST, daily
   workflow_dispatch:
 
+concurrency:
+  group: daily-backup
+  cancel-in-progress: false
+
 permissions:
   contents: read
 
@@ -65,6 +69,23 @@ jobs:
           BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
         run: git clone "https://x-access-token:${BACKUP_REPO_TOKEN}@github.com/singhalgoru/croche-catalogue-backups.git" backup-repo
 
+      - name: Export encrypted recovery secrets
+        id: recovery
+        continue-on-error: true
+        env:
+          SUPABASE_URL: ${{ secrets.VITE_SUPABASE_URL }}
+          RECOVERY_BACKUP_TOKEN: ${{ secrets.RECOVERY_BACKUP_TOKEN }}
+        run: |
+          set -euo pipefail
+          test -n "$SUPABASE_URL"
+          [[ "$RECOVERY_BACKUP_TOKEN" =~ ^[0-9a-f]{64}$ ]]
+          printf 'header = "Authorization: Bearer %s"\n' "$RECOVERY_BACKUP_TOKEN" |
+            curl --fail --silent --show-error --max-time 120 --request POST --config - \
+              --output recovery.csv.age "${SUPABASE_URL%/}/functions/v1/backup-recovery-secrets"
+          IFS= read -r header < recovery.csv.age
+          test "$header" = 'age-encryption.org/v1'
+          test "$(wc -c < recovery.csv.age)" -gt 100
+
       # A media failure must not stop the database backup from being pushed;
       # the last step fails the run afterwards so it is still noticed.
       - name: Mirror R2 images
@@ -112,14 +133,24 @@ jobs:
           mv -f ../backup.sql.gz.gpg backup-latest.sql.gz.gpg
           date -u +%Y-%m-%dT%H:%M:%SZ > last-backup-timestamp.txt
 
+          if [ "${{ steps.recovery.outcome }}" = "success" ]; then
+            if [ -f recovery-latest.csv.age ]; then
+              mv -f recovery-latest.csv.age recovery-previous.csv.age
+            fi
+            mv -f ../recovery.csv.age recovery-latest.csv.age
+            date -u +%Y-%m-%dT%H:%M:%SZ > last-recovery-backup-timestamp.txt
+          fi
+
           git config user.name "croche-catalogue-backup-bot"
           git config user.email "actions@github.com"
           git add -A
-          git commit -m "Daily backup $(date -u +%Y-%m-%d)" || echo "No changes to commit"
+          if ! git diff --cached --quiet; then
+            git commit -m "Daily backup $(date -u +%Y-%m-%d)"
+          fi
           git push
 
-      - name: Report media backup failure
-        if: steps.images.outcome == 'failure' || steps.originals.outcome == 'failure' || steps.videos.outcome == 'failure'
+      - name: Report partial backup failure
+        if: steps.images.outcome == 'failure' || steps.originals.outcome == 'failure' || steps.videos.outcome == 'failure' || steps.recovery.outcome == 'failure'
         run: |
-          echo "::error::Media backup failed (R2 images, private originals, or processed videos/posters); the database backup was still pushed. Check the failed step and rerun."
+          echo "::error::A media or recovery-secret backup failed; the database backup was still pushed. Check the failed step and rerun."
           exit 1

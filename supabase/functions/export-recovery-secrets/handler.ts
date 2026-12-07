@@ -22,7 +22,7 @@ const cors = {
 const json = (error: string, status: number) =>
   new Response(JSON.stringify({ error }), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
 
-function toCsv(entries: SecretEntry[]): string {
+export function toCsv(entries: SecretEntry[]): string {
   const cell = (value: string) => `"${value.replaceAll('"', '""')}"`;
   return ['"source","id","name","description","value"', ...entries.map(entry =>
     [entry.source, entry.id, entry.name, entry.description, entry.value].map(cell).join(','))].join('\r\n') + '\r\n';
