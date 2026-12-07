@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { changeAdminUser, fetchAdminUsers } from './adminUsers';
+import { changeAdminUser, downloadRecoverySecrets, fetchAdminUsers } from './adminUsers';
 const { invoke, captcha } = vi.hoisted(() => ({ invoke: vi.fn(), captcha: vi.fn() }));
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: async () => ({ functions: { invoke } }) }));
 vi.mock('./cartCaptcha', () => ({ requestCartCaptcha: captcha }));
@@ -33,5 +33,29 @@ it('notifies the greeting only after a successful name edit', async () => {
     expect(listener).toHaveBeenCalledTimes(1);
   } finally {
     window.removeEventListener('admin-account-updated', listener);
+  }
+});
+it('requires a valid encrypted response and does not download an unexpected payload', async () => {
+  invoke.mockResolvedValue({ data: new Blob(['plaintext'], { type: 'application/octet-stream' }), error: null });
+  await expect(downloadRecoverySecrets('current')).rejects.toThrow('Invalid recovery export response.');
+  expect(invoke).toHaveBeenCalledWith('export-recovery-secrets', {
+    body: { currentPassword: 'current', captchaToken: 'captcha' },
+  });
+});
+it('downloads a correctly shaped age response without displaying its content', async () => {
+  const create = vi.spyOn(URL, 'createObjectURL').mockReturnValue('blob:fixture');
+  const revoke = vi.spyOn(URL, 'revokeObjectURL').mockImplementation(() => {});
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  vi.useFakeTimers();
+  try {
+    invoke.mockResolvedValue({ data: new Blob(['age-encryption.org/v1\nfixture'], { type: 'application/octet-stream' }), error: null });
+    await downloadRecoverySecrets('current');
+    expect(click).toHaveBeenCalledOnce();
+    expect(create).toHaveBeenCalledOnce();
+    vi.runAllTimers();
+    expect(revoke).toHaveBeenCalledWith('blob:fixture');
+  } finally {
+    vi.useRealTimers();
+    create.mockRestore(); revoke.mockRestore(); click.mockRestore();
   }
 });

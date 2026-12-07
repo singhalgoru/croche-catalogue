@@ -58,3 +58,35 @@ export async function changeAdminUser(change: AdminUserChange, currentPassword: 
   if (change.action === 'edit') window.dispatchEvent(new Event('admin-account-updated'));
   return data.message;
 }
+
+export async function downloadRecoverySecrets(currentPassword: string): Promise<void> {
+  if (!currentPassword) throw new Error('Enter your current password to authorize the export.');
+  const client = await loadSupabase();
+  if (!client) throw new Error('Recovery export requires an online connection.');
+  const captchaToken = await requestCartCaptcha();
+  const { data, error } = await client.functions.invoke('export-recovery-secrets', {
+    body: { currentPassword, ...(captchaToken ? { captchaToken } : {}) },
+  });
+  if (error) {
+    if (error.context instanceof Response) {
+      const payload: unknown = await error.context.clone().json();
+      if (payload && typeof payload === 'object' && 'error' in payload && typeof payload.error === 'string') {
+        throw new Error(payload.error);
+      }
+    }
+    throw new Error('Unable to export recovery secrets.');
+  }
+  const ageHeader = 'age-encryption.org/v1\n';
+  if (!(data instanceof Blob) || data.type !== 'application/octet-stream'
+    || await data.slice(0, ageHeader.length).text() !== ageHeader) {
+    throw new Error('Invalid recovery export response.');
+  }
+  const url = URL.createObjectURL(data);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'supabase-recovery.csv.age';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+}

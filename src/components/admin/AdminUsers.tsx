@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { changeAdminUser, fetchAdminUsers } from '../../services/adminUsers';
+import { changeAdminUser, downloadRecoverySecrets, fetchAdminUsers } from '../../services/adminUsers';
 import type { AdminDirectory, AdminUser, AdminUserChange } from '../../services/adminUsers';
 
 export default function AdminUsers() {
@@ -17,6 +17,7 @@ export default function AdminUsers() {
   const [password, setPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [currentPassword, setCurrentPassword] = useState('');
+  const [exportOpen, setExportOpen] = useState(false);
   const [visible, setVisible] = useState({ current: false, password: false, confirmation: false });
   useEffect(() => {
     if (!expanded) return;
@@ -32,13 +33,13 @@ export default function AdminUsers() {
   };
   const clear = () => { setMode(null); setTarget(null); clearPasswords(); };
   const open = (next: NonNullable<typeof mode>, user: AdminUser | null = null) => {
-    clear(); setMode(next); setTarget(user); setName(user?.name ?? ''); setEmail('');
+    clear(); setExportOpen(false); setMode(next); setTarget(user); setName(user?.name ?? ''); setEmail('');
     setError(''); setMessage('');
   };
   return <section aria-label="Admin users" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 text-cocoa shadow-sm">
     <button type="button" aria-expanded={expanded} aria-controls="admin-user-content"
       disabled={busy} className="flex w-full items-center justify-between text-left font-heading text-xl font-bold"
-      onClick={() => { if (!expanded) setLoading(true); else clear(); setExpanded(value => !value); setError(''); }}>
+      onClick={() => { if (!expanded) setLoading(true); else { clear(); setExportOpen(false); } setExpanded(value => !value); setError(''); }}>
       <span>Admin users</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     <div id="admin-user-content" hidden={!expanded}>
@@ -51,6 +52,8 @@ export default function AdminUsers() {
       {directory && !loading && <>
         {directory.isOwner && <button type="button" disabled={busy} className="ml-4 min-h-11 text-sm font-semibold underline"
           onClick={() => open('add')}>Add admin user</button>}
+        {directory.isOwner && <button type="button" disabled={busy} className="ml-4 min-h-11 text-sm font-semibold underline"
+          onClick={() => { clear(); setExportOpen(value => !value); setError(''); setMessage(''); }}>Recovery export</button>}
         <ul className="mt-3 divide-y divide-mustard/30">
           {directory.users.map(user => <li key={user.id} className="py-3 text-sm">
             <p className="font-semibold">{user.name || 'Admin'}{user.isOwner ? ' · Owner' : ''}</p>
@@ -66,6 +69,22 @@ export default function AdminUsers() {
           </li>)}
         </ul>
       </>}
+      {directory?.isOwner && exportOpen && <form aria-label="Export recovery secrets" className="mt-4 grid gap-3 rounded-xl bg-cream p-4"
+        onSubmit={event => {
+          event.preventDefault(); setBusy(true); setError(''); setMessage('');
+          void downloadRecoverySecrets(currentPassword).then(() => {
+            setExportOpen(false); setMessage('Encrypted recovery download started. Verify the file using your recovery key.');
+          }).catch(failure => setError(failure instanceof Error ? failure.message : 'Recovery export failed.'))
+            .finally(() => { clearPasswords(); setBusy(false); });
+        }}>
+        <p className="text-sm">Downloads encrypted Edge environment and Vault secrets. Enable the export temporarily using the private operations guide first. Keep the recovery key separate.</p>
+        <label>Your current password for export<input type="password" autoComplete="current-password" required maxLength={128}
+          value={currentPassword} disabled={busy} onChange={event => setCurrentPassword(event.target.value)}
+          className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 p-2" /></label>
+        <button type="submit" disabled={busy} className="min-h-11 justify-self-start rounded-full bg-cocoa px-4 py-2 text-white disabled:opacity-50">
+          {busy ? 'Exporting...' : 'Download encrypted recovery file'}
+        </button>
+      </form>}
       {mode && <form aria-label="Manage admin account" className="mt-4 grid gap-3 rounded-xl bg-cream p-4"
         onSubmit={event => {
           event.preventDefault(); setError(''); setMessage('');

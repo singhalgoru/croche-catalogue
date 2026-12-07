@@ -107,6 +107,9 @@ verify_jwt = false
 [functions.manage-admin-users]
 verify_jwt = true
 
+[functions.export-recovery-secrets]
+verify_jwt = true
+
 [functions.marketing-read]
 verify_jwt = true
 
