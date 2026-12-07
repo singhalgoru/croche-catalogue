@@ -116,6 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       entry_asset: ${{ steps.entry.outputs.asset }}
+      chatgpt_sha256: ${{ steps.chatgpt.outputs.sha256 }}
     steps:
       # A newer catalogue change cancels this run while it waits, so a burst
       # of admin edits produces one build of the final data.
@@ -177,6 +178,18 @@ jobs:
           R2_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
           R2_ORIGINALS_BUCKET: ${{ secrets.R2_ORIGINALS_BUCKET }}
 
+      - name: Record the ChatGPT feed digest
+        id: chatgpt
+        run: |
+          node --input-type=module -e '
+            import { readFileSync, appendFileSync } from "node:fs";
+            import { gunzipSync } from "node:zlib";
+            import { createHash } from "node:crypto";
+            const data = gunzipSync(readFileSync("dist/chatgpt-products.jsonl.gz"));
+            const sha256 = createHash("sha256").update(data).digest("hex");
+            appendFileSync(process.env.GITHUB_OUTPUT, `sha256=${sha256}\n`);
+          '
+
       - name: Upload build artifact
         uses: actions/upload-pages-artifact@v3
         with:
@@ -233,26 +246,6 @@ jobs:
             exit 1
           fi
           echo "Live Merchant feed is accessible and contains product items only."
-          curl -fsS --connect-timeout 10 --max-time 30 "${PAGE_URL%/}/chatgpt-products.jsonl.gz?deploy-check=${GITHUB_RUN_ID}" -o "$feed_file"
-          node -e '
-            const fs = require("node:fs");
-            const lines = require("node:zlib").gunzipSync(fs.readFileSync(process.argv[1])).toString("utf8").trim().split("\n");
-            const ids = new Set();
-            if (!lines[0]) throw new Error("ChatGPT feed is empty");
-            for (const line of lines) {
-              const row = JSON.parse(line);
-              for (const field of ["item_id", "title", "description", "url", "brand", "seller_name", "image_url"]) {
-                if (typeof row[field] !== "string" || !row[field].trim()) throw new Error(`Missing ${field}`);
-              }
-              if (ids.has(row.item_id)) throw new Error("Duplicate item_id");
-              ids.add(row.item_id);
-              if (!/^https:\/\//.test(row.url) || !/^https:\/\//.test(row.image_url)) throw new Error("Invalid URL");
-              if (!["in_stock", "out_of_stock"].includes(row.availability) || !/^\d+\.\d{2} INR$/.test(row.price)) throw new Error("Invalid offer");
-              if (row.store_country !== "IN" || JSON.stringify(row.target_countries) !== "[\"IN\"]") throw new Error("Invalid market");
-              if (row.group_id && (!row.listing_has_variations || !row.variant_dict?.Option)) throw new Error("Invalid variant");
-            }
-            console.log(`Live ChatGPT feed contains ${lines.length} valid records.`);
-          ' "$feed_file"
           curl -fsS --connect-timeout 10 --max-time 30 "${PAGE_URL%/}/meta-catalog-feed.xml?deploy-check=${GITHUB_RUN_ID}" -o "$feed_file"
           grep -Fq '<rss version="2.0"' "$feed_file"
           grep -Fq '<g:id>' "$feed_file"
@@ -279,3 +272,19 @@ jobs:
           curl -fsS --connect-timeout 10 --max-time 30 "${PAGE_URL%/}/from-instagram/?deploy-check=${GITHUB_RUN_ID}" -o "$feed_file"
           grep -Fq '<title>Crochet Gifts &amp; Accessories from Instagram | Luvia Creations</title>' "$feed_file"
           echo "Live Instagram gallery, sitemap, llms.txt and robots.txt are accessible."
+
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Verify the exact ChatGPT feed, product offers and images
+        env:
+          PAGE_URL: ${{ needs.deploy.outputs.page_url }}
+          CHATGPT_SHA256: ${{ needs.build.outputs.chatgpt_sha256 }}
+        run: |
+          test -n "$CHATGPT_SHA256"
+          node scripts/verify-chatgpt-feed.mjs "$PAGE_URL" "$CHATGPT_SHA256"

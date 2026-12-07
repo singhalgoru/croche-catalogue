@@ -48,6 +48,29 @@ describe('Merchant Center feed', () => {
     expect(() => renderChatGPTProductFeed([{ ...items[0], metaImage: 'http://example.test/image.jpg' }])).toThrow('URL');
   });
 
+  it('enriches ChatGPT rows with recorded attributes and only distinct product gallery images', () => {
+    const items = merchantItems([{ ...product, materials: ' Cotton yarn ', category: ' Decor ' }])
+      .map(item => ({ ...item, metaImage: 'https://example.test/main.jpg',
+        additionalImages: [item.image, 'https://example.test/main.jpg', 'https://example.test/side.webp',
+          'https://example.test/side.webp'],
+        lifestyleImages: ['https://example.test/scene.webp'] }));
+    const row = JSON.parse(renderChatGPTProductFeed(items).split('\n')[0]);
+    expect(row).toMatchObject({
+      product_category: 'Decor', material: 'Cotton yarn',
+      seller_url: 'https://luviacreations.com/', return_policy: 'https://luviacreations.com/return-policy/',
+      additional_image_urls: ['https://example.test/side.webp'],
+    });
+    expect(row).not.toHaveProperty('accepts_returns');
+    expect(row).not.toHaveProperty('shipping_price');
+    expect(() => renderChatGPTProductFeed([{ ...items[0], additionalImages: ['http://example.test/side.webp'] }]))
+      .toThrow('URL');
+    const minimal = JSON.parse(renderChatGPTProductFeed([{ ...items[0], category: '', materials: '',
+      additionalImages: [] }]).split('\n')[0]);
+    for (const key of ['product_category', 'material', 'additional_image_urls']) {
+      expect(minimal).not.toHaveProperty(key);
+    }
+  });
+
   it.each([
     ['Wearables', 'Woollen Headband', '', '1662'],
     ['Hair Accessories', 'Scalloped Headband', '', '1662'],
@@ -441,6 +464,9 @@ describe('Merchant Center feed', () => {
       }
       expect(xml).not.toContain('wm3');
       const additionalUrl = entries[0].getElementsByTagNameNS('http://base.google.com/ns/1.0', 'additional_image_link')[0].textContent!;
+      const chatgpt = gunzipSync(await readFile(path.join(dir, 'chatgpt-products.jsonl.gz'))).toString('utf8')
+        .trimEnd().split('\n').map(line => JSON.parse(line));
+      expect(chatgpt.map(row => row.additional_image_urls)).toEqual([[additionalUrl], [additionalUrl]]);
       const published = await readFile(path.join(dir, 'merchant-images', path.basename(additionalUrl)));
       expect((await sharp(published).metadata()).format).toBe('webp');
     } finally {

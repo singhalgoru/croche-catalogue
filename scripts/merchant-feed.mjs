@@ -177,7 +177,9 @@ export const renderChatGPTProductFeed = (items) => {
       || typeof item.inStock !== 'boolean') {
       throw new Error(`Invalid ChatGPT product data: ${item.merchantId}`);
     }
-    for (const value of [item.url, item.metaImage]) {
+    const additionalImages = [...new Set(item.additionalImages ?? [])]
+      .filter(image => image !== item.image && image !== item.metaImage);
+    for (const value of [item.url, item.metaImage, ...additionalImages]) {
       if (typeof value !== 'string' || new URL(value).protocol !== 'https:') {
         throw new Error(`Invalid ChatGPT product URL: ${item.merchantId}`);
       }
@@ -208,7 +210,12 @@ export const renderChatGPTProductFeed = (items) => {
       url: item.url,
       brand: 'Luvia Creations',
       seller_name: 'Luvia Creations',
+      seller_url: `${ORIGIN}/`,
+      return_policy: `${ORIGIN}/return-policy/`,
+      ...(item.category?.trim() ? { product_category: item.category.trim() } : {}),
+      ...(item.materials?.trim() ? { material: item.materials.trim() } : {}),
       image_url: item.metaImage,
+      ...(additionalImages.length ? { additional_image_urls: additionalImages } : {}),
       availability: item.inStock ? 'in_stock' : 'out_of_stock',
       price: `${regularPrice.toFixed(2)} INR`,
       ...(regularPrice > item.price ? { sale_price: `${item.price.toFixed(2)} INR` } : {}),

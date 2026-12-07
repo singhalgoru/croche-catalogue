@@ -17,7 +17,7 @@ an India-based handmade crochet brand.
 - Reuse saved material and supplier names when recording purchases.
 - Discover Luvia products on Pinterest.
 - See recent Instagram photos and videos on the homepage and in a searchable gallery.
-- Share the product catalogue for discovery on ChatGPT.
+- Share product categories, recorded materials and additional photos in the catalogue feed for ChatGPT discovery.
 - Leave a Google review for Luvia.
 - Optionally monitor real-user page performance.
 
