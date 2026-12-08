@@ -95,6 +95,16 @@ it('saves category image and hotspots atomically and preserves the old URL for c
   await saveSeasonalCategory('Festive', ['p1'], true, 'Reviewed.', false, cover, spots);
   expect(rpc.mock.calls.at(-1)?.[1]).toMatchObject({ selected_product_ids: ['p1'], category_hotspots: spots });
 });
+it('validates and saves a short description atomically with the category', async () => {
+  rpc.mockResolvedValue({ data: '', error: null });
+  await expect(saveCategoryContent('Toys', '', '', [], null, true, false, Array(21).fill('word').join(' '))).rejects.toThrow('20 words');
+  expect(rpc).not.toHaveBeenCalled();
+  await saveCategoryContent('Toys', 'Overview', '', [], null, true, false, '  Short description.  ');
+  expect(rpc).toHaveBeenCalledWith('save_category_content_with_summary', {
+    category_name: 'Toys', category_overview: 'Overview', category_cover_image: '', category_hotspots: [],
+    selected_product_ids: null, show_category: true, feature_in_ticker: false, category_summary: 'Short description.',
+  });
+});
 it('rejects invalid marker counts, coordinates and missing covers before saving', async () => {
   for (const spots of [
     Array(7).fill({ productId: 'p1', x: 50, y: 50 }),

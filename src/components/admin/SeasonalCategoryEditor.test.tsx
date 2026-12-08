@@ -54,7 +54,7 @@ it('saves existing products and visibility without editing their primary categor
   fireEvent.click(screen.getByLabelText('Flower · Decor · Unpublished (not shown to shoppers)'));
   fireEvent.click(screen.getByLabelText('Show this seasonal category in the shop'));
   fireEvent.click(screen.getByRole('button', { name: 'Save seasonal category' }));
-  await waitFor(() => expect(saveSeasonalCategory).toHaveBeenCalledWith('Navaratri', ['rose', 'flower'], false, '', false, '', []));
+  await waitFor(() => expect(saveSeasonalCategory).toHaveBeenCalledWith('Navaratri', ['rose', 'flower'], false, '', false, '', [], ''));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(changed).toHaveBeenCalledOnce();
 });
@@ -69,7 +69,7 @@ it('generates an editable overview draft without automatically publishing it', a
   fireEvent.change(screen.getByLabelText('Category overview'), { target: { value: 'Reviewed overview.' } });
   fireEvent.click(screen.getByLabelText('Feature this category in the clickable store ticker'));
   fireEvent.click(screen.getByRole('button', { name: 'Save seasonal category' }));
-  await waitFor(() => expect(saveSeasonalCategory).toHaveBeenCalledWith('Navaratri', ['rose'], true, 'Reviewed overview.', true, '', []));
+  await waitFor(() => expect(saveSeasonalCategory).toHaveBeenCalledWith('Navaratri', ['rose'], true, 'Reviewed overview.', true, '', [], ''));
 });
 it('keeps selections and shows an explicit save error', async () => {
   vi.mocked(saveSeasonalCategory).mockRejectedValue(new Error('Unable to save seasonal category: Offline'));
@@ -117,7 +117,7 @@ it('previews a new cover, uploads on save and preserves the uploaded draft after
   fireEvent.click(screen.getByRole('button', { name: 'Save seasonal category' }));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(uploadSeasonalCategoryImage).toHaveBeenCalledExactlyOnceWith(file);
-  expect(saveSeasonalCategory).toHaveBeenLastCalledWith('Navaratri', ['rose'], true, '', false, image, []);
+  expect(saveSeasonalCategory).toHaveBeenLastCalledWith('Navaratri', ['rose'], true, '', false, image, [], '');
 });
 
 it('removes an existing cover only when the category is saved', async () => {
@@ -127,7 +127,7 @@ it('removes an existing cover only when the category is saved', async () => {
   expect(screen.queryByAltText('Navaratri cover preview')).toBeNull();
   expect(saveSeasonalCategory).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Save seasonal category' }));
-  await waitFor(() => expect(saveSeasonalCategory).toHaveBeenCalledWith('Navaratri', ['rose'], true, '', false, '', []));
+  await waitFor(() => expect(saveSeasonalCategory).toHaveBeenCalledWith('Navaratri', ['rose'], true, '', false, '', [], ''));
 });
 
 it('reports upload failure without saving the category or losing the selected file', async () => {
@@ -206,9 +206,22 @@ it('saves a regular category image and hotspot without changing product membersh
   fireEvent.click(screen.getByRole('button', { name: 'Add at centre' }));
   fireEvent.change(screen.getByLabelText('Horizontal % for hotspot 1'), { target: { value: '25' } });
   fireEvent.click(screen.getByRole('button', { name: 'Save category content' }));
-  await waitFor(() => expect(saveCategoryContent).toHaveBeenCalledWith('Charms', '', cover, [{ productId: 'rose', x: 25, y: 50 }]));
+  await waitFor(() => expect(saveCategoryContent).toHaveBeenCalledWith('Charms', '', cover, [{ productId: 'rose', x: 25, y: 50 }], null, true, false, ''));
   await waitFor(() => expect(close).toHaveBeenCalledOnce());
   expect(saveSeasonalCategory).not.toHaveBeenCalled();
+});
+
+it('edits the collection card description and enforces the word limit before saving', async () => {
+  render(<SeasonalCategoryEditor category={{ name: 'Toys', priority: 1 }} onChanged={vi.fn().mockResolvedValue(undefined)} onClose={vi.fn()} />);
+  const field = screen.getByLabelText('Short category description');
+  expect(field).toHaveProperty('value', 'Handmade crochet characters and keepsakes.');
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Save category content' })).toHaveProperty('disabled', false));
+  fireEvent.change(field, { target: { value: Array(21).fill('crochet').join(' ') } });
+  expect(screen.getByText(/21 \/ 20 words/)).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Save category content' })).toHaveProperty('disabled', true);
+  fireEvent.change(field, { target: { value: 'New short description.' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Save category content' }));
+  await waitFor(() => expect(saveCategoryContent).toHaveBeenCalledWith('Toys', '', '', [], null, true, false, 'New short description.'));
 });
 
 it('clears hotspots when the cover is replaced and when their seasonal product is removed', async () => {

@@ -314,13 +314,13 @@ test('checkout signup with password activates the same cart owner, shows the nam
   await signup.getByLabel('Password', { exact: true }).fill('Crochet2026');
   await signup.getByLabel('Confirm password').fill('Crochet2027');
   await signup.getByRole('button', { name: 'Create account' }).click();
-  await expect(page.getByRole('alert')).toContainText('Passwords do not match');
+  await expect(accountDialog.getByRole('alert')).toContainText('Passwords do not match');
   await signup.getByLabel('Confirm password').fill('Crochet2026');
   await signup.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Signup verification requested' })).toBeVisible();
   await page.getByLabel('Email verification code').fill('000000');
   await page.getByRole('button', { name: 'Verify email', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('invalid verification code');
+  await expect(accountDialog.getByRole('alert')).toContainText('invalid verification code');
   await page.getByLabel('Email verification code').fill('123456');
   await page.getByRole('button', { name: 'Verify email', exact: true }).click();
   await expect(accountDialog).toHaveCount(0);
@@ -353,6 +353,11 @@ test('checkout signup with password activates the same cart owner, shows the nam
   const openingBox = (await accountDialog.boundingBox())!;
   finishAccountLoad();
   await expect(accountDialog.getByRole('group', { name: 'Saved addresses' })).toBeVisible();
+  const accountGreeting = accountDialog.getByText('Hello, Customer', { exact: true });
+  const signedInEmail = accountDialog.getByText('Signed-in email:').locator('..');
+  await expect(accountGreeting).toBeVisible();
+  await expect(signedInEmail).toContainText('buyer@example.test');
+  expect((await accountGreeting.boundingBox())!.y).toBeLessThan((await signedInEmail.boundingBox())!.y);
   await expect(accountDialog.getByText('Loading addresses…', { exact: true })).toHaveCount(0);
   const loadedBox = (await accountDialog.boundingBox())!;
   expect(Math.abs(loadedBox.y - openingBox.y)).toBeLessThan(1);
@@ -462,7 +467,7 @@ test('checkout signup with password activates the same cart owner, shows the nam
   await signIn.getByLabel('Account email').fill('buyer@example.test');
   await signIn.getByLabel('Password', { exact: true }).fill('wrong-password1');
   await signIn.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Email or password is incorrect');
+  await expect(accountDialog.getByRole('alert')).toContainText('Email or password is incorrect');
   await signIn.getByLabel('Password', { exact: true }).fill('Crochet2028');
   await signIn.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
@@ -509,7 +514,7 @@ test('checkout signup with password activates the same cart owner, shows the nam
   await signIn.getByLabel('Account email').fill('buyer@example.test');
   await signIn.getByLabel('Password', { exact: true }).fill('Crochet2026');
   await signIn.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByRole('alert')).toContainText('Email or password is incorrect');
+  await expect(accountDialog.getByRole('alert')).toContainText('Email or password is incorrect');
   await signIn.getByLabel('Password', { exact: true }).fill('Crochet2030');
   await signIn.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);

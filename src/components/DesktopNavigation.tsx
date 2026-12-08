@@ -93,7 +93,7 @@ export default function DesktopNavigation({
           </form>
           <div className="mt-4 grid grid-cols-2 gap-2">
             {featured && <a href={collectionPath(featured)} className="flex min-h-12 items-center rounded-xl bg-mustard px-3 text-sm font-bold text-cocoa hover:bg-mustard/80 focus-visible:outline-2 focus-visible:outline-cocoa">{collectionDisplayName(featured)}</a>}
-            <a href="/crochet-gift-guide/" className="flex min-h-12 items-center rounded-xl bg-white px-3 text-sm font-bold text-cocoa hover:bg-cocoa/5 focus-visible:outline-2 focus-visible:outline-cocoa">Gift Ideas</a>
+            <a href="/style-guide/" className="flex min-h-12 items-center rounded-xl bg-white px-3 text-sm font-bold text-cocoa hover:bg-cocoa/5 focus-visible:outline-2 focus-visible:outline-cocoa">Guides</a>
           </div>
           {collections.length > 0 && <section className="mt-5" aria-labelledby={`${id}-collections`}>
             <h2 id={`${id}-collections`} className="px-3 text-xs font-bold uppercase tracking-wider text-cocoa/65">Shop by collection</h2>

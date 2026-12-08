@@ -77,6 +77,7 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
           <a href="/collections/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Explore collections</a>
           <a href="/bestsellers/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Bestsellers</a>
           <a href="/featured/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Featured products</a>
+          <a href="/style-guide/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Style guide</a>
           <a href="/crochet-gift-guide/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Crochet gift guide</a>
           <a href="/customer-love/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">Customer Love</a>
           <a href="/about/" className="inline-flex min-h-11 items-center underline-offset-4 hover:text-mustard hover:underline">About &amp; contact</a>

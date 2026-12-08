@@ -13,6 +13,7 @@ interface CategoryRow {
   visible?: boolean;
   seasonal_category_products?: { product_id: string }[];
   overview?: string;
+  short_description?: string | null;
   featured_ticker?: boolean;
   cover_image_url?: string;
   image_hotspots?: CategoryHotspot[];
@@ -80,7 +81,7 @@ export async function fetchCategorySettings(fresh = false): Promise<CategorySett
     const client = await requireSupabase();
     const { data, error } = await client
       .from('categories')
-      .select('name, sort_order, is_seasonal, visible, overview, featured_ticker, cover_image_url, image_hotspots, seasonal_category_products(product_id), subcollections(id,slug,title,description,visible,meta_title,questions,cover_image_url,subcollection_products(product_id))')
+      .select('*, seasonal_category_products(product_id), subcollections(id,slug,title,description,visible,meta_title,questions,cover_image_url,subcollection_products(product_id))')
       .order('sort_order')
       .order('name');
     if (error) throw new Error(`Unable to load categories: ${error.message}`);
@@ -94,6 +95,7 @@ export async function fetchCategorySettings(fresh = false): Promise<CategorySett
     visible: category.visible ?? true,
     productIds: category.seasonal_category_products?.map(item => item.product_id) ?? [],
     overview: category.overview ?? '',
+    shortDescription: category.short_description ?? null,
     featuredTicker: category.featured_ticker ?? false,
     coverImage: category.cover_image_url ?? '',
     imageHotspots: category.image_hotspots ?? [],
@@ -159,8 +161,8 @@ export async function removeSeasonalCategoryImages(images: string[]): Promise<vo
   await deleteImagesFromR2(paths);
 }
 
-export async function saveSeasonalCategory(name: string, productIds: string[], visible: boolean, overview = '', featuredTicker = false, coverImage?: string, imageHotspots?: CategoryHotspot[]): Promise<string> {
-  if (imageHotspots !== undefined) return saveCategoryContent(name, overview, coverImage ?? '', imageHotspots, productIds, visible, featuredTicker);
+export async function saveSeasonalCategory(name: string, productIds: string[], visible: boolean, overview = '', featuredTicker = false, coverImage?: string, imageHotspots?: CategoryHotspot[], shortDescription?: string): Promise<string> {
+  if (imageHotspots !== undefined) return saveCategoryContent(name, overview, coverImage ?? '', imageHotspots, productIds, visible, featuredTicker, shortDescription);
   if (countOverviewWords(overview) > 90) throw new Error('Keep the category overview to 90 words or fewer.');
   const client = await requireSupabase();
   const { data, error } = await client.rpc('save_seasonal_category', {
@@ -175,9 +177,12 @@ export async function saveSeasonalCategory(name: string, productIds: string[], v
 
 export async function saveCategoryContent(
   name: string, overview: string, coverImage: string, imageHotspots: CategoryHotspot[],
-  productIds: string[] | null = null, visible = true, featuredTicker = false,
+  productIds: string[] | null = null, visible = true, featuredTicker = false, shortDescription?: string,
 ): Promise<string> {
   if (countOverviewWords(overview) > 90) throw new Error('Keep the category overview to 90 words or fewer.');
+  if (shortDescription !== undefined && (countOverviewWords(shortDescription) > 20 || shortDescription.length > 500)) {
+    throw new Error('Keep the short description to 20 words and 500 characters or fewer.');
+  }
   if (imageHotspots.length > 6 || imageHotspots.some(spot => !spot.productId || (spot.variantId !== undefined && !spot.variantId)
     || !Number.isFinite(spot.x) || !Number.isFinite(spot.y)
     || spot.x < 0 || spot.x > 100 || spot.y < 0 || spot.y > 100)) {
@@ -185,10 +190,11 @@ export async function saveCategoryContent(
   }
   if (!coverImage && imageHotspots.length) throw new Error('Upload a category image before adding hotspots.');
   const client = await requireSupabase();
-  const { data, error } = await client.rpc('save_category_content', {
+  const { data, error } = await client.rpc(shortDescription === undefined ? 'save_category_content' : 'save_category_content_with_summary', {
     category_name: name, category_overview: overview, category_cover_image: coverImage,
     category_hotspots: imageHotspots, selected_product_ids: productIds,
     show_category: visible, feature_in_ticker: featuredTicker,
+    ...(shortDescription !== undefined ? { category_summary: shortDescription.trim() } : {}),
   });
   if (error) throw new Error(`Unable to save category content: ${error.message}`);
   if (typeof data !== 'string') throw new Error('Category storage returned an invalid save confirmation. Refresh before retrying.');

@@ -17,8 +17,9 @@ interface Props {
   onContinue?: (profile: DeliveryDetails | null) => void;
   onModeChange?: (mode: 'signup' | 'signin') => void;
   signedIn?: boolean;
+  accountName?: string | null;
 }
-export default function CustomerAccount({ initialEmail = '', initialDetails, canSignUp, initialMode, onGuest, onContinue, onModeChange, signedIn = false }: Props) {
+export default function CustomerAccount({ initialEmail = '', initialDetails, canSignUp, initialMode, onGuest, onContinue, onModeChange, signedIn = false, accountName }: Props) {
   const [email, setEmail] = useState(initialEmail);
   const [details, setDetails] = useState(() => initialDetails ?? emptyDeliveryDetails());
   const [profile, setProfile] = useState<DeliveryDetails | null>(null);
@@ -69,9 +70,10 @@ export default function CustomerAccount({ initialEmail = '', initialDetails, can
   );
   return (
     <section className="rounded-xl border border-cocoa/20 bg-white p-3 text-sm text-cocoa" aria-label="Customer account">
-      <h3 className="font-semibold">{account ? 'Your addresses' : 'Optional email account'}</h3>
       {account ? <>
+        {accountName && <p className="font-heading text-lg font-bold">Hello, {accountName}</p>}
         <p className="mt-2 break-all text-sm"><span className="font-semibold">Signed-in email: </span>{account}</p>
+        <h3 className="mt-3 font-semibold">Your addresses</h3>
         <AddressBook accountEmail={account} onDefaultChange={setProfile} />
         <a href={`${import.meta.env.BASE_URL}?account=orders`}
           className="mt-3 inline-flex min-h-11 items-center rounded-full bg-cocoa px-5 py-2 font-semibold text-white">
@@ -87,6 +89,7 @@ export default function CustomerAccount({ initialEmail = '', initialDetails, can
         {onContinue && <button type="button" disabled={busy} className="mt-3 block w-full rounded-full bg-cocoa px-4 py-3 font-semibold text-white"
           onClick={() => onContinue(profile)}>Continue to delivery details</button>}
       </> : <>
+        <h3 className="font-semibold">Optional email account</h3>
         <p className="mt-1 text-xs text-cocoa/70">Creating an account is optional. Sign in for saved addresses and order history, or verify your email to activate a new account.</p>
         {offer?.enabled && canSignUp && <p className="mt-3 rounded-xl border border-mustard/40 bg-mustard/10 p-3 font-semibold">
           Sign up and get {offer.percent}% off your first order. Minimum spend, discount cap and expiry apply; review the welcome offer at checkout.

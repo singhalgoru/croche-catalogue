@@ -38,6 +38,7 @@ test('footer destinations stay correct and the desktop footer is compact', async
   const expected: Record<string, string> = {
     '/collections/': 'Explore our handmade collections',
     ...Object.fromEntries(productCollections.map(collection => [collection.path, collection.title])),
+    '/style-guide/': 'Crochet Style Guide',
     '/crochet-gift-guide/': storeContent.giftGuide.title,
     '/customer-love/': 'Customer Love', '/about/': `${storeContent.brandStory.title}™`,
     '/faq/': 'Ordering, delivery & care FAQ', '/bulk-orders/': 'Bulk Orders & Corporate Gifting',
@@ -82,10 +83,14 @@ test('policy contents links reach readable sections without changing pages', asy
 
 test('gajra styling guide shows its featured photo and clear sections without mobile overflow', async ({ page }) => {
   const state = await installMockSupabase(page);
-  state.products[0].name = 'OG Mogra Gajra';
+  state.products[0].name = 'Rose Gajra';
+  state.products[0].public_slug = 'ivory-rose-gajra';
   await page.goto('/how-to-style-crochet-gajra/');
-  await expect(page.getByRole('img', { name: 'OG Mogra Gajra styling inspiration' })).toBeVisible();
   const article = contentArticles.find(item => item.path === '/how-to-style-crochet-gajra/')!;
+  await expect(page.getByRole('img', { name: article.heroImage!.alt })).toBeVisible();
+  await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', article.heroImage!.src);
+  await expect.poll(async () => page.locator('script[type="application/ld+json"]').first().evaluate(node => JSON.parse(node.textContent!)['@type'])).toBe('Article');
+  await expect(page.getByRole('heading', { name: 'Gajra styling questions' })).toBeVisible();
   for (const section of article.sections!) {
     await expect(page.getByRole('heading', { name: section.title, exact: true })).toBeVisible();
     for (const link of section.links) {
@@ -93,6 +98,68 @@ test('gajra styling guide shows its featured photo and clear sections without mo
     }
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('style hub links to finished guides with no empty destinations or horizontal overflow', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  state.products[0].name = 'Mogra Gajra';
+  state.products[0].public_slug = 'og-mogra-gajra';
+  await page.goto('/style-guide/');
+  await expect(page.getByRole('heading', { level: 1, name: 'Crochet Style Guide' })).toBeVisible();
+  await expect(page).toHaveTitle('Crochet Style Guide: How to Wear Handmade Pieces | Luvia');
+  await expect.poll(async () => page.locator('script[type="application/ld+json"]').first().evaluate(node => JSON.parse(node.textContent!)['@type'])).toBe('CollectionPage');
+  const guides = page.getByRole('navigation', { name: 'Explore guides' });
+  await expect(guides.getByRole('link')).toHaveCount(2);
+  await expect(guides.getByRole('img', { name: 'Crochet gajra worn in a bun' })).toBeVisible();
+  await expect(guides.getByRole('link', { name: /Gift guide: by budget and occasion/ })).toHaveAttribute('href', '/crochet-gift-guide/');
+  await expect(page.getByRole('navigation', { name: 'Explore by occasion' }).getByRole('link')).toHaveCount(4);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await guides.getByRole('link', { name: /How to style a crochet gajra/ }).click();
+  await expect(page).toHaveURL(/\/how-to-style-crochet-gajra\/$/);
+  await expect(page.getByRole('heading', { name: 'Mogra around a bun' })).toBeVisible();
+});
+
+test('style hub stays useful without JavaScript or catalogue photos', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport: { width: 320, height: 640 } });
+  try {
+    const page = await context.newPage();
+    await page.route('**/style-guide/', route => route.fulfill({
+      contentType: 'text/html', body: buildContentPages([], '919205907350').get('/style-guide/')!,
+    }));
+    await page.goto('/style-guide/');
+    const guides = page.getByRole('navigation', { name: 'Explore guides' });
+    await expect(guides.getByRole('link')).toHaveCount(2);
+    await expect(guides.getByRole('link', { name: /How to style a crochet gajra/ })).toHaveAttribute('href', '/how-to-style-crochet-gajra/');
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  } finally {
+    await context.close();
+  }
+});
+
+test('prerendered gajra photo fits its column without JavaScript', async ({ browser, baseURL }) => {
+  const context = await browser.newContext({ javaScriptEnabled: false, baseURL, viewport: { width: 320, height: 640 } });
+  try {
+    const page = await context.newPage();
+    const rose = toProduct({
+      id: 'rose', public_slug: 'ivory-rose-gajra', name: 'Rose Gajra', category: 'Hair Accessories',
+      description: 'Crochet rose gajra.', price: 449, in_stock: true,
+      image_url: 'https://images.luviacreations.com/products/admin/rose.webp', product_variants: [],
+    });
+    await page.route('**/how-to-style-crochet-gajra/', route => route.fulfill({
+      contentType: 'text/html', body: buildContentPages([rose], '919205907350').get('/how-to-style-crochet-gajra/')!,
+    }));
+    await page.goto('/how-to-style-crochet-gajra/');
+    const article = contentArticles.find(item => item.path === '/how-to-style-crochet-gajra/')!;
+    const image = await page.getByRole('img', { name: article.heroImage!.alt }).boundingBox();
+    expect(image).not.toBeNull();
+    expect(image!.height).toBeCloseTo(image!.width, 0);
+    expect(image!.height).toBeLessThan(320);
+    const header = page.getByRole('banner');
+    await expect(header.locator('a[href="/style-guide/"]')).toHaveCount(1);
+    await expect(header.locator('a[href="/privacy-policy/"]')).toHaveCount(0);
+  } finally {
+    await context.close();
+  }
 });
 
 test('gift guide is readable in initial HTML without JavaScript', async ({ browser, baseURL }) => {
@@ -273,12 +340,12 @@ test('gift guide is reachable from navigation and links to current gift collecti
   await installMockSupabase(page);
   await page.goto('/');
   await page.getByRole('button', { name: 'Open navigation' }).click();
-  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', {
-    name: page.viewportSize()!.width < 640 ? 'Crochet gift guide' : 'Gift Ideas',
-  }).click();
+  await page.getByRole('navigation', { name: 'Main navigation' }).getByRole('link', { name: 'Guides' }).click();
+  await expect(page).toHaveURL(/\/style-guide\/$/);
+  await page.getByRole('navigation', { name: 'Explore guides' }).getByRole('link', { name: /Gift guide: by budget and occasion/ }).click();
   await expect(page).toHaveURL(/\/crochet-gift-guide\/$/);
   await expect(page.getByRole('heading', { level: 1, name: storeContent.giftGuide.title })).toBeVisible();
-  await expect(page).toHaveTitle(`${storeContent.giftGuide.title} | Luvia Creations`);
+  await expect(page).toHaveTitle(storeContent.giftGuide.metaTitle);
   await expect(page.locator('meta[name="description"]')).toHaveAttribute('content', storeContent.giftGuide.description);
   const main = page.getByRole('main');
   await expect(main.getByRole('link', { name: 'Enquire about bulk orders and corporate gifting' })).toHaveAttribute('href', '/bulk-orders/');
@@ -290,12 +357,13 @@ test('gift guide is reachable from navigation and links to current gift collecti
 
 for (const guide of [
   { name: 'gift guide', path: storeContent.giftGuide.path, links: 11 },
-  { name: 'gajra styling guide', path: '/how-to-style-crochet-gajra/', links: 9 },
+  { name: 'gajra styling guide', path: '/how-to-style-crochet-gajra/', links: 13 },
 ]) test(`every ${guide.name} content link reaches its page or specific section`, async ({ page }) => {
   const state = await installMockSupabase(page);
   if (guide.name === 'gajra styling guide') {
     const gajra = state.products[0];
     gajra.name = 'OG Mogra Gajra';
+    gajra.public_slug = 'og-mogra-gajra';
     gajra.category = 'Hair Accessories';
     state.categories.push('Hair Accessories');
     state.categorySettings['Hair Accessories'] = { priority: 40 };
@@ -303,15 +371,25 @@ for (const guide of [
       product_variants: gajra.product_variants.map(variant =>
         ({ ...variant, id: `${variant.id}-rose`, product_id: 'rose-gajra' })) };
     state.products.push(rose);
+    for (const [slug, name, category] of [
+      ['lilac-ruffle-scrunchie', 'Ruffle Scrunchie', 'Hair Accessories'],
+      ['red-rose-bun-pin', 'Red Rose Bun Pin', 'Hair Accessories'],
+      ['rose-tassel-hair-clip', 'Rose Tassel Hair Clip', 'Hair Accessories'],
+      ['bell-anklet', 'Bell Anklet', 'Anklets'],
+    ]) state.products.push({ ...gajra, id: slug, name, category, public_slug: slug,
+      product_variants: gajra.product_variants.map(variant => ({ ...variant, id: `${variant.id}-${slug}`, product_id: slug })) });
+    state.categories.push('Anklets');
+    state.categorySettings.Anklets = { priority: 50 };
   }
   await page.goto(guide.path);
   await expect(page.locator('main article a')).toHaveCount(guide.links);
   const links = await page.locator('main article a').evaluateAll(nodes =>
     nodes.map(node => ({ label: node.getAttribute('aria-label') ?? node.textContent!.trim(), href: node.getAttribute('href')! })));
-  for (const link of links) {
+  for (const [index, link] of links.entries()) {
     await page.goto(guide.path);
     const destination = new URL(link.href, page.url());
-    await page.locator('main article').getByRole('link', { name: link.label, exact: true }).click();
+    await expect(page.locator('main article a')).toHaveCount(guide.links);
+    await page.locator('main article a').nth(index).click();
     await expect(page).toHaveURL(destination.href);
     await expect(page.locator('main h1')).toBeVisible();
     if (destination.pathname === '/p/og-mogra-gajra/') await expect(page.locator('main h1')).toHaveText('OG Mogra Gajra');

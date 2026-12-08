@@ -9,6 +9,7 @@ import CategoryShareButton from './CategoryShareButton';
 import CategoryLook from './CategoryLook';
 import storeContent from '../content/storeContent.json';
 import contentArticles from '../content/contentArticles.json';
+import styleGuide from '../content/styleGuide.json';
 import { productImageProtection } from '../utils/imageProtection';
 import policies from '../content/policies.json';
 import bulkOrders from '../content/bulkOrders.json';
@@ -36,10 +37,11 @@ import type { Testimonial } from '../services/customerLove';
 import { readTestimonialSlug } from '../utils/testimonialLink';
 import { getBoundedMetaTitle } from '../utils/productMetaTitle.js';
 import { getBoundedMetaDescription, getCollectionMetaDescription } from '../utils/metaDescription.js';
-import { getProductImageUrl } from '../utils/productImageUrl';
+import { getProductCardSrcSet, getProductImageUrl } from '../utils/productImageUrl';
 import { getCategoryImage } from '../utils/categoryImage.js';
 import BudgetGiftGuide from './BudgetGiftGuide';
-import GiftPicks from './GiftPicks';
+import GiftPicks, { GiftPickList } from './GiftPicks';
+import { getGiftPicks } from '../utils/giftPicks';
 import { InstagramIcon, MailIcon, WhatsAppIcon } from './SocialIcons';
 import InstagramFeed from './InstagramFeed';
 import { instagramPageTitle, instagramPageDescription, instagramPageIntro } from '../utils/instagramContent.js';
@@ -98,9 +100,10 @@ export default function StorePages({
   const isAbout = requestedPath === '/about/';
   const isInstagramPage = requestedPath === '/from-instagram/';
   const isGiftGuide = requestedPath === storeContent.giftGuide.path;
+  const isStyleGuide = requestedPath === styleGuide.path;
   const article = contentArticles.find(item => item.path.replace(/\/?$/, '/') === requestedPath);
-  const articleHeroHref = article?.sections?.[0]?.links[0]?.href;
-  const articleHeroProduct = articleHeroHref ? products.find(product => toProductPageUrl(product).endsWith(articleHeroHref)) : undefined;
+  const isGajraGuide = article?.path === '/how-to-style-crochet-gajra/';
+  const articleHeroImage = article?.heroImage;
   const isCustomerLove = requestedPath === '/customer-love/';
   const storySlug = readTestimonialSlug(requestedPath) ?? undefined;
   const isStory = storySlug !== undefined;
@@ -164,7 +167,7 @@ export default function StorePages({
   const description = focusedCollection?.description ?? limitCategoryOverview(selectedCategory?.overview || (category ? Object.hasOwn(descriptions, category) ? descriptions[category]
     : `Explore ${category} from Luvia Creations. View handmade designs, product details and available variants.` : ''));
   const title = productCollection?.title ?? policy?.title ?? (isStory ? story ? `Customer story from ${story.display_name}` : story === null ? 'Customer story unavailable' : 'Customer story'
-    : isCustomerLove ? 'Customer Love' : isGiftGuide ? storeContent.giftGuide.title : isInstagramPage ? instagramPageTitle : article?.title ?? (isInternationalQuote ? internationalQuote.title : isArtisans ? artisanOnboarding.title : isSearch ? 'Search products' : isBulkOrders ? bulkOrders.title : isAbout ? storeContent.brandStory.title
+    : isCustomerLove ? 'Customer Love' : isStyleGuide ? styleGuide.title : isGiftGuide ? storeContent.giftGuide.title : isInstagramPage ? instagramPageTitle : article?.title ?? (isInternationalQuote ? internationalQuote.title : isArtisans ? artisanOnboarding.title : isSearch ? 'Search products' : isBulkOrders ? bulkOrders.title : isAbout ? storeContent.brandStory.title
     : pathname.startsWith('/faq') ? 'Ordering, delivery & care FAQ'
       : isCollection ? category ? focusedCollection?.title ?? collectionPageTitle(category) : 'Collection unavailable'
         : 'Explore our handmade collections'));
@@ -206,7 +209,7 @@ export default function StorePages({
       trackPageView();
       return;
     }
-    document.title = article?.metaTitle || productCollection?.metaTitle || (isGiftGuide ? storeContent.giftGuide.metaTitle
+    document.title = article?.metaTitle || productCollection?.metaTitle || (isStyleGuide ? styleGuide.metaTitle : isGiftGuide ? storeContent.giftGuide.metaTitle
       : focusedCollection && category ? focusedCollection.metaTitle || getBoundedMetaTitle(focusedCollection.title) : category && collectionMetaTitle(category) || getBoundedMetaTitle(title));
     const canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
     if (canonical) canonical.href = `${window.location.origin}${requestedPath}`;
@@ -216,8 +219,8 @@ export default function StorePages({
       robots.content = 'noindex,follow';
       if (!robots.isConnected) document.head.append(robots);
     }
-    if (productCollection || policy || isBulkOrders || isInternationalQuote || isAbout || isArtisans || isCustomerLove || isGiftGuide || isInstagramPage || article) {
-      const metaDescription = productCollection?.metaDescription ?? policy?.description ?? (article?.description ?? (isGiftGuide ? storeContent.giftGuide.description : isInstagramPage ? instagramPageDescription : isCustomerLove ? 'Customer stories and handmade moments, shared with permission by Luvia Creations customers.' : isInternationalQuote ? internationalQuote.description : isArtisans ? artisanOnboarding.description : isAbout ? storeContent.brandStory.description : bulkOrders.description));
+    if (productCollection || policy || isBulkOrders || isInternationalQuote || isAbout || isArtisans || isCustomerLove || isStyleGuide || isGiftGuide || isInstagramPage || article) {
+      const metaDescription = productCollection?.metaDescription ?? policy?.description ?? (article?.description ?? (isStyleGuide ? styleGuide.description : isGiftGuide ? storeContent.giftGuide.description : isInstagramPage ? instagramPageDescription : isCustomerLove ? 'Customer stories and handmade moments, shared with permission by Luvia Creations customers.' : isInternationalQuote ? internationalQuote.description : isArtisans ? artisanOnboarding.description : isAbout ? storeContent.brandStory.description : bulkOrders.description));
       for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[name="description"], meta[property="og:description"], meta[name="twitter:description"]')) meta.content = isBulkOrders ? getBoundedMetaDescription(metaDescription) : metaDescription;
       for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:title"], meta[name="twitter:title"]')) meta.content = document.title;
     }
@@ -256,6 +259,27 @@ export default function StorePages({
       const robots = document.querySelector<HTMLMetaElement>('meta[name="robots"]');
       if (robots) robots.content = 'index, follow, max-image-preview:large';
     }
+    if (isStyleGuide || article) {
+      const image = articleHeroImage?.src ?? (isStyleGuide ? new URL(styleGuide.preview.image, window.location.origin).href : undefined);
+      if (image) {
+        for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]')) {
+          meta.content = new URL(image, window.location.origin).href;
+        }
+      }
+      const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+      if (ogUrl) ogUrl.content = `${window.location.origin}${requestedPath}`;
+      const schema = document.querySelector<HTMLScriptElement>('script[type="application/ld+json"]');
+      if (schema) schema.textContent = JSON.stringify({
+        '@context': 'https://schema.org', '@type': isStyleGuide ? 'CollectionPage' : 'Article',
+        name: title, description: isStyleGuide ? styleGuide.description : article?.description,
+        url: `${window.location.origin}${requestedPath}`,
+        breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
+          { '@type': 'ListItem', position: 1, name: 'Home', item: `${window.location.origin}/` },
+          ...(isGajraGuide ? [{ '@type': 'ListItem', position: 2, name: 'Style Guide', item: `${window.location.origin}${styleGuide.path}` }] : []),
+          { '@type': 'ListItem', position: isGajraGuide ? 3 : 2, name: title, item: `${window.location.origin}${requestedPath}` },
+        ] },
+      });
+    }
     if (isCollection || isCollectionsHub) {
       const ogUrl = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
       if (ogUrl) ogUrl.content = `${window.location.origin}${requestedPath}`;
@@ -282,7 +306,7 @@ export default function StorePages({
     }
     if (incomingCollection && category) window.history.replaceState(null, '', focusedCollection ? subcollectionPath(focusedCollection) : collectionPath(category));
     trackPageView();
-  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, focusedCollection, hasCatalogueSnapshot, incomingCollection, isAbout, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, products]);
+  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, focusedCollection, hasCatalogueSnapshot, incomingCollection, isAbout, isStyleGuide, isGajraGuide, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, articleHeroImage, products]);
 
   const categoryLinks = (
     <nav aria-label="Explore collections">
@@ -312,6 +336,7 @@ export default function StorePages({
     <main className={`mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 text-cocoa ${isSearch ? 'pb-6 sm:py-6' : 'py-6'}`}>
       <nav aria-label="Breadcrumb" className={`${isSearch ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-3 text-sm`}><a href="/" className="inline-flex min-h-11 min-w-11 items-center underline">Home</a>
         {isCollection && <a href="/collections/" className="underline">Collections</a>}
+        {isGajraGuide && <a href={styleGuide.path} className="underline">Style Guide</a>}
         {isStory && <a href="/customer-love/" className="underline">Customer Love</a>}<span aria-current="page">{title}</span></nav>
       <h1 className={`font-heading text-3xl font-bold ${isSearch ? 'sr-only sm:not-sr-only' : ''}`}>
         {isInstagramPage && <span className="mr-2 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(45deg,#feda75_0%,#fa7e1e_25%,#d62976_50%,#962fbf_75%,#4f5bd5_100%)] align-middle text-white" aria-hidden="true">
@@ -358,7 +383,47 @@ export default function StorePages({
       </article>}
       {loadError && !isArtisans && <CatalogueNotice message={loadError} onRetry={onRetry} />}
       {isLoading && !isArtisans && <p role="status">Checking the latest collections and availability…</p>}
-      {policy ? null : isInstagramPage ? <><p className="max-w-3xl leading-relaxed">{instagramPageIntro}</p><InstagramFeed products={products} presentation="gallery" /></> : isGiftGuide ? <article className="space-y-8">
+      {policy ? null : isInstagramPage ? <><p className="max-w-3xl leading-relaxed">{instagramPageIntro}</p><InstagramFeed products={products} presentation="gallery" /></> : isStyleGuide ? <article className="space-y-8">
+        <section className="rounded-3xl border border-mustard/40 bg-mustard/10 p-5 sm:p-8">
+          <h2 className="font-heading text-2xl font-bold sm:text-3xl">{styleGuide.heading}</h2>
+          {styleGuide.intro.map(paragraph => <p key={paragraph} className="mt-4 max-w-3xl leading-relaxed">{paragraph}</p>)}
+          <p className="mt-4 text-xs text-cocoa/70">Updated {styleGuide.updated}</p>
+        </section>
+        <nav aria-label="Explore guides" className="grid gap-4 sm:grid-cols-2">
+          {styleGuide.tiles.map(tile => {
+            const product = products.find(item => item.publicSlug === tile.imageSlug);
+            const image = product?.image || tile.imageSrc;
+            return <a key={tile.path} href={tile.path} className="group overflow-hidden rounded-2xl border border-mustard/50 bg-white focus-visible:outline-2 focus-visible:outline-cocoa">
+              <span className="block aspect-square bg-cream">
+                <img src={getProductImageUrl(image, 480)} alt={tile.imageAlt}
+                  srcSet={getProductCardSrcSet(image)} sizes="(min-width: 640px) 50vw, 100vw"
+                  width={480} height={480} loading="lazy" decoding="async" {...productImageProtection} className="h-full w-full object-contain" />
+              </span>
+              <span className="block p-5"><span className="block font-heading text-xl font-bold group-hover:underline">{tile.title}</span>
+                <span className="mt-2 block text-sm">{tile.teaser}</span></span>
+            </a>;
+          })}
+        </nav>
+        <section className="grid gap-5 rounded-2xl border border-mustard/40 bg-white p-5 sm:grid-cols-2" aria-label="Gajra guide preview">
+          <img src={styleGuide.preview.image} alt={styleGuide.preview.imageAlt} width={1200} height={630}
+            loading="lazy" decoding="async" className="w-full rounded-xl object-cover" {...productImageProtection} />
+          <div><h2 className="font-heading text-2xl font-bold">{styleGuide.preview.title}</h2>
+            <ol className="mt-3 list-decimal space-y-2 pl-5">{styleGuide.preview.steps.map(step => <li key={step}>{step}</li>)}</ol>
+            <a href={styleGuide.preview.path} className="mt-4 inline-block underline">Read the full guide</a>
+          </div>
+        </section>
+        <section>
+          <h2 className="font-heading text-2xl font-bold">Explore by occasion</h2>
+          <nav aria-label="Explore by occasion" className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-4">
+            {styleGuide.occasions.map(occasion => <a key={occasion.title} href={occasion.path} className="rounded-2xl border border-mustard/50 bg-white p-4 hover:underline">
+              <span className="block font-semibold">{occasion.title}</span><span className="mt-1 block text-sm">{occasion.text}</span>
+            </a>)}
+          </nav>
+        </section>
+        <p className="text-sm">Product images may include AI-styled imagery. <a className="underline" href="/faq/#product-imagery">About product imagery</a></p>
+        <aside className="rounded-2xl bg-cocoa p-5 text-cream"><p>{styleGuide.closing}</p>
+          <a href={getGeneralWhatsAppLink()} className="mt-3 inline-flex min-h-11 items-center font-semibold underline">Message us on WhatsApp</a></aside>
+      </article> : isGiftGuide ? <article className="space-y-8">
         <section aria-label="Thoughtful gifts, without the guesswork" className="rounded-3xl border border-mustard/40 bg-mustard/10 p-5 sm:p-8">
           <p className="text-xs font-bold uppercase tracking-[0.18em] text-cocoa/65">A little thought. A lot of love.</p>
           <h2 className="mt-3 font-heading text-2xl font-bold sm:text-3xl">Thoughtful gifts, without the guesswork</h2>
@@ -404,18 +469,25 @@ export default function StorePages({
           ? <BudgetGiftGuide article={article} products={products} showCatalogue={showCatalogue}
             onAddToCart={onAddToCart} isCartBusy={isCartBusy || isLoading || Boolean(loadError)} getCartQuantity={getCartQuantity} bestsellerIds={bestsellers.ids} />
           : <section aria-label="Handmade florals, styled your way"
-            className={`grid overflow-hidden rounded-3xl border border-mustard/40 bg-mustard/10 ${articleHeroProduct?.image ? 'md:grid-cols-2' : ''}`}>
+            className={`grid overflow-hidden rounded-3xl border border-mustard/40 bg-mustard/10 ${articleHeroImage ? 'md:grid-cols-2' : ''}`}>
             <div className="flex flex-col justify-center space-y-4 p-5 sm:p-8">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-cocoa/65">The finishing touch</p>
               <h2 className="font-heading text-2xl font-bold sm:text-3xl">Handmade florals, styled your way</h2>
               <p className="max-w-2xl leading-relaxed">{article.intro}</p>
               <p className="text-sm text-cocoa/70">For wedding mornings, festive evenings and little moments worth dressing up for.</p>
             </div>
-            {articleHeroProduct?.image && <figure className="m-0 aspect-[4/3] overflow-hidden md:aspect-square">
-              <img src={getProductImageUrl(articleHeroProduct.image, 1080)} alt={`${articleHeroProduct.name} styling inspiration`}
-                width={1080} height={1080} {...productImageProtection} className="h-full w-full object-cover" />
+            {articleHeroImage && <figure className="m-0 bg-cream p-4">
+              <img src={articleHeroImage.src} alt={articleHeroImage.alt}
+                width={960} height={960} {...productImageProtection} className="aspect-square w-full object-contain" />
+              <figcaption className="mt-2 text-xs">Product images may include AI-styled imagery. <a className="underline" href="/faq/#product-imagery">About product imagery</a></figcaption>
             </figure>}
           </section>}
+        {'sections' in article && showCatalogue && (() => {
+          const picks = getGiftPicks(products, ['og-mogra-gajra', 'ivory-rose-gajra']);
+          return picks.length ? <section className="rounded-2xl border border-mustard/40 bg-white p-5">
+            <h2 className="font-heading text-xl font-bold">Shop the gajras</h2><GiftPickList picks={picks} />
+          </section> : null;
+        })()}
         {'sections' in article && article.sections?.map((section, index) => <section key={section.title}
           className="grid gap-4 rounded-3xl border border-cocoa/10 bg-white p-5 sm:p-7 md:grid-cols-[0.7fr_1.3fr]">
           <div>
@@ -424,12 +496,24 @@ export default function StorePages({
           </div>
           <div className="space-y-4">
             {section.paragraphs.map(paragraph => <p key={paragraph} className="text-sm leading-relaxed text-cocoa/85">{paragraph}</p>)}
+            {section.steps.length > 0 && <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">{section.steps.map(step => <li key={step}>{step}</li>)}</ol>}
+            <figure className="m-0 max-w-md">
+              <img src={section.image.src} alt={section.image.alt} width={960} height={960} loading="lazy" decoding="async" {...productImageProtection} className="aspect-square w-full rounded-xl object-contain" />
+              <figcaption className="mt-2 text-xs">{section.image.caption} · Styled image</figcaption>
+            </figure>
             <nav aria-label={`${section.title} links`} className="flex flex-wrap gap-2">
               {section.links.map(link => <a key={link.href} href={link.href} className="inline-flex min-h-11 items-center rounded-full border border-cocoa/20 px-4 py-2 text-sm font-semibold hover:bg-mustard/10">{link.label}</a>)}
             </nav>
           </div>
         </section>)}
+        {article.faq && <section className="rounded-3xl border border-cocoa/10 bg-white p-5 sm:p-7">
+          <h2 className="font-heading text-2xl font-bold">Gajra styling questions</h2>
+          {article.faq.map(item => <div key={item.question} className="mt-5">
+            <h3 className="font-semibold">{item.question}</h3><p className="mt-1 text-sm leading-relaxed">{item.answer}</p>
+          </div>)}
+        </section>}
         <nav aria-label="Related guides" className="flex flex-wrap gap-4 rounded-2xl border border-mustard/40 bg-mustard/10 p-5 text-sm">
+          <a href={styleGuide.path} className="inline-flex min-h-11 items-center underline">{styleGuide.title}</a>
           <a href={storeContent.giftGuide.path} className="inline-flex min-h-11 items-center underline">{storeContent.giftGuide.title}</a>
           {contentArticles.filter(item => item.path !== article.path).map(item =>
             <a key={item.path} href={item.path} className="inline-flex min-h-11 items-center underline">{item.title}</a>)}

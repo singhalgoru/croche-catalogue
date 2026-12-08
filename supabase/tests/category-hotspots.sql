@@ -33,6 +33,21 @@ begin
   if previous <> '' or (select image_hotspots from public.categories where name=fixture.regular_name) <> spots then
     raise exception 'FAIL: regular category cover/hotspots not saved.';
   end if;
+  perform public.save_category_content_with_summary(fixture.regular_name,'Reviewed.',image,spots,null,true,false,'  Short card text.  ');
+  if (select short_description from public.categories where name=fixture.regular_name) <> 'Short card text.' then
+    raise exception 'FAIL: short category description was not saved.';
+  end if;
+  begin
+    perform public.save_category_content_with_summary(fixture.regular_name,'Changed.',image,spots,null,true,false,
+      (select string_agg('word', ' ') from generate_series(1,21)));
+    raise exception 'FAIL: long short description accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'The short description must contain at most 20 words and 500 characters.' then raise; end if;
+  end;
+  if (select overview from public.categories where name=fixture.regular_name) <> 'Reviewed.'
+    or (select short_description from public.categories where name=fixture.regular_name) <> 'Short card text.' then
+    raise exception 'FAIL: invalid description changed saved content.';
+  end if;
   if exists (select 1 from public.product_variants where product_id = fixture.product_id) then
     perform public.save_category_content(fixture.regular_name,'',image,
       jsonb_build_array(jsonb_build_object('productId',fixture.product_id,'variantId',
@@ -111,6 +126,12 @@ do $$ begin
   begin
     perform public.save_category_content((select regular_name from hotspot_fixture),'','', '[]'::jsonb);
     raise exception 'FAIL: password-only admin saved hotspots.';
+  exception when raise_exception then
+    if sqlerrm <> 'Catalogue administrator access is required.' then raise; end if;
+  end;
+  begin
+    perform public.save_category_content_with_summary((select regular_name from hotspot_fixture),'','', '[]'::jsonb,null,true,false,'No access');
+    raise exception 'FAIL: password-only admin saved a short description.';
   exception when raise_exception then
     if sqlerrm <> 'Catalogue administrator access is required.' then raise; end if;
   end;

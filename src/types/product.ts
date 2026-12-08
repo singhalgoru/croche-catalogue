@@ -27,6 +27,7 @@ export interface CategorySettings {
   visible?: boolean;
   productIds?: string[];
   overview?: string;
+  shortDescription?: string | null;
   featuredTicker?: boolean;
   coverImage?: string;
   imageHotspots?: CategoryHotspot[];

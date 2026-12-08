@@ -2,44 +2,81 @@
   {
     "path": "/how-to-style-crochet-gajra/",
     "title": "How to Style a Crochet Gajra for Weddings and Festivals",
-    "metaTitle": "How to Style a Crochet Gajra | Luvia",
-    "description": "A practical guide to choosing and styling a handmade crochet gajra, with product details, fit and delivery checks for weddings and festivals.",
-    "intro": "A crochet gajra brings a handmade floral detail to a wedding or festival hairstyle. Start with the design and attachment that suit your hairstyle, then confirm the current product details, colour and dispatch timing before ordering.",
+    "metaTitle": "How to Style a Crochet Gajra: Bun Looks for Weddings | Luvia",
+    "description": "How to style a crochet mogra or rose gajra on a bun, with saree, lehenga and kurta ideas for weddings and festivals. Reusable, handmade in India.",
+    "intro": "A crochet gajra brings a handmade floral detail to a bun. Try a full ring of mogra blooms or frame one side with roses, then pair your look with a saree, lehenga or kurta.",
+    "heroImage": {
+      "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/af15c088-b884-4245-8bea-774486e2517b-w960.webp",
+      "alt": "Styled image: back view of a woman in red with white crochet roses around a low bun"
+    },
     "sections": [
       {
-        "title": "Choose a design for the hairstyle",
+        "title": "Rose gajra to frame a bun",
         "paragraphs": [
-          "For the OG Mogra Gajra, first arrange your hair in a bun. Place the blooms along the outside of the bun, then wrap the green vine around it, positioning the flowers where you want them visible.",
-          "Adjust the placement gently without pulling on the crochet stitches. The product photo above shows the OG Mogra design; confirm how to secure your piece before wearing it. For braids or open hair, check whether the selected design is suitable, as attachments vary."
+          "Try ivory roses with a colourful lehenga, or a red option as a contrast with a lighter saree."
         ],
+        "steps": [
+          "Make a low or high bun and secure the hairstyle.",
+          "Place the curved row of roses along the edge of the bun, either across the top or to one side.",
+          "Use suitable hair pins to hold the piece in place, keeping the flowers visible and the stitches free of tension."
+        ],
+        "image": {
+          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/6484043b-c98c-4c68-ae63-2850ebc1be38-w960.webp",
+          "alt": "Styled image of ivory and crimson crochet roses framing a bun",
+          "caption": "Rose gajra framing a bun"
+        },
         "links": [
-          { "href": "/p/og-mogra-gajra/", "label": "View the OG Mogra Gajra" },
           { "href": "/p/ivory-rose-gajra/", "label": "View the Rose Gajra" }
         ]
       },
       {
-        "title": "Coordinate colour and occasion",
+        "title": "Mogra around a bun",
         "paragraphs": [
-          "Ivory, white and red flowers can complement different outfit colours, but screen previews are only a guide. Check the current product photos and available variants, and ask about a colour change before ordering. Customisation depends on the design and must be confirmed, including any price or timing change.",
-          "For a coordinated look, compare the gajra with the outfit and other accessories in natural light. A handmade piece may have small variations; use the product page for the confirmed materials and details."
+          "Pair the mogra look with a saree for a wedding morning or a kurta for a festive gathering."
         ],
+        "steps": [
+          "Gather your hair into a bun and secure the hairstyle.",
+          "Place the blooms along the outside of the bun and gently wrap the green vine around it.",
+          "Arrange the flowers where you want them visible and secure the piece with suitable hair pins without pulling on the crochet stitches."
+        ],
+        "image": {
+          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/034711b2-93ec-411e-8420-8157d8ae8253-w960.webp",
+          "alt": "Styled image of white crochet mogra blooms around a bun",
+          "caption": "Mogra gajra placed around the outside of a bun"
+        },
         "links": [
-          { "href": "/collections/hair-accessories/", "label": "Browse Hair Accessories" },
-          { "href": "/about/#contact-luvia", "label": "Ask Luvia about customisation" }
+          { "href": "/p/og-mogra-gajra/", "label": "View the Mogra Gajra" }
         ]
       },
       {
-        "title": "Plan for fit, care and delivery",
+        "title": "Make the look your own",
         "paragraphs": [
-          "Review the selected product's dimensions, materials and care instructions before ordering. If a detail is missing, ask Luvia rather than estimating from a styled photo. Follow the care guidance on the product page and store the piece so it is not snagged or compressed.",
-          "For orders within India, dispatch is within five days or earlier; dispatch is the handover to the courier, not the delivery date. Check the current delivery estimate and final checkout total, especially if the gajra is needed for a specific event."
+          "For a quieter everyday look, choose a simple bun and let the flowers be the main accessory. For a festive outfit, pick up a colour from your jewellery or clothing.",
+          "Our featured mogra and rose designs are made for buns. For a braid or open hair, choose a piece suited to that hairstyle rather than assuming every attachment works the same way."
         ],
+        "steps": [],
+        "image": {
+          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/af15c088-b884-4245-8bea-774486e2517b-w960.webp",
+          "alt": "Styled image of a white rose gajra with a red outfit",
+          "caption": "Rose gajra styled with a red outfit"
+        },
         "links": [
-          { "href": "/faq/#materials-sizing-care", "label": "Read materials, sizing and care" },
-          { "href": "/faq/#dispatch-delivery", "label": "Read dispatch and delivery information" },
-          { "href": "/return-policy/", "label": "Read the return and refund policy" }
+          { "href": "/p/lilac-ruffle-scrunchie/", "label": "Ruffle scrunchie" },
+          { "href": "/p/red-rose-bun-pin/", "label": "Red Rose Bun Pin" },
+          { "href": "/p/rose-tassel-hair-clip/", "label": "Rose Tassel Hair Clip" },
+          { "href": "/collections/anklets/", "label": "Anklets" },
+          { "href": "/collections/hair-accessories/", "label": "More from Hair Accessories" }
         ]
       }
+    ],
+    "faq": [
+      { "question": "Can I wear a crochet gajra in open hair or a braid?", "answer": "Our featured mogra and rose gajras are made for buns. For braids or open hair, choose a piece designed for that hairstyle, such as our boho braids or rose tassel hair clip." },
+      { "question": "How do I keep it in place?", "answer": "Make your bun first, then lay the gajra along the outside edge and secure it with suitable hair pins. Avoid pulling on the flower stitches." },
+      { "question": "Is a crochet gajra different from a fresh one?", "answer": "Fresh flowers have their own fragrance and eventually wilt. A crochet gajra is reusable and does not wilt like fresh flowers." },
+      { "question": "How do I care for it?", "answer": "The mogra and rose gajra product pages currently advise handwashing with mild shampoo. Check the latest care instructions on your chosen product page before washing." },
+      { "question": "How long will a crochet gajra last?", "answer": "A crochet gajra can be worn again, but its lifespan depends on how it is used and cared for. We cannot promise a fixed lifespan." },
+      { "question": "Which colour should I choose?", "answer": "Ivory and white roses suit colourful lehengas, while red can contrast with a lighter saree. Mogra pairs with sarees and kurtas. Check the available colours on each product page, and message us about other shades." },
+      { "question": "How long does delivery take for a wedding?", "answer": "India orders dispatch within five days of receipt or earlier. Delivery after dispatch depends on the destination; contact us with your event date for an estimate before ordering." }
     ]
   },
   {

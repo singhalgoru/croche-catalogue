@@ -593,7 +593,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     "<p>Discover thoughtfully crafted crochet accessories, gifts, toys and decor by Luvia<sup>™</sup>. Handmade in India and shipped nationwide and internationally.</p>",
     `<nav aria-label="Shop and gift ideas"><a href="/#products">${escapeHtml(storeContent.homepage.shopLabel)}</a><span class="shell-desktop-collections"> · <a href="/collections/">Browse collections</a></span> · <a href="${storeContent.giftGuide.path}">${escapeHtml(storeContent.homepage.giftLabel)}</a></nav>`,
     '</header>',
-    '<details class="shell-navigation"><summary>Browse Luvia</summary><nav aria-label="Main navigation"><a href="/">Shop all</a> · <a href="/search/">Search products</a> · <a href="/collections/">Collections</a> · <a href="/crochet-gift-guide/">Crochet gift guide</a> · <a href="/customer-love/">Customer Love</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a></nav></details>',
+    '<details class="shell-navigation"><summary>Browse Luvia</summary><nav aria-label="Main navigation"><a href="/">Shop all</a> · <a href="/search/">Search products</a> · <a href="/collections/">Collections</a> · <a href="/style-guide/">Guides</a> · <a href="/customer-love/">Customer Love</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a></nav></details>',
     '<main>',
     `<h2 id="products">Explore the Luvia Crochet Collection</h2><p>${escapeHtml(
       `The catalogue has ${products.length} handmade crochet products across ${categories.length} categories: ${categories.join(', ')}. Add your favourites to the cart, review delivery and pay securely online.`,
@@ -883,7 +883,7 @@ const fetchProducts = async (supabaseUrl, anonKey) =>
 
 export const fetchBootstrapCategories = async (supabaseUrl, anonKey) => {
   const endpoint = new URL('/rest/v1/categories', supabaseUrl);
-  endpoint.searchParams.set('select', 'name,sort_order,is_seasonal,visible,overview,featured_ticker,cover_image_url,image_hotspots,seasonal_category_products(product_id),subcollections(id,slug,title,description,visible,meta_title,questions,cover_image_url,subcollection_products(product_id))');
+  endpoint.searchParams.set('select', '*,seasonal_category_products(product_id),subcollections(id,slug,title,description,visible,meta_title,questions,cover_image_url,subcollection_products(product_id))');
   endpoint.searchParams.set('order', 'sort_order.asc,name.asc');
   const response = await fetch(endpoint, { headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}` } });
   if (!response.ok) throw new Error(`Unable to load bootstrap categories: ${response.status} ${response.statusText}`);
@@ -892,7 +892,7 @@ export const fetchBootstrapCategories = async (supabaseUrl, anonKey) => {
   return rows.map(row => ({ name: row.name, priority: row.sort_order,
     isSeasonal: row.is_seasonal ?? false, visible: row.visible ?? true,
     productIds: row.seasonal_category_products?.map(item => item.product_id) ?? [],
-    overview: row.overview ?? '', featuredTicker: row.featured_ticker ?? false, coverImage: row.cover_image_url ?? '', imageHotspots: row.image_hotspots ?? [],
+    overview: row.overview ?? '', shortDescription: row.short_description ?? null, featuredTicker: row.featured_ticker ?? false, coverImage: row.cover_image_url ?? '', imageHotspots: row.image_hotspots ?? [],
     subcollections: (row.subcollections ?? []).map(item => ({ id: item.id, slug: item.slug, title: item.title, description: item.description,
       visible: item.visible, metaTitle: item.meta_title, questions: item.questions, coverImage: item.cover_image_url,
       productIds: (item.subcollection_products ?? []).map(product => product.product_id) })) }))

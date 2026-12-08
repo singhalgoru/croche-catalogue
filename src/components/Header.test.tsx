@@ -27,7 +27,7 @@ describe('Header', () => {
     expect(drawer.getAttribute('aria-modal')).toBe('true');
     expect(document.body.style.overflow).toBe('hidden');
     expect(within(navigation).getByRole('link', { name: 'Winter Special' }).getAttribute('href')).toBe('/collections/winter-special/');
-    expect(within(navigation).getByRole('link', { name: 'Gift Ideas' }).getAttribute('href')).toBe('/crochet-gift-guide/');
+    expect(within(navigation).getByRole('link', { name: 'Guides' }).getAttribute('href')).toBe('/style-guide/');
     expect(within(navigation).queryByRole('link', { name: 'Wearables' })).toBeNull();
     fireEvent.click(within(navigation).getByRole('button', { name: 'View all collections' }));
     expect(within(navigation).getByRole('link', { name: 'Wearables' })).toBeTruthy();

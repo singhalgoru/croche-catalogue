@@ -11,6 +11,7 @@ import {
   estimateProductPrice,
 } from './priceDiscovery';
 import { publishProduct } from '../../services/products';
+import { createCategory } from '../../services/categories';
 import type { Category, Product } from '../../types/product';
 import VariantDraftFields from './VariantDraftFields';
 import {
@@ -40,11 +41,12 @@ import {
 interface Props {
   categories: Category[];
   onPublished: () => Promise<void>;
+  onCategoryCreated: (name: Category) => void;
 }
 
 const DRAFT_SAVE_DELAY_MS = 400;
 
-export default function ProductUploadForm({ categories, onPublished }: Props) {
+export default function ProductUploadForm({ categories, onPublished, onCategoryCreated }: Props) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [pricingDraftVersion, setPricingDraftVersion] = useState(0);
   const [draft, setDraft] = useState<ProductDraft>(EMPTY_DRAFT);
@@ -65,6 +67,31 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
   const [showDrafts, setShowDrafts] = useState(false);
   const [draftBusy, setDraftBusy] = useState(false);
   const [draftError, setDraftError] = useState<string | null>(null);
+  const [showNewCategory, setShowNewCategory] = useState(false);
+  const [newCategory, setNewCategory] = useState('');
+  const [categoryBusy, setCategoryBusy] = useState(false);
+  const [categoryError, setCategoryError] = useState<string | null>(null);
+
+  const addCategory = async () => {
+    const name = newCategory.trim();
+    if (name.length < 2 || name.length > 50) {
+      setCategoryError('Category names must contain between 2 and 50 characters.');
+      return;
+    }
+    setCategoryBusy(true);
+    setCategoryError(null);
+    try {
+      await createCategory(name);
+      onCategoryCreated(name);
+      setDraft(current => ({ ...current, category: name }));
+      setNewCategory('');
+      setShowNewCategory(false);
+    } catch (error) {
+      setCategoryError(error instanceof Error ? error.message : 'Unable to create the category.');
+    } finally {
+      setCategoryBusy(false);
+    }
+  };
 
   useEffect(() => {
     let cancelled = false;
@@ -213,7 +240,7 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
 
   const submitProduct = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isAnalyzing || isPublishing || draftBusy || createdProduct) return;
+    if (isAnalyzing || isPublishing || draftBusy || categoryBusy || createdProduct) return;
     const category = categories.includes(draft.category) ? draft.category : categories[0];
     if (!category) {
       setErrorMessage('Create at least one category before publishing a product.');
@@ -370,7 +397,7 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
         </span>
       </button>
       {isExpanded && (
-        <AdminDialog title="Add product" busy={isAnalyzing || isPublishing || draftBusy} onClose={() => setIsExpanded(false)}>
+        <AdminDialog title="Add product" busy={isAnalyzing || isPublishing || draftBusy || categoryBusy} onClose={() => setIsExpanded(false)}>
         {createdProduct ? <div id="add-product-panel" className="space-y-4 p-3 sm:p-5">
           <p role="status" className="text-sm text-green-800">{successMessage}</p>
           <h2 className="font-heading text-xl font-bold text-cocoa">Add a making video for {createdProduct.name}</h2>
@@ -399,7 +426,7 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
           className="space-y-4 border-t border-mustard/30 p-3 sm:space-y-6 sm:p-5"
           onSubmit={submitProduct}
         >
-      <fieldset disabled={draftBusy} className="contents">
+      <fieldset disabled={draftBusy || categoryBusy} className="contents">
       <p className="text-sm text-cocoa/70"><RequiredMark /> Required fields. Price is required only when shown in the catalogue. Closing keeps your draft.</p>
       <button type="button" disabled={!isDraftLoaded || draftBusy || isAnalyzing || isPublishing || isProductDraftEmpty(draft, variants)}
         onClick={() => void saveExplicitDraft()}
@@ -479,7 +506,8 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
               className="mt-1 w-full rounded-xl border border-mustard/60 px-3 py-2"
             />
           </label>
-          <label className="text-sm font-semibold text-cocoa">
+          <div className="text-sm font-semibold text-cocoa">
+          <label>
             Category <RequiredMark />
             <select
               value={selectedCategory}
@@ -494,6 +522,24 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
               ))}
             </select>
           </label>
+          <button type="button" disabled={categoryBusy || isPublishing || isAnalyzing}
+            onClick={() => { setShowNewCategory(current => !current); setCategoryError(null); }}
+            className="mt-2 text-sm underline">Add a new category</button>
+          {showNewCategory && <div className="mt-2 space-y-2">
+            <label className="block">New category name
+              <input value={newCategory} maxLength={50} disabled={categoryBusy}
+                onChange={event => setNewCategory(event.target.value)}
+                className="mt-1 w-full rounded-xl border border-mustard/60 px-3 py-2" />
+            </label>
+            <button type="button" disabled={categoryBusy || isPublishing || isAnalyzing}
+              onClick={() => { void addCategory(); }}
+              className="rounded-full border border-cocoa/30 px-4 py-2 disabled:opacity-60">
+              {categoryBusy ? 'Adding…' : 'Create and select category'}
+            </button>
+            {categoryError && <p role="alert" className="text-red-700">{categoryError}</p>}
+            <p className="text-xs font-normal text-cocoa/70">The category is created immediately, even if the product is not published.</p>
+          </div>}
+          </div>
           <div className="text-sm font-semibold text-cocoa md:col-span-2">
             <label htmlFor="new-product-description">Description <RequiredMark /></label>
             <RichTextEditor
@@ -600,7 +646,7 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
           preview the processed result privately and publish the video separately.
           Video and music files are selected after saving, not stored in this unsaved product draft.
         </p>
-        <button type="submit" disabled={categories.length === 0 || isAnalyzing || isPublishing}
+        <button type="submit" disabled={categories.length === 0 || isAnalyzing || isPublishing || categoryBusy}
           className="mt-3 min-h-11 rounded-full border border-cocoa/30 px-4 py-2 text-sm font-semibold disabled:opacity-60">
           Publish product then add video
         </button>
@@ -628,7 +674,7 @@ export default function ProductUploadForm({ categories, onPublished }: Props) {
         )}
         <button
           type="submit"
-          disabled={categories.length === 0 || isAnalyzing || isPublishing}
+          disabled={categories.length === 0 || isAnalyzing || isPublishing || categoryBusy}
           className="mt-5 w-full rounded-full bg-cocoa py-2.5 font-semibold text-cream disabled:cursor-not-allowed disabled:opacity-60"
         >
           {isPublishing ? 'Publishing…' : `Publish product with ${variants.length} variant${

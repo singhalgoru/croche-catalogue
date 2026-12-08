@@ -135,8 +135,11 @@ it('shows address details, My orders and Change password without inline history'
   vi.mocked(fetchCustomerProfile).mockResolvedValue(signupDetails);
   vi.mocked(fetchCustomerAddresses).mockResolvedValue([{ id: 'address', details: signupDetails, isDefault: true }]);
   const onContinue = vi.fn();
-  render(<CustomerAccount canSignUp onContinue={onContinue} />);
+  render(<CustomerAccount canSignUp onContinue={onContinue} accountName="Buyer" />);
   expect(await screen.findByText('12 Test Street, Delhi, Delhi, 110001, India')).toBeTruthy();
+  const greeting = screen.getByText('Hello, Buyer');
+  const email = screen.getByText('Signed-in email:').parentElement!;
+  expect(greeting.compareDocumentPosition(email) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
   expect(screen.getByRole('link', { name: 'My orders' }).getAttribute('href')).toBe('/?account=orders');
   expect(screen.queryByRole('region', { name: 'Your orders' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Set or change password' })).toBeNull();
@@ -146,6 +149,11 @@ it('shows address details, My orders and Change password without inline history'
   expect(screen.queryByText(/Verified email:/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Continue to delivery details' }));
   expect(onContinue).toHaveBeenCalledWith(signupDetails);
+});
+it('does not show a greeting for a signed-out customer', async () => {
+  render(<CustomerAccount canSignUp accountName="Buyer" />);
+  await screen.findByText('Optional email account');
+  expect(screen.queryByText('Hello, Buyer')).toBeNull();
 });
 it('offers guest checkout and states that guests lose the welcome reward', async () => {
   vi.mocked(fetchWelcomeOffer).mockResolvedValue({ enabled: true, percent: 10, maxDiscountRupees: 100, minimumSubtotalRupees: 500, validDays: 30 });

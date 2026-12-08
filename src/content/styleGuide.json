@@ -1,0 +1,45 @@
+{
+  "path": "/style-guide/",
+  "title": "Crochet Style Guide",
+  "metaTitle": "Crochet Style Guide: How to Wear Handmade Pieces | Luvia",
+  "description": "Ideas for styling crochet gajras and hair accessories for weddings, festivals and everyday looks. Handmade by Luvia in India.",
+  "heading": "How to wear handmade, for the moments that matter",
+  "updated": "December 2026",
+  "intro": [
+    "A crochet gajra for a wedding morning. A scrunchie that makes a plain ponytail feel festive. Anklets for garba night, a charm that changes a bag. Handmade pieces are easiest to love when you can picture them in your own day.",
+    "Explore styling ideas and find pieces for your own outfits and occasions. Each guide links to the products featured, so you can check their current options and details.",
+    "Pick a place to start."
+  ],
+  "closing": "Not sure what suits you? Message us on WhatsApp with the outfit or occasion and we'll suggest a piece.",
+  "preview": {
+    "title": "A quick gajra bun",
+    "image": "/images/style-guide-share.jpg",
+    "imageAlt": "Styled image of crochet mogra blooms around a bun",
+    "steps": ["Make and secure your bun.", "Place the blooms around the bun.", "Pin the gajra in place without pulling the stitches."],
+    "path": "/how-to-style-crochet-gajra/"
+  },
+  "occasions": [
+    { "title": "Wedding", "text": "Bun looks with a crochet gajra.", "path": "/how-to-style-crochet-gajra/" },
+    { "title": "Festival", "text": "Explore handmade anklets for festive outfits.", "path": "/collections/anklets/" },
+    { "title": "Everyday", "text": "Find scrunchies and other hair accessories.", "path": "/collections/hair-accessories/" },
+    { "title": "Gifting", "text": "Choose a handmade gift by budget and occasion.", "path": "/crochet-gift-guide/" }
+  ],
+  "tiles": [
+    {
+      "path": "/how-to-style-crochet-gajra/",
+      "title": "How to style a crochet gajra",
+      "teaser": "Bun looks for weddings, festivals and everyday outfits.",
+      "imageSlug": "og-mogra-gajra",
+      "imageSrc": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/034711b2-93ec-411e-8420-8157d8ae8253.webp",
+      "imageAlt": "Crochet gajra worn in a bun"
+    },
+    {
+      "path": "/crochet-gift-guide/",
+      "title": "Gift guide: by budget and occasion",
+      "teaser": "Explore handmade crochet gifts by budget and occasion.",
+      "imageSlug": "bunny-toy",
+      "imageSrc": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/81077c98-507a-40db-b602-1705a35d28b8.webp",
+      "imageAlt": "Handmade crochet gifts by occasion and budget"
+    }
+  ]
+}

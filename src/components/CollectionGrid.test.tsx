@@ -18,3 +18,12 @@ it('deters saving both collection photo layers while preserving collection navig
     expect(image.style.userSelect).toBe('none');
   }
 });
+
+it('prefers the saved card description and allows it to be blank', () => {
+  const product = { ...products[0], category: 'Decor' };
+  const { rerender } = render(<CollectionGrid categories={[{ name: 'Decor', priority: 1, shortDescription: 'Fresh handmade details.' }]} products={[product]} />);
+  expect(screen.getByText('Fresh handmade details.')).toBeTruthy();
+  rerender(<CollectionGrid categories={[{ name: 'Decor', priority: 1, shortDescription: '' }]} products={[product]} />);
+  expect(screen.queryByText('Fresh handmade details.')).toBeNull();
+  expect(screen.queryByText('Crochet flowers, coasters and home accents.')).toBeNull();
+});

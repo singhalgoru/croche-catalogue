@@ -31,7 +31,7 @@ test('admin creates a seasonal category, selects existing products and hides it 
       await route.fulfill({ status: 201 });
     } else await route.fulfill({ json: categories });
   });
-  await page.route('**/rest/v1/rpc/save_category_content', async route => {
+  await page.route('**/rest/v1/rpc/save_category_content_with_summary', async route => {
     const body = route.request().postDataJSON();
     const category = categories.find(item => item.name === body.category_name)!;
     category.visible = body.show_category;
@@ -40,6 +40,7 @@ test('admin creates a seasonal category, selects existing products and hides it 
     category.seasonal_category_products = body.selected_product_ids.map((product_id: string) => ({ product_id }));
     await route.fulfill({ json: '' });
   });
+
   await page.route('**/functions/v1/analyze-product', route => {
     expect(route.request().postDataJSON()).toEqual({ mode: 'category-overview', categoryName: 'Navaratri' });
     return route.fulfill({ json: { overview: 'Explore handmade rose charms in our Navaratri collection.' } });
@@ -138,4 +139,33 @@ test('admin creates a seasonal category, selects existing products and hides it 
   await page.goto('./');
   await expect(page.getByRole('button', { name: 'Navaratri', exact: true })).toHaveCount(0);
   await expect(page.getByRole('article', { name: 'Product: Rose Charm' })).toBeVisible();
+});
+
+test('admin can add a category from a product and edit a collection card description', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  await page.goto('./#admin');
+  await page.getByLabel('Email', { exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await page.getByRole('button', { name: 'Add product', exact: false }).click();
+  const dialog = page.getByRole('dialog', { name: 'Add product' });
+  await dialog.getByLabel('Product name').fill('Draft item');
+  await dialog.getByRole('button', { name: 'Add a new category' }).click();
+  await dialog.getByLabel('New category name').fill('Hats');
+  await dialog.getByRole('button', { name: 'Create and select category' }).click();
+  await expect(dialog.getByRole('combobox', { name: /^Category/ })).toHaveValue('Hats');
+  await expect(dialog.getByLabel('Product name')).toHaveValue('Draft item');
+  expect(state.categories).toContain('Hats');
+  await dialog.getByRole('button', { name: 'Close Add product' }).click();
+  await goToAdminSection(page, 'Settings');
+  await page.getByRole('button', { name: /Manage categories/ }).click();
+  const category = page.locator('#category-management-content > div.grid > div').filter({ has: page.getByText('Charms', { exact: true }) });
+  await category.getByRole('button', { name: 'Edit image & overview' }).click();
+  const editor = page.getByRole('region', { name: 'Products in Charms' });
+  await editor.getByLabel('Short category description').fill('Small handmade charms.');
+  await editor.getByRole('button', { name: 'Save category content' }).click();
+  await expect(editor).toHaveCount(0);
+  expect(state.categorySettings.Charms.shortDescription).toBe('Small handmade charms.');
+  await page.goto('/collections/');
+  await expect(page.getByRole('link', { name: 'Charms', exact: true })).toContainText('Small handmade charms.');
 });

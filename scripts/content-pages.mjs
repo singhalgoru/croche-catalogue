@@ -5,6 +5,7 @@ import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
 import artisanOnboarding from '../src/content/artisanOnboarding.json' with { type: 'json' };
 import internationalQuote from '../src/content/internationalQuote.json' with { type: 'json' };
 import contentArticles from '../src/content/contentArticles.json' with { type: 'json' };
+import styleGuide from '../src/content/styleGuide.json' with { type: 'json' };
 import { collectionBreadcrumbList, collectionDisplayName, collectionMetaTitle, collectionPageTitle, collectionPath } from '../src/utils/collectionLink.js';
 import { limitCategoryOverview } from '../src/utils/categoryOverview.js';
 import { getCategoryHotspots, getCategoryImage } from '../src/utils/categoryImage.js';
@@ -18,16 +19,17 @@ import { instagramProductIds } from '../supabase/functions/_shared/instagramProd
 import { richTextToPlainText } from '../src/utils/richText.ts';
 import { PRODUCT_DETAIL_FIELDS } from '../src/utils/productDetails.ts';
 import { getGiftBandItems, getGiftPicks, giftPairings, giftShippingMessage } from '../src/utils/giftPicks.ts';
+import { getProductCardSrcSet } from '../src/utils/productImageUrl.ts';
 import { publicSubcollections, subcollectionPath, subcollectionProducts, subcollectionTileImages } from '../src/utils/focusedCollections.ts';
 export { collectionPath };
 
 const ORIGIN = 'https://luviacreations.com';
 const descriptions = storeContent.collectionDescriptions;
 
-const navigation = () => '<a href="/">Shop all</a><a href="/search/">Search products</a><a href="/collections/">Collections</a><a href="/bestsellers/">Bestsellers</a><a href="/featured/">Featured products</a><a href="/crochet-gift-guide/">Crochet gift guide</a><a href="/customer-love/">Customer Love</a><a href="/from-instagram/">From Instagram</a><a href="/about/">About &amp; contact</a><a href="/faq/">Ordering FAQ</a><a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a>'
+const navigation = () => '<a href="/">Shop all</a><a href="/search/">Search products</a><a href="/collections/">Collections</a><a href="/bestsellers/">Bestsellers</a><a href="/featured/">Featured products</a><a href="/style-guide/">Guides</a><a href="/crochet-gift-guide/">Crochet gift guide</a><a href="/customer-love/">Customer Love</a><a href="/from-instagram/">From Instagram</a><a href="/about/">About &amp; contact</a><a href="/faq/">Ordering FAQ</a><a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a>'
   + `<a href="${internationalQuote.path}">International quotes</a>`
   + policies.map(policy => `<a href="${policy.path}">${escapeHtml(policy.title)}</a>`).join('');
-export const renderSiteHeader = () => `<a class="skip" href="#main">Skip to content</a><header><a class="brand" href="/"><img src="/images/luvia-logo-160.webp" width="48" height="48" alt="">Luvia Creations</a><nav aria-label="Main navigation">${navigation()}</nav></header>`;
+export const renderSiteHeader = () => `<a class="skip" href="#main">Skip to content</a><header><a class="brand" href="/"><img src="/images/luvia-logo-160.webp" width="48" height="48" alt="">Luvia Creations</a><nav aria-label="Main navigation"><a href="/">Shop all</a><a href="/search/">Search products</a><a href="/collections/">Collections</a><a href="/style-guide/">Guides</a><a href="/customer-love/">Customer Love</a><a href="/about/">About &amp; contact</a></nav></header>`;
 const renderMobileNavigation = pathname => `<nav class="static-mobile-navigation" aria-label="Mobile navigation"><a href="/">Home</a><a href="/collections/"${pathname.startsWith('/collections/') ? ' aria-current="page"' : ''}>Collections</a><a href="/?checkout=cart">Cart</a><a href="/?account=orders">Account</a><a href="#store-links">More</a></nav>`;
 export const renderSiteFooter = () => `<footer><nav aria-label="Footer navigation">${navigation()}${renderGoogleReviewLink()}</nav><p>Handmade crochet accessories, toys, gifts and decor, crafted with love in India.</p><p>Gurugram, Haryana, India</p><section aria-label="Payment methods"><div style="display:flex;flex-wrap:wrap;align-items:center;gap:24px"><span>We accept</span><img src="/images/payments/upi.svg" alt="UPI" width="68" height="24" loading="lazy"><img src="/images/payments/visa.svg" alt="Visa" width="64" height="27" loading="lazy"><img src="/images/payments/mastercard.svg" alt="Mastercard" width="58" height="36" loading="lazy"><img src="/images/payments/amex.png" alt="American Express" width="50" height="50" loading="lazy"><img src="/images/payments/rupay.svg" alt="RuPay" width="68" height="18" loading="lazy"><span style="display:inline-flex;align-items:center;gap:8px"><svg aria-hidden="true" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 8H5a2 2 0 0 1 0-4h13v4M3 6v13a2 2 0 0 0 2 2h15V8"/><path d="M20 12h-5a2 2 0 0 0 0 4h5z"/></svg>Wallet</span></div><p class="note">Secure online payments. Available payment methods are shown at checkout.</p></section><p>Orders: <a href="mailto:orders@luviacreations.com">orders@luviacreations.com</a> · General enquiries: <a href="mailto:hello@luviacreations.com">hello@luviacreations.com</a></p></footer>`;
 const page = (pathname, title, description, body, schema, socialImage = `${ORIGIN}/images/luvia-logo.jpg`, customMetaTitle) => {
@@ -68,13 +70,14 @@ nav{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:16px}.intro{max-width:7
 .budget-purchase{display:flex;align-items:center;justify-content:space-between;gap:4px;min-height:44px}.budget-purchase .product-price{min-width:0;font-size:1rem}.budget-cart{display:flex;align-items:center;justify-content:center;flex-shrink:0;width:44px;height:44px;border-radius:50%;background:#604239;color:white}
 .gift-guide>section,.gift-guide>nav,.gift-steps{margin-bottom:32px}.gift-hero h2{font-size:clamp(1.5rem,4vw,2rem)}.gift-hero ol{display:flex;flex-wrap:wrap;gap:8px;list-style:none;padding:0}.gift-hero li{padding:8px 12px;border:1px solid #60423922;border-radius:24px;background:white;font-size:.75rem;font-weight:600}.gift-start,.gift-steps{display:grid;gap:20px}.gift-start>a,.gift-step{padding:24px;border:1px solid #60423922;border-radius:16px;background:white}.gift-start>a{text-decoration:none;border-color:#edc35788}.gift-start strong{display:block;font-size:1.25rem}.gift-start a:hover strong{text-decoration:underline}.gift-start span{display:block;margin:0 0 12px}.gift-step{display:flex;flex-direction:column;align-items:flex-start}.gift-step h2{font-size:1.25rem;margin:0}.gift-step>p:not(.budget-eyebrow){font-size:.875rem}.gift-step>a{display:inline-flex;align-items:center;min-height:44px;margin-top:auto;font-size:.875rem;font-weight:600}.gift-step:last-child{background:#604239;color:#fffaf0}.gift-ordering{justify-content:space-between;padding:16px;border:1px solid #60423922;border-radius:16px;font-size:.875rem}.gift-ordering a{display:inline-flex;align-items:center;min-height:44px}@media(min-width:640px){.gift-start,.gift-steps{grid-template-columns:repeat(2,minmax(0,1fr))}.gift-step:last-child{grid-column:span 2}}
 .gift-picks{width:100%;margin-bottom:16px;font-size:.875rem}.gift-picks p{margin:0}.gift-picks ul{list-style:none;margin:8px 0 0;padding:0}.gift-picks ul+p{margin-top:8px}.gift-picks li+li{margin-top:8px}.gift-picks a{display:flex;align-items:center;gap:12px;min-height:64px;border-radius:12px;text-decoration:none}.gift-picks a:hover strong{text-decoration:underline}.gift-picks-photo{width:64px;height:64px;flex-shrink:0;overflow:hidden;border-radius:8px;background:#fffaf0}.gift-picks-photo img{width:100%;height:100%;object-fit:contain}.gift-picks-copy{min-width:0}.gift-picks-copy strong,.gift-picks-copy span{display:block}
-.styling-guide>section,.styling-guide>nav{margin-bottom:32px}.styling-hero{display:grid;overflow:hidden;border:1px solid #edc35766;border-radius:24px;background:#edc35719}.styling-intro{display:flex;flex-direction:column;justify-content:center;padding:24px}.styling-intro h2{font-size:clamp(1.5rem,4vw,2rem);margin:8px 0}.styling-hero figure{margin:0;aspect-ratio:4/3;overflow:hidden}.styling-hero img{display:block;width:100%;height:100%;object-fit:cover}.styling-step{display:grid;gap:16px;border:1px solid #60423922;border-radius:24px;padding:24px;background:white}.styling-step h2{font-size:1.5rem;margin-top:8px}.styling-step .styling-copy{font-size:.875rem}.styling-step nav{gap:8px}.styling-step nav a{display:inline-flex;align-items:center;min-height:44px;border:1px solid #60423933;border-radius:24px;padding:8px 16px;font-weight:600;text-decoration:none}.styling-step nav a:hover{background:#edc35719}.article-related{padding:20px;border:1px solid #edc35766;border-radius:16px;background:#edc35719;font-size:.875rem}.article-related a{display:inline-flex;align-items:center;min-height:44px}@media(min-width:768px){.styling-hero.has-photo{grid-template-columns:repeat(2,minmax(0,1fr))}.styling-hero figure{aspect-ratio:1}.styling-step{grid-template-columns:.7fr 1.3fr}}
+.styling-guide>section,.styling-guide>nav{margin-bottom:32px}.styling-hero{display:grid;overflow:hidden;border:1px solid #edc35766;border-radius:24px;background:#edc35719}.styling-intro{display:flex;flex-direction:column;justify-content:center;padding:24px}.styling-intro h2{font-size:clamp(1.5rem,4vw,2rem);margin:8px 0}.styling-hero figure{margin:0;padding:16px;background:#fffaf0}.styling-hero img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain}.styling-hero figcaption{font-size:.75rem}.styling-step{display:grid;gap:16px;border:1px solid #60423922;border-radius:24px;padding:24px;background:white}.styling-step h2{font-size:1.5rem;margin-top:8px}.styling-step .styling-copy{font-size:.875rem}.styling-step nav{gap:8px}.styling-step nav a{display:inline-flex;align-items:center;min-height:44px;border:1px solid #60423933;border-radius:24px;padding:8px 16px;font-weight:600;text-decoration:none}.styling-step nav a:hover{background:#edc35719}.article-related{padding:20px;border:1px solid #edc35766;border-radius:16px;background:#edc35719;font-size:.875rem}.article-related a{display:inline-flex;align-items:center;min-height:44px}.guide-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin:32px 0}.guide-tile{overflow:hidden;border:1px solid #edc357;border-radius:16px;background:white;text-decoration:none}.guide-tile img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain;background:#fffaf0}.guide-tile span{display:block;padding:18px}.guide-tile strong{display:block;font-size:1.2rem}.guide-tile:hover strong{text-decoration:underline}@media(min-width:768px){.styling-hero.has-photo{grid-template-columns:repeat(2,minmax(0,1fr))}.styling-step{grid-template-columns:.7fr 1.3fr}}
+.styling-copy figure{max-width:448px;margin:16px 0}.styling-copy figure img{display:block;width:100%;height:auto;aspect-ratio:1;object-fit:contain;border-radius:12px}.styling-copy figcaption{font-size:.75rem}.style-faq{padding:24px;border:1px solid #60423922;border-radius:24px;background:white}.style-faq h3{margin:20px 0 4px;font-size:1rem}.style-faq p{margin:0;font-size:.875rem}.occasion-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.occasion-grid a{padding:16px;border:1px solid #edc357;border-radius:16px;background:white;text-decoration:none}.occasion-grid strong,.occasion-grid span{display:block}.occasion-grid span{font-size:.875rem}.occasion-grid a:hover{text-decoration:underline}@media(min-width:640px){.occasion-grid{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .policy-layout{display:grid;align-items:start;gap:24px;margin-top:24px}.policy-toc,.policy-section{padding:24px;border:1px solid #60423922;border-radius:16px;background:white}.policy-toc{display:block;margin:0;padding:16px}.policy-toc h2{font-size:1.125rem;margin:0 0 8px}.policy-toc a{display:flex;align-items:center;min-height:44px;padding:8px 0;font-size:.875rem;text-decoration:none;line-height:1.4}.policy-toc a:hover{text-decoration:underline}.policy-section{scroll-margin-top:96px;margin-bottom:16px}.policy-section h2{font-size:1.25rem;margin-top:0}.policy-section p{font-size:.875rem}.policy-updated{font-size:.75rem}@media(min-width:1024px){.policy-layout{grid-template-columns:240px minmax(0,1fr)}.policy-toc{position:sticky;top:96px}}
 .faq-topics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:24px}.faq-topics a{padding:16px;border:1px solid #60423922;border-radius:16px;background:white;text-decoration:none}.faq-topics strong,.faq-topics span{display:block}.faq-topics strong{font-size:1.125rem}.faq-topics span{margin-top:8px;font-size:.75rem}.faq-group{display:grid;gap:16px;scroll-margin-top:96px;margin:40px 0}.faq-group h2{font-size:1.5rem;margin:0}.faq-group>div>p{font-size:.875rem}.faq-answers details{scroll-margin-top:96px;border-color:#60423922;padding:0 20px}.faq-answers summary{padding:16px 0}.faq-answers details p{margin:0;padding:0 0 20px;font-size:.875rem}.faq-help{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:20px;padding:24px;border-radius:24px;background:#604239;color:#fffaf0}.faq-help h2{font-size:1.25rem}.faq-help p{max-width:560px;font-size:.875rem}.faq-help a{display:inline-flex;align-items:center;min-height:44px;font-size:.875rem}@media(min-width:768px){.faq-group{grid-template-columns:.7fr 1.3fr;gap:32px}}@media(min-width:1024px){.faq-topics{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .faq-topics .faq-icon{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0 0 12px;border-radius:12px;background:#edc35733}.faq-icon svg{width:24px;height:24px}
 .static-mobile-navigation{display:none}@media(max-width:639px){body{padding-bottom:calc(4rem + env(safe-area-inset-bottom))}header{padding:12px 16px;border-bottom:1px solid #edc357}header>nav{display:none}.static-mobile-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset:auto 0 0;z-index:80;margin:0;gap:4px;height:calc(4rem + env(safe-area-inset-bottom));padding:4px 8px env(safe-area-inset-bottom);background:#fffaf0;border-top:1px solid #edc357;box-shadow:0 -2px 8px #60423915}.static-mobile-navigation a{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:11px;font-weight:600;text-decoration:none}.static-mobile-navigation [aria-current]{background:#edc357;border-radius:8px}}
 </style></head><body>${renderSiteHeader()}
-<main id="main"><nav aria-label="Breadcrumb"><a href="/">Home</a>${pathname.startsWith('/collections/') && pathname !== '/collections/' ? '<a href="/collections/">Collections</a>' : ''}<span aria-current="page">${escapeHtml(title)}</span></nav><h1>${escapeHtml(title)}${pathname === '/about/' ? '<sup aria-hidden="true">™</sup>' : ''}</h1>${body}</main>
+<main id="main"><nav aria-label="Breadcrumb"><a href="/">Home</a>${pathname.startsWith('/collections/') && pathname !== '/collections/' ? '<a href="/collections/">Collections</a>' : ''}${pathname === '/how-to-style-crochet-gajra/' ? '<a href="/style-guide/">Style Guide</a>' : ''}<span aria-current="page">${escapeHtml(title)}</span></nav><h1>${escapeHtml(title)}${pathname === '/about/' ? '<sup aria-hidden="true">™</sup>' : ''}</h1>${body}</main>
 <div id="store-links">${renderSiteFooter()}</div>${renderMobileNavigation(pathname)}</body></html>`;
 };
 
@@ -235,10 +238,11 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
     if (items.length) {
       const image = categoryImage;
       const src = image ? getProductImageUrl(image, 480) : '/images/luvia-logo-320.webp';
+      const summary = settings?.shortDescription ?? storeContent.collectionSummaries[category];
       collectionLinks.push(`<li class="card product-card"><a class="collection-tile" href="${pathname}" aria-label="${escapeHtml(collectionDisplayName(category))}">
         <span class="collection-photo">${image ? `<img class="photo-backdrop" src="${escapeHtml(src)}" alt="" aria-hidden="true" width="480" height="480" loading="lazy" decoding="async">` : ''}
         <img src="${escapeHtml(src)}" alt="" width="480" height="480" loading="lazy" decoding="async"></span>
-        <div class="product-copy"><h2>${escapeHtml(collectionDisplayName(category))}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p>${storeContent.collectionSummaries[category] ? `<p>${escapeHtml(storeContent.collectionSummaries[category])}</p>` : ''}</div></a></li>`);
+        <div class="product-copy"><h2>${escapeHtml(collectionDisplayName(category))}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p>${summary ? `<p>${escapeHtml(summary)}</p>` : ''}</div></a></li>`);
     }
   }
   for (const parent of categories) for (const focused of publicSubcollections(parent, products)) {
@@ -282,6 +286,26 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
     baseSchema('CollectionPage', '/collections/', title, description), productShareImage(shareProductFor('chunky-crochet-dumpling-clutch-bag'))));
   const story = storeContent.brandStory;
   const guide = storeContent.giftGuide;
+  const styleTiles = styleGuide.tiles.map(tile => {
+    const product = products.find(item => item.publicSlug === tile.imageSlug);
+    const image = product?.image || tile.imageSrc;
+    return `<a class="guide-tile" href="${escapeHtml(tile.path)}"><img src="${escapeHtml(getProductImageUrl(image, 480))}"${getProductCardSrcSet(image) ? ` srcset="${escapeHtml(getProductCardSrcSet(image))}" sizes="(min-width: 640px) 50vw, 100vw"` : ''} alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async">
+      <span><strong>${escapeHtml(tile.title)}</strong>${escapeHtml(tile.teaser)}</span></a>`;
+  }).join('');
+  pages.set(styleGuide.path, page(styleGuide.path, styleGuide.title, styleGuide.description,
+    `<article><section class="budget-intro"><h2>${escapeHtml(styleGuide.heading)}</h2>${styleGuide.intro.map(text => `<p class="intro">${escapeHtml(text)}</p>`).join('')}<p class="note">Updated ${escapeHtml(styleGuide.updated)}</p></section>
+    <nav class="guide-tiles" aria-label="Explore guides">${styleTiles}</nav>
+    <section aria-label="Gajra guide preview"><h2>${escapeHtml(styleGuide.preview.title)}</h2><img src="${escapeHtml(styleGuide.preview.image)}" alt="${escapeHtml(styleGuide.preview.imageAlt)}" width="1200" height="630" style="max-width:100%;height:auto"><ol>${styleGuide.preview.steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol><a href="${escapeHtml(styleGuide.preview.path)}">Read the full guide</a></section>
+    <section><h2>Explore by occasion</h2><nav class="occasion-grid" aria-label="Explore by occasion">${styleGuide.occasions.map(occasion =>
+      `<a href="${escapeHtml(occasion.path)}"><strong>${escapeHtml(occasion.title)}</strong><span>${escapeHtml(occasion.text)}</span></a>`).join('')}</nav></section>
+    <p class="note">Product images may include AI-styled imagery. <a href="/faq/#product-imagery">About product imagery</a></p>
+    <aside class="budget-help"><div><p>${escapeHtml(styleGuide.closing)}</p><a href="${escapeHtml(contact)}">Message us on WhatsApp</a></div></aside></article>`,
+    { ...baseSchema('CollectionPage', styleGuide.path, styleGuide.title, styleGuide.description),
+      breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
+        { '@type': 'ListItem', position: 1, name: 'Home', item: `${ORIGIN}/` },
+        { '@type': 'ListItem', position: 2, name: styleGuide.title, item: `${ORIGIN}${styleGuide.path}` },
+      ] },
+    }, `${ORIGIN}${styleGuide.preview.image}`, styleGuide.metaTitle));
   pages.set(guide.path, page(guide.path, guide.title, guide.description,
     `<article class="gift-guide"><section class="budget-intro gift-hero" aria-label="Thoughtful gifts, without the guesswork">
       <p class="budget-eyebrow">A little thought. A lot of love.</p><h2>Thoughtful gifts, without the guesswork</h2>
@@ -301,23 +325,26 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       ] },
     }, productShareImage(shareProductFor('bunny-toy')), guide.metaTitle));
   for (const article of contentArticles) {
-    const heroHref = article.sections?.[0]?.links[0]?.href;
-    const heroProduct = heroHref ? products.find(product => `/p/${toProductSlug(product)}/` === heroHref) : undefined;
     const shareProduct = article.budgetBands
       ? shareProductFor('watermelon-slice-keychain')
-      : heroProduct;
+      : undefined;
     const body = `<article class="${article.budgetBands ? 'budget-guide' : 'styling-guide'}">
-      ${article.budgetBands ? budgetGiftGuide(article, products, bestsellerIds) : `<section class="styling-hero${heroProduct?.image ? ' has-photo' : ''}" aria-label="Handmade florals, styled your way">
+      ${article.budgetBands ? budgetGiftGuide(article, products, bestsellerIds) : `<section class="styling-hero${article.heroImage ? ' has-photo' : ''}" aria-label="Handmade florals, styled your way">
         <div class="styling-intro"><p class="budget-eyebrow">The finishing touch</p><h2>Handmade florals, styled your way</h2><p>${escapeHtml(article.intro)}</p>
         <p class="note">For wedding mornings, festive evenings and little moments worth dressing up for.</p></div>
-        ${heroProduct?.image ? `<figure><img src="${escapeHtml(getProductImageUrl(heroProduct.image, 1080))}" alt="${escapeHtml(heroProduct.name)} styling inspiration" width="1080" height="1080"></figure>` : ''}</section>`}
+        ${article.heroImage ? `<figure><img src="${escapeHtml(article.heroImage.src)}" alt="${escapeHtml(article.heroImage.alt)}" width="960" height="960"><figcaption>Product images may include AI-styled imagery. <a href="/faq/#product-imagery">About product imagery</a></figcaption></figure>` : ''}</section>`}
+      ${article.sections && getGiftPicks(products, ['og-mogra-gajra', 'ivory-rose-gajra']).length
+        ? `<section class="styling-step"><div><h2>Shop the gajras</h2></div><div class="gift-picks">${giftPickListHtml(getGiftPicks(products, ['og-mogra-gajra', 'ivory-rose-gajra']))}</div></section>` : ''}
       ${article.sections ? article.sections.map((section, index) => `<section class="styling-step">
         <div><p class="budget-eyebrow">Style note ${String(index + 1).padStart(2, '0')}</p><h2>${escapeHtml(section.title)}</h2></div>
         <div class="styling-copy">${section.paragraphs.map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join('')}
+        ${section.steps.length ? `<ol>${section.steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>` : ''}
+        <figure><img src="${escapeHtml(section.image.src)}" alt="${escapeHtml(section.image.alt)}" width="960" height="960" loading="lazy" decoding="async"><figcaption>${escapeHtml(section.image.caption)} · Styled image</figcaption></figure>
         <nav aria-label="${escapeHtml(section.title)} links">${section.links.map(link => `<a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`).join('')}</nav></div>
       </section>`).join('') : ''}
+      ${article.faq ? `<section class="style-faq"><h2>Gajra styling questions</h2>${article.faq.map(item => `<div><h3>${escapeHtml(item.question)}</h3><p>${escapeHtml(item.answer)}</p></div>`).join('')}</section>` : ''}
       ${article.closing && !article.budgetBands ? `<p>${escapeHtml(article.closing)}</p>` : ''}
-      <nav class="article-related" aria-label="Related guides"><a href="${guide.path}">${escapeHtml(guide.title)}</a>
+      <nav class="article-related" aria-label="Related guides"><a href="${styleGuide.path}">${escapeHtml(styleGuide.title)}</a><a href="${guide.path}">${escapeHtml(guide.title)}</a>
         ${contentArticles.filter(related => related.path !== article.path).map(related =>
           `<a href="${escapeHtml(related.path)}">${escapeHtml(related.title)}</a>`).join('')}
       </nav></article>`;
@@ -325,9 +352,10 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       { ...baseSchema('Article', article.path, article.title, article.description),
         breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Home', item: `${ORIGIN}/` },
-          { '@type': 'ListItem', position: 2, name: article.title, item: `${ORIGIN}${article.path}` },
+          ...(article.path === '/how-to-style-crochet-gajra/' ? [{ '@type': 'ListItem', position: 2, name: 'Style Guide', item: `${ORIGIN}${styleGuide.path}` }] : []),
+          { '@type': 'ListItem', position: article.path === '/how-to-style-crochet-gajra/' ? 3 : 2, name: article.title, item: `${ORIGIN}${article.path}` },
         ] },
-      }, productShareImage(shareProduct), article.metaTitle));
+      }, article.heroImage?.src ?? productShareImage(shareProduct), article.metaTitle));
   }
   pages.set('/search/', page('/search/', 'Search products', 'Search Luvia Creations handmade crochet products by name, category, description or colour.',
     `<form role="search" action="/search/" method="get"><label for="product-search">Search products</label><input id="product-search" name="q" type="search" enterkeyhint="search" aria-describedby="search-help" placeholder="Try keychain, gajra or bunny"></form><p id="search-help">Results update as you type. Press Enter to save a shareable search URL.</p><p>Enable JavaScript for search results, or <a href="/collections/">browse our collections</a>.</p>${collectionsNavigation}`,

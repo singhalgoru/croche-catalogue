@@ -52,7 +52,7 @@ export default function AccountDialog({ mode, accountName, onClose }: Props) {
             className="flex h-11 w-11 items-center justify-center rounded-full border border-cocoa/20 text-2xl text-cocoa">×</button>
         </div>
         <div className="min-h-0 overflow-y-auto overscroll-contain">
-          {mode === 'reset' ? <PasswordResetForm onDone={onClose} /> : <CustomerAccount key={mode} canSignUp signedIn={Boolean(accountName)} initialMode={mode} onModeChange={setView} />}
+          {mode === 'reset' ? <PasswordResetForm onDone={onClose} /> : <CustomerAccount key={mode} canSignUp signedIn={Boolean(accountName)} accountName={accountName} initialMode={mode} onModeChange={setView} />}
         </div>
       </div>
     </div>

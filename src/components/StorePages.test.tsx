@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import StorePages from './StorePages';
 import storeContent from '../content/storeContent.json';
 import contentArticles from '../content/contentArticles.json';
+import styleGuide from '../content/styleGuide.json';
 import type { Product } from '../types/product';
 import { isStorePage } from '../utils/storePageRoute';
 
@@ -269,14 +270,18 @@ describe('live store pages', () => {
     view.rerender(<StorePages {...initial} products={[{ ...bunny, inStock: false }]} />);
     expect((within(document.getElementById('budget-500')!).getByRole('button', { name: 'Add to cart — Bunny' }) as HTMLButtonElement).disabled).toBe(true);
   });
-  it('keeps the styled gajra guide readable with or without its featured catalogue photo', () => {
+  it('keeps the styled gajra guide and editorial photos available without catalogue data', () => {
     window.history.replaceState(null, '', '/how-to-style-crochet-gajra/');
     const article = contentArticles.find(item => item.path === '/how-to-style-crochet-gajra/')!;
     const view = render(<StorePages {...initial} products={[{
-      ...products[0], publicSlug: 'og-mogra-gajra', name: 'OG Mogra Gajra',
+      ...products[0], publicSlug: 'ivory-rose-gajra', name: 'Rose Gajra',
     }]} />);
-    expect(screen.getByRole('img', { name: 'OG Mogra Gajra styling inspiration' }).getAttribute('draggable')).toBe('false');
-    expect(document.title).toBe('How to Style a Crochet Gajra | Luvia');
+    expect(screen.getByRole('img', { name: article.heroImage!.alt }).getAttribute('draggable')).toBe('false');
+    expect(screen.getByRole('heading', { name: 'Shop the gajras' })).toBeTruthy();
+    expect(screen.getByText('₹500')).toBeTruthy();
+    expect(document.querySelectorAll('article ol li')).toHaveLength(6);
+    expect(document.title).toBe(article.metaTitle);
+    for (const item of article.faq!) expect(screen.getByText(item.question)).toBeTruthy();
     for (const section of article.sections!) {
       expect(screen.getByRole('heading', { name: section.title })).toBeTruthy();
       for (const paragraph of section.paragraphs) expect(screen.getByText(paragraph)).toBeTruthy();
@@ -286,7 +291,55 @@ describe('live store pages', () => {
     view.rerender(<StorePages {...initial} products={[]} hasCatalogueSnapshot={false} isLoading={true} />);
     expect(screen.getByRole('heading', { level: 1, name: article.title })).toBeTruthy();
     expect(screen.getByText(article.intro)).toBeTruthy();
-    expect(screen.queryByRole('img', { name: 'OG Mogra Gajra styling inspiration' })).toBeNull();
+    expect(screen.getByRole('img', { name: article.heroImage!.alt })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Shop the gajras' })).toBeNull();
+  });
+  it.each(['/style-guide/', '/style-guide'])('renders the style hub and published guides at %s', pathname => {
+    window.history.replaceState(null, '', pathname);
+    expect(isStorePage()).toBe(true);
+    const gajra = { ...products[0], publicSlug: 'og-mogra-gajra', name: 'Mogra Gajra' };
+    const view = render(<StorePages {...initial} products={[gajra]} />);
+    expect(screen.getByRole('heading', { level: 1, name: styleGuide.title })).toBeTruthy();
+    expect(document.title).toBe(styleGuide.metaTitle);
+    const tiles = within(screen.getByRole('navigation', { name: 'Explore guides' }));
+    expect(tiles.getAllByRole('link')).toHaveLength(2);
+    expect(tiles.getByRole('link', { name: /How to style a crochet gajra/ }).getAttribute('href')).toBe('/how-to-style-crochet-gajra/');
+    expect(tiles.getByRole('img', { name: styleGuide.tiles[0].imageAlt }).getAttribute('srcset')).toContain('bunny-w960.webp 960w');
+    expect(tiles.getByRole('link', { name: /Gift guide: by budget and occasion/ }).getAttribute('href')).toBe('/crochet-gift-guide/');
+    expect(within(screen.getByRole('navigation', { name: 'Explore by occasion' })).getAllByRole('link')).toHaveLength(4);
+    expect(screen.getByText('Updated December 2026')).toBeTruthy();
+    view.rerender(<StorePages {...initial} products={[]} hasCatalogueSnapshot={false} loadError="Catalogue unavailable" />);
+    expect(screen.getByText('Catalogue unavailable')).toBeTruthy();
+    expect(tiles.getAllByRole('link')).toHaveLength(2);
+    expect(tiles.getAllByRole('img')).toHaveLength(2);
+    expect(screen.getByRole('link', { name: 'Read the full guide' }).getAttribute('href')).toBe(styleGuide.preview.path);
+  });
+  it.each([
+    { path: '/style-guide/', type: 'CollectionPage', image: `${window.location.origin}${styleGuide.preview.image}` },
+    { path: '/how-to-style-crochet-gajra/', type: 'Article', image: contentArticles[0].heroImage!.src },
+  ])('updates share metadata and structured data for $path', ({ path, type, image }) => {
+    window.history.replaceState(null, '', path);
+    const ogImage = document.createElement('meta');
+    ogImage.setAttribute('property', 'og:image');
+    const twitterImage = document.createElement('meta');
+    twitterImage.name = 'twitter:image';
+    const ogUrl = document.createElement('meta');
+    ogUrl.setAttribute('property', 'og:url');
+    const schema = document.createElement('script');
+    schema.type = 'application/ld+json';
+    document.head.append(ogImage, twitterImage, ogUrl, schema);
+    try {
+      render(<StorePages {...initial} products={[{ ...products[0], publicSlug: 'og-mogra-gajra' }]} />);
+      expect(ogImage.content).toBe(image);
+      expect(twitterImage.content).toBe(image);
+      expect(ogUrl.content).toBe(`${window.location.origin}${path}`);
+      const structured = JSON.parse(schema.textContent!);
+      expect(structured['@type']).toBe(type);
+      expect(structured.breadcrumb['@type']).toBe('BreadcrumbList');
+      if (type === 'Article') expect(structured.breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual(['Home', 'Style Guide', contentArticles[0].title]);
+    } finally {
+      ogImage.remove(); twitterImage.remove(); ogUrl.remove(); schema.remove();
+    }
   });
   it('keeps the full short budget title after rendering', () => {
     window.history.replaceState(null, '', '/handmade-gifts-by-budget/');

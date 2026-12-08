@@ -8,6 +8,7 @@ import { discoveryPageLinks } from './public-discovery.mjs';
 import storeContent from '../src/content/storeContent.json';
 import artisanOnboarding from '../src/content/artisanOnboarding.json';
 import contentArticles from '../src/content/contentArticles.json';
+import styleGuide from '../src/content/styleGuide.json';
 
 const toy = toProduct({
   id: 'p1', public_slug: 'bunny', name: 'Bunny', category: 'Toys', description: 'Crochet bunny.',
@@ -22,6 +23,11 @@ const pages = buildContentPages([toy, hair], '919205907350');
 const documentFor = (pathname: string) => new JSDOM(pages.get(pathname)).window.document;
 
 describe('collection and information pages', () => {
+  it('uses the saved short card description, including an explicit blank', () => {
+    const renderHub = (shortDescription: string) => new JSDOM(buildContentPages([toy], '919205907350', [{ name: 'Toys', priority: 1, shortDescription }]).get('/collections/')).window.document;
+    expect(renderHub('A tiny handmade friend.').querySelector('nav[aria-label="Explore collections"]')?.textContent).toContain('A tiny handmade friend.');
+    expect(renderHub('').querySelector('nav[aria-label="Explore collections"]')?.textContent).not.toContain('Handmade crochet characters');
+  });
   it('retitles the keychains collection without changing its canonical URL', () => {
     const charm = { ...toy, category: 'Charms & Keychains' };
     const result = buildContentPages([charm], '919205907350', [{ name: 'Charms & Keychains', priority: 1 }]);
@@ -173,12 +179,43 @@ describe('collection and information pages', () => {
     expect(schema['@type']).toBe('WebPage');
     expect(schema.url).toBe(`https://luviacreations.com${guide.path}`);
     expect(schema.breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual(['Home', guide.title]);
-    expect(new JSDOM(generated.get('/collections/')).window.document.querySelector(`header a[href="${guide.path}"]`)).toBeTruthy();
+    expect(new JSDOM(generated.get('/collections/')).window.document.querySelector('header a[href="/style-guide/"]')).toBeTruthy();
     expect(doc.querySelector(`footer a[href="${guide.path}"]`)).toBeTruthy();
     expect(doc.querySelector('meta[name="robots"]')).toBeNull();
     expect(renderContentSitemap([], '2026-11-17', generated)).toContain(`<loc>https://luviacreations.com${guide.path}</loc>`);
     const template = readFileSync(resolve('public', 'llms.txt'), 'utf8');
     expect(renderLlms(template, [], undefined, [], discoveryPageLinks(generated))).toContain(`](${schema.url})`);
+  });
+  it('publishes the style hub with only finished guides and responsive catalogue photos', () => {
+    const gajra = { ...hair, publicSlug: 'og-mogra-gajra', image: toy.image };
+    const generated = buildContentPages([gajra, toy], '919205907350');
+    const doc = new JSDOM(generated.get(styleGuide.path)).window.document;
+    expect(doc.querySelector('h1')?.textContent).toBe(styleGuide.title);
+    expect(doc.title).toBe(styleGuide.metaTitle);
+    expect(doc.querySelector('meta[name="description"]')?.getAttribute('content')).toBe(styleGuide.description);
+    expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`https://luviacreations.com${styleGuide.path}`);
+    const tiles = doc.querySelectorAll('nav[aria-label="Explore guides"] a');
+    expect(tiles).toHaveLength(2);
+    expect([...tiles].map(tile => tile.getAttribute('href'))).toEqual(styleGuide.tiles.map(tile => tile.path));
+    expect([...tiles].every(tile => generated.has(tile.getAttribute('href')))).toBe(true);
+    const img = tiles[0].querySelector('img')!;
+    expect(img.getAttribute('alt')).toBe(styleGuide.tiles[0].imageAlt);
+    expect(img.getAttribute('srcset')).toContain('bunny-w960.webp 960w');
+    expect(doc.querySelectorAll('nav[aria-label="Explore by occasion"] a')).toHaveLength(4);
+    expect(doc.body.textContent).toContain('Updated December 2026');
+    const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!);
+    expect(schema['@type']).toBe('CollectionPage');
+    expect(schema.breadcrumb['@type']).toBe('BreadcrumbList');
+    expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(`https://luviacreations.com${styleGuide.preview.image}`);
+    expect(doc.querySelector('aside a[href^="https://wa.me/"]')).toBeTruthy();
+    expect(renderContentSitemap([], '2026-12-08', generated)).toContain(`<loc>https://luviacreations.com${styleGuide.path}</loc>`);
+    expect(discoveryPageLinks(generated).some(item => item.pathname === styleGuide.path)).toBe(true);
+    expect(renderLlms(readFileSync(resolve('public', 'llms.txt'), 'utf8'), [], undefined, [], discoveryPageLinks(generated)))
+      .toContain(`https://luviacreations.com${styleGuide.path}`);
+    const noProducts = new JSDOM(buildContentPages([], '919205907350').get(styleGuide.path)).window.document;
+    expect(noProducts.querySelectorAll('nav[aria-label="Explore guides"] a')).toHaveLength(2);
+    expect(noProducts.querySelectorAll('nav[aria-label="Explore guides"] img')).toHaveLength(2);
+    expect(noProducts.querySelector('section[aria-label="Gajra guide preview"] a')?.getAttribute('href')).toBe(styleGuide.preview.path);
   });
   it('publishes both editorial articles with dynamic catalogue products and sitemap discovery', () => {
     const variedToy = { ...toy, variants: [{ price: 500 }, { price: 1200 }] };
@@ -186,16 +223,28 @@ describe('collection and information pages', () => {
     const gajra = contentArticles.find(article => article.path === '/how-to-style-crochet-gajra/')!;
     const gajraDoc = new JSDOM(generated.get(gajra.path)).window.document;
     expect(gajraDoc.querySelector('h1')?.textContent).toBe(gajra.title);
-    expect(gajraDoc.title).toBe('How to Style a Crochet Gajra | Luvia');
+    expect(gajraDoc.title).toBe(gajra.metaTitle);
     expect(gajraDoc.querySelector('meta[property="og:title"]')?.getAttribute('content')).toBe(gajraDoc.title);
     expect(gajraDoc.body.textContent).toContain('A crochet gajra brings a handmade floral detail');
     expect(gajraDoc.body.textContent).toContain('wrap the green vine around it');
     expect(gajraDoc.querySelector('a[href="/p/og-mogra-gajra/"]')).toBeTruthy();
     const styled = new JSDOM(buildContentPages([{
-      ...toy, publicSlug: 'og-mogra-gajra', name: 'OG Mogra Gajra',
+      ...toy, publicSlug: 'ivory-rose-gajra', name: 'Rose Gajra',
     }], '919205907350').get(gajra.path)).window.document;
-    expect(styled.querySelector('img[alt="OG Mogra Gajra styling inspiration"]')?.getAttribute('src')).toContain('bunny');
-    expect(styled.querySelector('meta[property="og:image"]')?.getAttribute('content')).toContain('bunny.webp');
+    expect(styled.querySelector('.styling-hero img')?.getAttribute('alt')).toBe(gajra.heroImage!.alt);
+    expect(styled.querySelectorAll('.styling-step figure')).toHaveLength(3);
+    expect(styled.querySelector('.style-faq')?.textContent).toContain('handwashing with mild shampoo');
+    expect(styled.querySelectorAll('article ol li')).toHaveLength(6);
+    expect(styled.querySelector('article .gift-picks')?.textContent).toContain('₹500');
+    expect(styled.querySelector('article a[href="/style-guide/"]')).toBeTruthy();
+    expect(styled.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(gajra.heroImage!.src);
+    expect(styled.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`https://luviacreations.com${gajra.path}`);
+    const schema = JSON.parse(styled.querySelector('script[type="application/ld+json"]')!.textContent!);
+    expect(schema['@type']).toBe('Article');
+    expect(schema.breadcrumb['@type']).toBe('BreadcrumbList');
+    expect(schema.breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual(['Home', 'Style Guide', gajra.title]);
+    expect(renderLlms(readFileSync(resolve('public', 'llms.txt'), 'utf8'), [], undefined, [], discoveryPageLinks(generated)))
+      .toContain(`https://luviacreations.com${gajra.path}`);
     for (const section of gajra.sections!) {
       for (const link of section.links) {
         expect(styled.querySelector(`article a[href="${link.href}"]`)).toBeTruthy();
@@ -477,7 +526,8 @@ describe('collection and information pages', () => {
     }
     expect([undefined, 'index, follow']).toContain(content('meta[name="robots"]'));
     expect(doc.querySelectorAll('h1')).toHaveLength(1);
-    expect(doc.querySelector('header nav[aria-label="Main navigation"] a[href="/return-policy/"]')).toBeTruthy();
+    expect(doc.querySelector('header nav[aria-label="Main navigation"] a[href="/style-guide/"]')).toBeTruthy();
+    expect(doc.querySelector('header nav[aria-label="Main navigation"] a[href="/return-policy/"]')).toBeNull();
     expect(doc.querySelector('footer nav[aria-label="Footer navigation"] a[href="/return-policy/"]')).toBeTruthy();
     expect(doc.getElementById('cancellation')).toBeTruthy();
   });
@@ -721,7 +771,7 @@ describe('collection and information pages', () => {
     expect(documentFor('/privacy-policy/').body.textContent).toContain('latest eight submitted search keywords');
   });
   it('creates populated collections, information pages and dedicated policies', () => {
-    expect([...pages.keys()]).toEqual(['/collections/toys/', '/collections/hair-accessories/', '/bestsellers/', '/featured/', '/collections/', '/crochet-gift-guide/', '/how-to-style-crochet-gajra/', '/handmade-gifts-by-budget/', '/search/', '/about/', '/faq/', '/terms-and-conditions/', '/privacy-policy/', '/account-deletion/', '/return-policy/', '/bulk-orders/', '/international-quote/', '/artisans/', '/customer-love/', '/from-instagram/']);
+    expect([...pages.keys()]).toEqual(['/collections/toys/', '/collections/hair-accessories/', '/bestsellers/', '/featured/', '/collections/', '/style-guide/', '/crochet-gift-guide/', '/how-to-style-crochet-gajra/', '/handmade-gifts-by-budget/', '/search/', '/about/', '/faq/', '/terms-and-conditions/', '/privacy-policy/', '/account-deletion/', '/return-policy/', '/bulk-orders/', '/international-quote/', '/artisans/', '/customer-love/', '/from-instagram/']);
     expect(collectionPath('../Toys / gifts')).toBe('/collections/toys-gifts/');
     expect(collectionPath('玩具')).toBe('/collections/%E7%8E%A9%E5%85%B7/');
     expect(() => buildContentPages([toy, { ...toy, category: 'toys' }], '919205907350')).toThrow('Duplicate collection path');

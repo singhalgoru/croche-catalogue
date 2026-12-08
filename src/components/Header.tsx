@@ -268,7 +268,7 @@ export default function Header({
               <a href={`${import.meta.env.BASE_URL}collections/`} className="flex min-h-11 items-center px-3 text-sm font-semibold underline underline-offset-4">View all collections</a>
               <p className="border-t border-mustard/20 px-2 pb-1 pt-3 text-xs font-bold uppercase tracking-wide text-cocoa/70">Explore</p>
               <div className="grid grid-cols-2 gap-1">
-                <a href={`${import.meta.env.BASE_URL}crochet-gift-guide/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Crochet gift guide</a>
+                <a href={`${import.meta.env.BASE_URL}style-guide/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Guides</a>
                 <a href={`${import.meta.env.BASE_URL}customer-love/`} className="flex min-h-11 items-center rounded-lg bg-cream/60 px-2.5 py-2 text-sm hover:bg-cream">Customer Love</a>
                 <a href={googleReviews.writeReviewUrl} target="_blank" rel="noopener noreferrer" className="flex min-h-11 items-center gap-1 rounded-lg bg-cream/60 px-2 py-1 text-sm hover:bg-cream">
                   <img src="/images/google-g-192.png" alt="" width="48" height="48" className="h-12 w-12 shrink-0 rounded-lg bg-white" />

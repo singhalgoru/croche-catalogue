@@ -296,7 +296,7 @@ test('desktop drawer keeps navigation, search and account actions accessible', a
   expect(box.height).toBe(700);
   await expect(drawer.getByRole('button', { name: 'Close menu' })).toBeFocused();
   await expect(menu.getByRole('link', { name: 'Home Decor', exact: true })).toBeVisible();
-  await expect(menu.getByRole('link', { name: 'Gift Ideas' })).toHaveAttribute('href', '/crochet-gift-guide/');
+  await expect(menu.getByRole('link', { name: 'Guides' })).toHaveAttribute('href', '/style-guide/');
   await expect(menu.getByRole('link', { name: 'Track Order' })).toHaveAttribute('href', '/faq/#track-order');
   const create = menu.getByRole('button', { name: 'Create account' });
   const before = (await create.boundingBox())!;

@@ -328,7 +328,8 @@ export default function AdminPage({ onProductPublished }: Props) {
                 className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${productSection === 'hampers' ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>Hampers</button>
             </nav>
             <div hidden={productSection !== 'products'} className="space-y-4">
-              <ProductUploadForm categories={categories} onPublished={handleProductChanged} />
+              <ProductUploadForm categories={categories} onPublished={handleProductChanged}
+                onCategoryCreated={name => setCategorySettings(current => [...current, { name, priority: 100 }])} />
               <ProductManager categories={categories} refreshKey={productRefreshKey} salesRefreshKey={salesRefreshKey} onChanged={handleProductChanged}
                 onPricingChanged={() => setPricingRefreshKey(current => current + 1)} />
               <ProductDiscountManager refreshKey={productRefreshKey + pricingRefreshKey} onChanged={handleProductChanged} />

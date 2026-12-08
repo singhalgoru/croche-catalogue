@@ -20,7 +20,7 @@ export default function CollectionGrid({ categories, products }: Props) {
         if (!items.length) return null;
         const image = getCategoryImage(items, category);
         const summaries: Record<string, string> = storeContent.collectionSummaries;
-        const summary = summaries[category.name];
+        const summary = category.shortDescription ?? summaries[category.name];
         return <li key={category.name}>
           <a href={collectionPath(category.name)} aria-label={collectionDisplayName(category.name)}
             className="group block h-full overflow-hidden rounded-2xl border border-mustard/40 bg-mustard/25 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">

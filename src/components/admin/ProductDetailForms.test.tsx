@@ -24,6 +24,9 @@ import { createEmptyVariant } from './variantDraft';
 import { mockNativeDialog } from './dialogTestSupport';
 import { fetchSellerSales, type SellerSale } from '../../services/sellerSales';
 import { fetchPatternProductIds } from '../../services/productPatterns';
+import { createCategory } from '../../services/categories';
+
+vi.mock('../../services/categories', () => ({ createCategory: vi.fn() }));
 
 vi.mock('../../services/sellerSales', () => ({ fetchSellerSales: vi.fn() }));
 vi.mock('../../services/productPatterns', async original => ({
@@ -198,13 +201,42 @@ describe('Product detail admin integration', () => {
       id: 'shared-draft', version: 1, savedAt: Date.now(),
       draft: { name: 'Already shared' }, variants: [],
     }]);
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={vi.fn()} />);
     expect(await screen.findByText('Local drafts could not be shared')).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Drafts (1)' })).toBeTruthy();
   });
 
+  it('creates and selects a category without losing the product draft', async () => {
+    vi.mocked(createCategory).mockResolvedValueOnce(undefined);
+    const onCategoryCreated = vi.fn();
+    const { rerender } = render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={onCategoryCreated} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
+    fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'New handmade item' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Add a new category' }));
+    fireEvent.change(screen.getByLabelText('New category name'), { target: { value: '  Hats  ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create and select category' }));
+    await waitFor(() => expect(onCategoryCreated).toHaveBeenCalledWith('Hats'));
+    expect(createCategory).toHaveBeenCalledWith('Hats');
+    rerender(<ProductUploadForm categories={['Home', 'Hats']} onPublished={vi.fn()} onCategoryCreated={onCategoryCreated} />);
+    expect(screen.getByLabelText('Category')).toHaveProperty('value', 'Hats');
+    expect(screen.getByLabelText('Product name')).toHaveProperty('value', 'New handmade item');
+  });
+
+  it('reports a failed category creation without changing the product draft', async () => {
+    vi.mocked(createCategory).mockRejectedValueOnce(new Error('The category already exists.'));
+    const onCategoryCreated = vi.fn();
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={onCategoryCreated} />);
+    fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add a new category' }));
+    fireEvent.change(screen.getByLabelText('New category name'), { target: { value: 'Hats' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Create and select category' }));
+    expect(await screen.findByText('The category already exists.')).toBeTruthy();
+    expect(screen.getByLabelText('Category')).toHaveProperty('value', 'Home');
+    expect(onCategoryCreated).not.toHaveBeenCalled();
+  });
+
   it('saves an incomplete product without publishing and reopens it from the drafts tile', async () => {
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'Work in progress' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toHaveProperty('disabled', false));
@@ -225,7 +257,7 @@ describe('Product detail admin integration', () => {
 
   it('keeps form values and displays explicit storage errors on failed draft save', async () => {
     vi.mocked(saveSharedProductDraft).mockRejectedValueOnce(new Error('Draft storage full'));
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'Keep me' } });
     await waitFor(() => expect(screen.getByRole('button', { name: 'Save draft' })).toHaveProperty('disabled', false));
@@ -240,7 +272,7 @@ describe('Product detail admin integration', () => {
       ...toStoredProductDraft({ ...EMPTY_PRODUCT_DRAFT, name: 'Old draft' }, [createEmptyVariant('Standard')]),
       id: 'old-draft', version: 1, variants: [],
     } as never]);
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={vi.fn()} />);
     fireEvent.click(await screen.findByRole('button', { name: 'Drafts (1)' }));
     fireEvent.click(screen.getByRole('button', { name: 'Delete Old draft' }));
     await waitFor(() => expect(deleteSharedProductDraft).toHaveBeenCalledWith('old-draft'));
@@ -259,7 +291,7 @@ describe('Product detail admin integration', () => {
     const original = URL.createObjectURL;
     URL.createObjectURL = vi.fn().mockReturnValue('blob:draft');
     try {
-      render(<ProductUploadForm categories={['Home']} onPublished={refresh} />);
+      render(<ProductUploadForm categories={['Home']} onPublished={refresh} onCategoryCreated={vi.fn()} />);
       await screen.findByDisplayValue('Coaster');
       fireEvent.submit((await screen.findByRole('button', { name: 'Publish product with 1 variant' })).closest('form')!);
       await screen.findByRole('button', { name: 'Retry catalogue refresh' });
@@ -441,7 +473,7 @@ describe('Product detail admin integration', () => {
   });
 
   it('opens product entry in a dialog and retains entered details when closed and reopened', async () => {
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     expect(screen.getByRole('dialog', { name: 'Add product' })).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'Rose' } });
@@ -470,7 +502,7 @@ describe('Product detail admin integration', () => {
 
   it('discovers a GST-inclusive price for a new product and publishes saved costs, overrides and minimum quantity', async () => {
     vi.mocked(publishProduct).mockResolvedValueOnce({ ...product, sku: 'LUV-000001' });
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn().mockResolvedValue(undefined)} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn().mockResolvedValue(undefined)} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Attach test photo' }));
     fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'Coaster' } });
@@ -501,7 +533,7 @@ describe('Product detail admin integration', () => {
   });
 
   it('keeps incomplete pricing in the draft and prevents publishing until it is completed', async () => {
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Attach test photo' }));
     fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'Coaster' } });
@@ -523,7 +555,7 @@ describe('Product detail admin integration', () => {
         priceDiscoveryInputs: { ...createDefaultPriceInputs(), timeSpent: '2', materialCost: '80' } },
       variants: [createEmptyVariant('Standard')], savedAt: Date.now(),
     });
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn()} onCategoryCreated={vi.fn()} />);
     await waitFor(() => expect(screen.getByLabelText('Product name')).toHaveProperty('value', 'Coaster'));
     fireEvent.click(await screen.findByRole('button', { name: /Price discovery/ }));
     expect(screen.getByLabelText('Coaster time spent')).toHaveProperty('value', '2');
@@ -535,7 +567,7 @@ describe('Product detail admin integration', () => {
   });
 
   it('includes optional details when publishing a new product', async () => {
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn().mockResolvedValue(undefined)} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn().mockResolvedValue(undefined)} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Attach test photo' }));
     fireEvent.change(screen.getByLabelText('Product name'), { target: { value: 'Coaster' } });
@@ -557,7 +589,7 @@ describe('Product detail admin integration', () => {
   });
 
   it('hands a newly saved product directly to video upload without recreating it after a video error', async () => {
-    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn().mockResolvedValue(undefined)} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={vi.fn().mockResolvedValue(undefined)} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     expect(screen.getByRole('region', { name: 'Making video for new product' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Browse video' })).toBeNull();
@@ -587,7 +619,7 @@ describe('Product detail admin integration', () => {
 
   it('keeps the saved product handoff when catalogue refresh fails and retries only the refresh', async () => {
     const onPublished = vi.fn().mockRejectedValueOnce(new Error('Refresh offline')).mockResolvedValue(undefined);
-    render(<ProductUploadForm categories={['Home']} onPublished={onPublished} />);
+    render(<ProductUploadForm categories={['Home']} onPublished={onPublished} onCategoryCreated={vi.fn()} />);
     fireEvent.click(screen.getByRole('button', { name: /Add product/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Attach test photo' }));
     for (const [label, value] of [['Product name', 'Coaster'], ['Description', 'A handmade coaster.'],

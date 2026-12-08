@@ -3,6 +3,7 @@ import { generateCategoryOverview, removeSeasonalCategoryImages, saveCategoryCon
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
 import type { CategoryHotspot, CategorySettings } from '../../types/product';
 import { countOverviewWords, limitCategoryOverview } from '../../utils/categoryOverview.js';
+import storeContent from '../../content/storeContent.json';
 import ImageFilePicker from './ImageFilePicker';
 import CategoryHotspotEditor from './CategoryHotspotEditor';
 import CategoryScenePrompt from './CategoryScenePrompt';
@@ -14,6 +15,10 @@ export default function SeasonalCategoryEditor({ category, onChanged, onClose }:
   const [selected, setSelected] = useState(() => new Set(category.productIds ?? []));
   const [visible, setVisible] = useState(category.visible !== false);
   const [overview, setOverview] = useState(() => limitCategoryOverview(category.overview ?? ''));
+  const [shortDescription, setShortDescription] = useState(() => {
+    const summaries: Record<string, string> = storeContent.collectionSummaries;
+    return category.shortDescription ?? summaries[category.name] ?? '';
+  });
   const [featuredTicker, setFeaturedTicker] = useState(category.featuredTicker ?? false);
   const [coverImage, setCoverImage] = useState(category.coverImage ?? '');
   const [hotspots, setHotspots] = useState<CategoryHotspot[]>(category.imageHotspots ?? []);
@@ -79,8 +84,8 @@ export default function SeasonalCategoryEditor({ category, onChanged, onClose }:
           setUploadedImages(drafts);
         }
         const previous = category.isSeasonal
-          ? await saveSeasonalCategory(category.name, [...selected], visible, overview, featuredTicker, image, hotspots)
-          : await saveCategoryContent(category.name, overview, image, hotspots);
+          ? await saveSeasonalCategory(category.name, [...selected], visible, overview, featuredTicker, image, hotspots, shortDescription)
+          : await saveCategoryContent(category.name, overview, image, hotspots, null, true, false, shortDescription);
         categorySaved = true;
         setUploadedImages([]);
         const obsolete = [...new Set([...drafts, previous].filter(url => url && url !== image))];
@@ -163,6 +168,13 @@ export default function SeasonalCategoryEditor({ category, onChanged, onClose }:
         products={products.filter(product => product.published && (category.isSeasonal ? selected.has(product.id) : product.category === category.name))}
         hotspots={hotspots} onChange={setHotspots} disabled={busy || loading} />
     </div>}
+    <label className="mt-4 block text-sm font-semibold">Short category description
+      <textarea value={shortDescription} maxLength={500} rows={2} disabled={busy} onChange={event => setShortDescription(event.target.value)}
+        className="mt-1 w-full rounded-xl border border-mustard/60 p-2" />
+    </label>
+    <p className={`mt-1 text-xs ${countOverviewWords(shortDescription) > 20 ? 'text-red-700' : 'text-cocoa/70'}`}>
+      {countOverviewWords(shortDescription)} / 20 words. Shown on the collection card; leave blank to hide it.
+    </p>
     <label className="mt-4 block text-sm font-semibold">Category overview
       <textarea value={overview} maxLength={2000} rows={5} disabled={busy} onChange={event => setOverview(event.target.value)}
         className="mt-1 w-full rounded-xl border border-mustard/60 p-2" />
@@ -177,7 +189,7 @@ export default function SeasonalCategoryEditor({ category, onChanged, onClose }:
     {pendingCleanup.length > 0 && <button type="button" disabled={busy} onClick={() => { void finishCleanup(); }}
       className="mt-3 min-h-11 rounded-full border border-cocoa/30 px-4 py-2">Retry old cover cleanup</button>}
     <div className="mt-4 flex gap-3">
-      <button type="button" disabled={busy || loading || products.length === 0 || pendingCleanup.length > 0} onClick={() => { void save(); }}
+      <button type="button" disabled={busy || loading || products.length === 0 || pendingCleanup.length > 0 || countOverviewWords(shortDescription) > 20} onClick={() => { void save(); }}
         className="min-h-11 rounded-full bg-cocoa px-4 py-2 font-semibold text-cream disabled:opacity-60">{busy ? 'Please wait…' : category.isSeasonal ? 'Save seasonal category' : 'Save category content'}</button>
       <button type="button" disabled={busy} onClick={() => { void cancel(); }} className="min-h-11 rounded-full border border-cocoa/30 px-4 py-2">Cancel</button>
     </div>
