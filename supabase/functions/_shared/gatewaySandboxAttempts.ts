@@ -1,6 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 
-type Provider = 'phonepe' | 'cashfree';
+type Provider = 'phonepe' | 'cashfree' | 'easebuzz';
 
 function serviceClient() {
   const url = Deno.env.get('SUPABASE_URL');

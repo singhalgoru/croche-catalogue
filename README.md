@@ -13,7 +13,7 @@ an India-based handmade crochet brand.
 - Review variant inventory and prepare private hamper drafts in admin.
 - Manage live payment availability and offer WhatsApp ordering when online payments are unavailable.
 - Review verified payment references and verification times in admin online orders.
-- Test CCAvenue, PhonePe and Cashfree hosted checkouts separately in admin sandboxes.
+- Test CCAvenue, PhonePe, Cashfree and Easebuzz hosted checkouts separately in admin sandboxes when configured.
 - Request live DTDC shipping-rate estimates from admin without creating a shipment.
 - Choose a homepage spotlight product and wording, or show the latest available product automatically.
 - Reuse saved material and supplier names when recording purchases.

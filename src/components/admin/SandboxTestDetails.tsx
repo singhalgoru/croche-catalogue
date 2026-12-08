@@ -1,4 +1,4 @@
-type Gateway = 'Razorpay' | 'PayU' | 'CCAvenue' | 'PhonePe' | 'Cashfree';
+type Gateway = 'Razorpay' | 'PayU' | 'CCAvenue' | 'PhonePe' | 'Cashfree' | 'Easebuzz';
 
 const cards: Record<Exclude<Gateway, 'CCAvenue'>, { card: string; details: string; source: string; note?: string }> = {
   Razorpay: {
@@ -17,6 +17,11 @@ const cards: Record<Exclude<Gateway, 'CCAvenue'>, { card: string; details: strin
   Cashfree: {
     card: '4576 2389 1277 1450', details: 'Expiry 03/2028, CVV 123, name Test, OTP 111000.',
     source: 'https://www.cashfree.com/docs/api-reference/payments/data-to-test-integration',
+  },
+  Easebuzz: {
+    card: '4111 1111 1111 1111',
+    details: 'Expiry 07/28, CVV 123, name Test.',
+    source: 'https://docs.easebuzz.in/docs/payment-gateway/wlt03odp7gzk5-testing-credentials',
   },
 };
 
