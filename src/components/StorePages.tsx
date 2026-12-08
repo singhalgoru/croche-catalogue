@@ -17,7 +17,7 @@ import BulkOrders from './BulkOrders';
 import InternationalQuote from './InternationalQuote';
 import internationalQuote from '../content/internationalQuote.json';
 import { collectionBreadcrumbList, collectionDisplayName, collectionMetaTitle, collectionPageTitle, collectionPath } from '../utils/collectionLink.js';
-import { publicSubcollections, subcollectionPath } from '../utils/focusedCollections';
+import { publicSubcollections, subcollectionPath, subcollectionProducts, subcollectionTileImages } from '../utils/focusedCollections';
 import SubcollectionTiles from './SubcollectionTiles';
 import { toProductPageUrl } from '../utils/productLink';
 import { compareCatalogueProducts } from '../utils/catalogueSort';
@@ -147,6 +147,15 @@ export default function StorePages({
   const visibleCategories = useMemo(() => {
     return categories.filter(item => item.visible !== false && products.some(product => matchesCategory(product, item.name, categories)));
   }, [categories, products]);
+  const styleGuideCollectionCards = styleGuide.collections.flatMap(({ path }) => {
+    const match = categories.flatMap(parent => publicSubcollections(parent, products)
+      .filter(collection => subcollectionPath(collection) === path)
+      .map(collection => ({ parent, collection })))[0];
+    if (!match) return [];
+    const items = subcollectionProducts(match.collection, match.parent.name, products);
+    if (!items.length) return [];
+    return [{ collection: match.collection, items, image: subcollectionTileImages(match.collection, items)[0] }];
+  });
   const focusedParent = categories.find(item => publicSubcollections(item, products).some(collection => subcollectionPath(collection) === requestedPath));
   const focusedCollection = focusedParent && publicSubcollections(focusedParent, products).find(item => subcollectionPath(item) === requestedPath);
   const selectedCategory = focusedParent ?? categories.find(item => item.visible !== false && collectionPath(item.name) === requestedPath);
@@ -329,6 +338,16 @@ export default function StorePages({
             </a>
           </li>;
         })}
+        {styleGuideCollectionCards.map(({ collection, items, image }) => <li key={subcollectionPath(collection)} className="min-w-0">
+          <a href={subcollectionPath(collection)} aria-label={collection.title} aria-description={`${items.length} ${items.length === 1 ? 'product' : 'products'}`}
+            className="group flex h-full min-h-20 items-center gap-2 rounded-2xl border border-mustard/40 bg-white/70 p-3 text-left transition-colors hover:border-cocoa/40 hover:bg-mustard/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:gap-3">
+            <img src={image ? getProductImageUrl(image, 160) : '/images/luvia-logo-320.webp'} alt="" width={64} height={64}
+              loading="lazy" decoding="async" className="h-10 w-10 shrink-0 rounded-xl bg-cream-dark object-contain sm:h-16 sm:w-16" {...productImageProtection} />
+            <span className="min-w-0"><span className="block font-heading text-sm font-bold leading-snug group-hover:underline sm:text-base">{collection.title}</span>
+              <span className="mt-1 block text-xs text-cocoa/70">{items.length} {items.length === 1 ? 'product' : 'products'}</span></span>
+            <span aria-hidden="true" className="ml-auto hidden shrink-0 text-lg text-cocoa/65 sm:block">&rarr;</span>
+          </a>
+        </li>)}
       </ul>
     </nav>
   );
@@ -404,7 +423,6 @@ export default function StorePages({
                   srcSet={getProductCardSrcSet(image)} sizes="(min-width: 640px) 50vw, 100vw"
                   width={480} height={480} loading="lazy" decoding="async" {...productImageProtection} className="h-full w-full object-contain" />
               </span>
-                <figcaption className="px-3 pb-2 text-xs text-cocoa/70">{tile.imageLabel}</figcaption>
               </figure>
               <span className="block p-5"><span className="block font-heading text-xl font-bold group-hover:underline">{tile.title}</span>
                 <span className="mt-2 block text-sm">{tile.teaser}</span></span>
@@ -413,10 +431,10 @@ export default function StorePages({
         </nav>
         <section className="grid gap-5 rounded-2xl border border-mustard/40 bg-white p-5 sm:grid-cols-2" aria-label="Gajra guide preview">
           <img src={styleGuide.preview.image} alt={styleGuide.preview.imageAlt} width={1200} height={630}
-            loading="lazy" decoding="async" className="w-full rounded-xl object-cover" {...productImageProtection} />
+            loading="eager" decoding="async" className="w-full rounded-xl object-cover" {...productImageProtection} />
           <div><h2 className="font-heading text-2xl font-bold">{styleGuide.preview.title}</h2>
             <ol className="mt-3 list-decimal space-y-2 pl-5">{styleGuide.preview.steps.map(step => <li key={step}>{step}</li>)}</ol>
-            <a href={styleGuide.preview.path} className="mt-4 inline-block underline">Read the full guide</a>
+            <a href={styleGuide.preview.path} className="mt-4 inline-block underline">Read the full crochet gajra styling guide</a>
           </div>
         </section>
         <section>
@@ -425,13 +443,6 @@ export default function StorePages({
             {styleGuide.occasions.map(occasion => <a key={occasion.title} href={occasion.path} className="rounded-2xl border border-mustard/50 bg-white p-4 hover:underline">
               <span className="block font-semibold">{occasion.title}</span><span className="mt-1 block text-sm">{occasion.text}</span>
             </a>)}
-          </nav>
-        </section>
-        <section>
-          <h2 className="font-heading text-xl font-bold">Shop by collection</h2>
-          <nav aria-label="Shop style guide collections" className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
-            {styleGuide.collections.map(collection => <a key={collection.path} href={collection.path}
-              className="inline-flex min-h-11 items-center underline underline-offset-4">{collection.title}</a>)}
           </nav>
         </section>
         <p className="text-sm">Product images may include AI-styled imagery. <a className="underline" href="/faq/#product-imagery">About product imagery</a></p>
@@ -494,7 +505,7 @@ export default function StorePages({
             {articleHeroImage && <figure className="m-0 bg-cream p-4">
               <img src={articleHeroImage.src} alt={articleHeroImage.alt}
                 width={960} height={960} {...productImageProtection} className="aspect-square w-full object-contain" />
-              <figcaption className="mt-2 text-xs">{'type' in articleHeroImage && articleHeroImage.type === 'styled' ? 'Styled image' : 'Product photo'} · <a className="underline" href="/faq/#product-imagery">About product imagery</a></figcaption>
+              <figcaption className="mt-2 text-xs"><a className="underline" href="/faq/#product-imagery">About product imagery</a></figcaption>
             </figure>}
           </section>}
         {'sections' in article && article.path === '/style-guide/how-to-style-crochet-gajra/' && showCatalogue && (() => {
@@ -520,7 +531,7 @@ export default function StorePages({
               <div className="styling-image-column min-w-0 w-full max-w-md">
                 <figure className="m-0 w-full min-w-0">
                   <img src={section.image.src} alt={section.image.alt} width={960} height={960} loading="lazy" decoding="async" {...productImageProtection} className="aspect-square w-full rounded-xl object-contain" />
-                  <figcaption className="mt-2 text-xs">{section.image.caption} · {'type' in section.image && section.image.type === 'styled' ? 'Styled image' : 'Product photo'}</figcaption>
+                  <figcaption className="mt-2 text-xs">{section.image.caption}</figcaption>
                 </figure>
                 {productLinks.length > 0 && <div className={`product-link-grid ${productLinks.length > 1 ? 'multiple' : 'single'} mt-4 grid gap-2 ${productLinks.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   {productLinks.map(link => {

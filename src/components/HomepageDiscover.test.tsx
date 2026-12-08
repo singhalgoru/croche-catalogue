@@ -24,7 +24,8 @@ describe('HomepageDiscover', () => {
     const tile = within(section).getByRole('link', { name: /How to style a crochet gajra/ });
     expect(tile.getAttribute('href')).toBe('/style-guide/how-to-style-crochet-gajra/');
     expect(within(section).getByRole('link', { name: /Crochet keychain ideas/ }).getAttribute('href')).toBe('/style-guide/bag-charm-ideas/');
-    expect(within(section).getByText('Styled image')).toBeTruthy();
+    expect(within(section).queryByText('Styled image')).toBeNull();
+    expect(within(section).queryByText('Product photo')).toBeNull();
     expect(within(section).getByRole('link', { name: /See all guides/ }).getAttribute('href')).toBe('/style-guide/');
     fireEvent.click(tile);
     fireEvent.click(within(section).getByRole('link', { name: /See all guides/ }));

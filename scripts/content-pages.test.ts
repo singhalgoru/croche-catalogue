@@ -203,9 +203,12 @@ describe('collection and information pages', () => {
     expect(img.getAttribute('srcset')).toContain('bunny-w960.webp 960w');
     expect(tiles[1].querySelector('img')?.getAttribute('alt')).toBe(styleGuide.tiles[1].imageAlt);
     expect(tiles[1].querySelector('img')?.getAttribute('srcset')).toContain('788ea38b-2ee7-4332-9636-7f19e5539c2d-wm3-w960.webp 960w');
-    const collectionLinks = doc.querySelectorAll('nav[aria-label="Shop style guide collections"] a');
-    expect([...collectionLinks].map(link => link.getAttribute('href'))).toEqual(styleGuide.collections.map(collection => collection.path));
-    expect([...collectionLinks].map(link => link.textContent)).toEqual(styleGuide.collections.map(collection => collection.title));
+    const collectionCards = doc.querySelectorAll('nav[aria-label="Explore collections"] a');
+    expect(collectionCards.length).toBeGreaterThan(0);
+    expect(doc.querySelector('nav[aria-label="Shop style guide collections"]')).toBeNull();
+    expect(doc.body.textContent).not.toContain('Shop by collection');
+    expect(doc.querySelector('nav[aria-label="Explore collections"] a[href="/collections/hair-accessories/"]')
+      ?.getAttribute('aria-description')).toBe('1 product');
     expect(doc.querySelectorAll('nav[aria-label="Explore by occasion"] a')).toHaveLength(4);
     expect(doc.body.textContent).toContain('Updated December 2026');
     const schema = JSON.parse(doc.querySelector('script[type="application/ld+json"]')!.textContent!);
@@ -221,7 +224,27 @@ describe('collection and information pages', () => {
     const noProducts = new JSDOM(buildContentPages([], '919205907350').get(styleGuide.path)).window.document;
     expect(noProducts.querySelectorAll('nav[aria-label="Explore guides"] a')).toHaveLength(styleGuide.tiles.length);
     expect(noProducts.querySelectorAll('nav[aria-label="Explore guides"] img')).toHaveLength(styleGuide.tiles.length);
-    expect(noProducts.querySelector('section[aria-label="Gajra guide preview"] a')?.getAttribute('href')).toBe(styleGuide.preview.path);
+    expect(noProducts.querySelector('section[aria-label="Gajra guide preview"] a')?.textContent)
+      .toBe('Read the full crochet gajra styling guide');
+  });
+  it('adds live gajra and scrunchie sub-collections as counted style hub cards', () => {
+    const gajra = { ...hair, publicSlug: 'ivory-rose-gajra' };
+    const scrunchie = { ...hair, id: 'scrunchie', publicSlug: 'lilac-ruffle-scrunchie' };
+    const subcollection = (id: string, slug: string, title: string, productId: string) => ({
+      id, slug, title, description: '', visible: true, productIds: [productId],
+      coverImage: '', metaTitle: '', questions: [],
+    });
+    const settings = [{ name: 'Hair Accessories', priority: 1, subcollections: [
+      subcollection('g', 'crochet-gajra', 'Crochet Gajra', gajra.id),
+      subcollection('s', 'crochet-scrunchies', 'Crochet Scrunchies', scrunchie.id),
+    ] }];
+    const doc = new JSDOM(buildContentPages([gajra, scrunchie], '919205907350', settings).get(styleGuide.path)).window.document;
+    const collections = doc.querySelector('nav[aria-label="Explore collections"]');
+    for (const collection of styleGuide.collections) {
+      const link = collections?.querySelector(`a[href="${collection.path}"]`);
+      expect(link?.textContent).toContain(collection.title);
+      expect(link?.getAttribute('aria-description')).toBe('1 product');
+    }
   });
   it('publishes both editorial articles with dynamic catalogue products and sitemap discovery', () => {
     const variedToy = { ...toy, variants: [{ price: 500 }, { price: 1200 }] };
@@ -329,7 +352,7 @@ describe('collection and information pages', () => {
       expect(doc.body.textContent).toContain(`Updated ${article.updated}`);
       expect(doc.querySelectorAll('.style-faq h3')).toHaveLength(article.faq!.length);
       expect(doc.querySelector('.style-faq h2')?.textContent).toBe(article.faqHeading);
-      expect(doc.querySelector('.styling-hero figcaption')?.textContent).toContain('Product photo');
+      expect(doc.querySelector('.styling-hero figcaption')?.textContent).toBe('About product imagery');
       expect(doc.querySelector('.styling-hero h2')?.textContent).toBe(article.heroHeading);
       expect(doc.querySelector('a[href="/style-guide/"]')).toBeTruthy();
       expect(sitemap).toContain(`<loc>https://luviacreations.com${article.path}</loc>\n    <lastmod>${article.lastmod}</lastmod>`);
@@ -342,7 +365,8 @@ describe('collection and information pages', () => {
       for (const [index, section] of article.sections!.entries()) {
         expect(sectionNodes[index].querySelector('h2')?.textContent).toBe(section.title);
         expect(sectionNodes[index].querySelector('figure img')?.getAttribute('src')).toBe(section.image.src);
-        expect(sectionNodes[index].querySelector('figcaption')?.textContent).toContain('Product photo');
+        expect(sectionNodes[index].querySelector('figcaption')?.textContent).toBe(section.image.caption);
+        expect(sectionNodes[index].querySelector('figcaption')?.textContent).not.toMatch(/Styled image|Product photo/);
         for (const link of section.links) expect(sectionNodes[index].querySelector(`a[href="${link.href}"]`)).toBeTruthy();
       }
     }

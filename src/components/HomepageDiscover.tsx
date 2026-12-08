@@ -61,7 +61,6 @@ export function HomepageStyleGuide({ products }: { products: Product[] }) {
               sizes={singleGuide ? '(min-width: 768px) 25vw, 100vw' : '(min-width: 1024px) 30vw, 100vw'}
               width={480} height={480} loading="lazy" decoding="async" {...productImageProtection}
               className="aspect-square w-full rounded-lg bg-cream object-contain" />
-            <figcaption className="mt-1 text-xs text-cocoa/70">{tile.imageLabel}</figcaption>
           </figure>
           <span className="block min-w-0">
             <span className="block font-heading text-lg font-bold group-hover:underline">{tile.title}</span>

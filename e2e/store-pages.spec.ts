@@ -151,9 +151,9 @@ test('style hub links to finished guides with no empty destinations or horizonta
   await expect(guides.getByRole('img', { name: 'Crochet gajra worn in a bun' })).toBeVisible();
   await expect(guides.getByRole('link', { name: /Gift guide: by budget and occasion/ })).toHaveAttribute('href', '/crochet-gift-guide/');
   await expect(page.getByRole('navigation', { name: 'Explore by occasion' }).getByRole('link')).toHaveCount(4);
-  const collections = page.getByRole('navigation', { name: 'Shop style guide collections' });
-  await expect(collections.getByRole('link')).toHaveCount(styleGuide.collections.length);
-  await expect(collections.getByRole('link', { name: 'Crochet Scrunchies' })).toHaveAttribute('href', '/collections/crochet-scrunchies/');
+  await expect(page.getByRole('navigation', { name: 'Shop style guide collections' })).toHaveCount(0);
+  const collections = page.getByRole('navigation', { name: 'Explore collections' });
+  await expect(collections.getByRole('link').first()).toBeVisible();
   await expect(guides.getByRole('img', { name: 'Crochet watermelon keychain, a handmade gift idea' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await guides.getByRole('link', { name: /How to style a crochet gajra/ }).click();

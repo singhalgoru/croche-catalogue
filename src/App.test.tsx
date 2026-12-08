@@ -4,6 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from './types/product';
 import App from './App';
 import storeContent from './content/storeContent.json';
+import styleGuide from './content/styleGuide.json';
 vi.mock('./components/MobileNavigation', () => ({ default: () => null }));
 vi.mock('./components/InstagramFeed', () => ({ default: () => <section aria-label="Instagram feed test stub" /> }));
 vi.mock('./components/CustomerLove', () => ({ default: () => <section aria-label="Customer Love test stub" /> }));
@@ -118,7 +119,7 @@ describe('Hybrid product navigation', () => {
     const customerLove = screen.getByRole('region', { name: 'Customer Love test stub' });
     const founder = screen.getByRole('heading', { name: storeContent.brandStory.teaser.title });
     const collections = screen.getByRole('navigation', { name: 'Explore collections' });
-    const styleGuides = screen.getByRole('region', { name: 'Wedding season: style a crochet gajra' });
+    const styleGuides = screen.getByRole('region', { name: styleGuide.homepage.multipleHeading });
     expect(within(founder.closest('section')!).getByText('A growing community of artisans')).toBeTruthy();
     expect(within(founder.closest('section')!).getByRole('link', { name: /Create with Luvia/ }).getAttribute('href')).toBe('#collaborate');
     expect(document.getElementById('collaborate')).not.toBeNull();

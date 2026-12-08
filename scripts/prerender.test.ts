@@ -514,6 +514,7 @@ describe('renderShell', () => {
     const founderSection = page.querySelector('[aria-labelledby="brand-story-teaser-title"]')!;
     expect(guideSection.querySelectorAll('.homepage-style-guide-list li')).toHaveLength(3);
     expect(guideSection.querySelector('.homepage-style-guide-list img')?.getAttribute('alt')).toBe('Crochet gajra worn in a bun');
+    expect(guideSection.querySelector('.homepage-style-guide-list')?.textContent).not.toMatch(/Styled image|Product photo/);
     expect(founderSection.compareDocumentPosition(collectionSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(productSection.compareDocumentPosition(guideSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(founderSection.compareDocumentPosition(guideSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();

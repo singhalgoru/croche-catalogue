@@ -540,7 +540,6 @@ const SHELL_STYLE = `<style>
 .catalogue-shell .homepage-style-guide-list a:hover strong{text-decoration:underline}
 .catalogue-shell .homepage-style-guide-list img{width:100%;height:auto;max-height:14rem;aspect-ratio:1;object-fit:contain;border-radius:.5rem}
 .catalogue-shell .homepage-style-guide-list figure{margin:0;min-width:0}
-.catalogue-shell .homepage-style-guide-list figcaption{font-size:.75rem;opacity:.75}
 .catalogue-shell .homepage-style-guide-list .guide-copy{min-width:0}
 .catalogue-shell footer{border-top:1px solid #f6c453;line-height:2}
 @media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}.catalogue-shell .shell-desktop-collections{display:inline}.catalogue-shell .homepage-style-guide-list.single a{display:grid;grid-template-columns:minmax(9rem,.36fr) 1fr}.catalogue-shell .homepage-style-guide-list.multiple{grid-template-columns:repeat(3,minmax(0,1fr))}.catalogue-shell .homepage-style-guide-list.multiple a{display:flex;flex-direction:column;align-items:stretch}}
@@ -577,7 +576,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     <ul class="homepage-style-guide-list ${homepageGuides.length === 1 ? 'single' : 'multiple'}">${homepageGuides.map(tile => {
       const product = products.find(item => item.publicSlug === tile.imageSlug);
       const image = product?.image || tile.imageSrc;
-      return `<li><a href="${escapeHtml(tile.path)}"><figure><img src="${escapeHtml(getProductImageUrl(image, 480))}" alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async"><figcaption>${escapeHtml(tile.imageLabel)}</figcaption></figure>
+      return `<li><a href="${escapeHtml(tile.path)}"><figure><img src="${escapeHtml(getProductImageUrl(image, 480))}" alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async"></figure>
         <span class="guide-copy"><strong>${escapeHtml(tile.title)}</strong><span> ${escapeHtml(tile.teaser)}</span><span><br><b>Read the guide &rarr;</b></span></span></a></li>`;
     }).join('')}</ul><p><a href="${escapeHtml(styleGuide.path)}">See all guides &rarr;</a></p></section>` : '';
 
