@@ -143,7 +143,7 @@ it('shows age-suitability guidance for toys and links hair accessories to their 
   view.rerender(<ProductModal product={{ ...product, category: 'Hair Accessories' }} currentIndex={0} totalProducts={1} {...callbacks} />);
   expect(screen.queryByRole('heading', { name: 'Toy suitability' })).toBeNull();
   expect(screen.getByRole('link', { name: 'Read our guide to styling a crochet gajra' }).getAttribute('href'))
-    .toBe('/how-to-style-crochet-gajra/');
+    .toBe('/style-guide/how-to-style-crochet-gajra/');
 });
 
 it('places desktop purchase actions before closed details and one wide making video', () => {

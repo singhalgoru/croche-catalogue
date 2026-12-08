@@ -271,8 +271,9 @@ describe('live store pages', () => {
     expect((within(document.getElementById('budget-500')!).getByRole('button', { name: 'Add to cart — Bunny' }) as HTMLButtonElement).disabled).toBe(true);
   });
   it('keeps the styled gajra guide and editorial photos available without catalogue data', () => {
-    window.history.replaceState(null, '', '/how-to-style-crochet-gajra/');
-    const article = contentArticles.find(item => item.path === '/how-to-style-crochet-gajra/')!;
+    window.history.replaceState(null, '', '/style-guide/how-to-style-crochet-gajra/');
+    const article = contentArticles.find(item => item.path === '/style-guide/how-to-style-crochet-gajra/')!;
+    expect(isStorePage()).toBe(true);
     const view = render(<StorePages {...initial} products={[{
       ...products[0], publicSlug: 'ivory-rose-gajra', name: 'Rose Gajra',
     }]} />);
@@ -303,7 +304,7 @@ describe('live store pages', () => {
     expect(document.title).toBe(styleGuide.metaTitle);
     const tiles = within(screen.getByRole('navigation', { name: 'Explore guides' }));
     expect(tiles.getAllByRole('link')).toHaveLength(2);
-    expect(tiles.getByRole('link', { name: /How to style a crochet gajra/ }).getAttribute('href')).toBe('/how-to-style-crochet-gajra/');
+    expect(tiles.getByRole('link', { name: /How to style a crochet gajra/ }).getAttribute('href')).toBe('/style-guide/how-to-style-crochet-gajra/');
     expect(tiles.getByRole('img', { name: styleGuide.tiles[0].imageAlt }).getAttribute('srcset')).toContain('bunny-w960.webp 960w');
     expect(tiles.getByRole('link', { name: /Gift guide: by budget and occasion/ }).getAttribute('href')).toBe('/crochet-gift-guide/');
     expect(within(screen.getByRole('navigation', { name: 'Explore by occasion' })).getAllByRole('link')).toHaveLength(4);
@@ -316,7 +317,7 @@ describe('live store pages', () => {
   });
   it.each([
     { path: '/style-guide/', type: 'CollectionPage', image: `${window.location.origin}${styleGuide.preview.image}` },
-    { path: '/how-to-style-crochet-gajra/', type: 'Article', image: contentArticles[0].heroImage!.src },
+    { path: '/style-guide/how-to-style-crochet-gajra/', type: 'Article', image: contentArticles[0].heroImage!.src },
   ])('updates share metadata and structured data for $path', ({ path, type, image }) => {
     window.history.replaceState(null, '', path);
     const ogImage = document.createElement('meta');

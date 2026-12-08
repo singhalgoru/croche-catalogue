@@ -771,7 +771,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
       <p>Free shipping on items worth ₹500 or more after coupon discounts.</p>
       ${renderRichText(product.description)}
       ${product.category.toLowerCase() === 'toys' ? `<aside aria-labelledby="toy-suitability-title"><h2 id="toy-suitability-title">Toy suitability</h2><p>${escapeHtml(storeContent.toySafetyNotice)}</p></aside>` : ''}
-      ${product.category.toLowerCase() === 'hair accessories' ? `<p><a href="/how-to-style-crochet-gajra/">Read our guide to styling a crochet gajra</a></p>` : ''}
+      ${product.category.toLowerCase() === 'hair accessories' ? `<p><a href="/style-guide/how-to-style-crochet-gajra/">Read our guide to styling a crochet gajra</a></p>` : ''}
       ${details}
       ${productQuestions.length ? `<section aria-labelledby="product-questions-title"><h2 id="product-questions-title">Product questions</h2>
         ${productQuestions.map(item => `<details><summary>${escapeHtml(item.question)}</summary><p style="white-space:pre-line">${escapeHtml(item.answer)}</p></details>`).join('')}
@@ -1201,7 +1201,7 @@ const main = async () => {
       (_, before, after) => `${before}${escapeHtml(homeProduct.cardName?.trim() || homeProduct.name)}${after}`);
   }
   const today = new Date().toISOString().slice(0, 10);
-  const { buildContentPages, renderContentSitemap } = await import('./content-pages.mjs');
+  const { buildContentPages, renderContentSitemap, renderMovedPageStub } = await import('./content-pages.mjs');
   const { buildInstagramSnapshot } = await import('./instagram-snapshot.mjs');
   const instagramSnapshot = await buildInstagramSnapshot(supabaseUrl, anonKey, DIST);
   indexHtml = injectHomepageInstagramSnapshot(indexHtml, instagramSnapshot);
@@ -1234,6 +1234,10 @@ const main = async () => {
     }
     await writeFile(path.join(dir, 'index.html'), attachProductApp(content, template));
   }
+  const legacyGajraPath = '/how-to-style-crochet-gajra/';
+  const legacyGajraDir = path.join(DIST, ...legacyGajraPath.split('/').filter(Boolean));
+  await mkdir(legacyGajraDir, { recursive: true });
+  await writeFile(path.join(legacyGajraDir, 'index.html'), renderMovedPageStub('/style-guide/how-to-style-crochet-gajra/'));
   const customerLove = { testimonials, lastmod: customerLoveLastmod };
   await writeFile(path.join(DIST, 'sitemap.xml'), renderContentSitemap(products, today, contentPages, categories, customerLove));
   const { discoveryPageLinks } = await import('./public-discovery.mjs');

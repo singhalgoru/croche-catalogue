@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { buildContentPages, collectionPath, renderContentSitemap } from './content-pages.mjs';
+import { buildContentPages, collectionPath, renderContentSitemap, renderMovedPageStub } from './content-pages.mjs';
 import { renderLlms, toProduct } from './prerender.mjs';
 import { discoveryPageLinks } from './public-discovery.mjs';
 import storeContent from '../src/content/storeContent.json';
@@ -220,7 +220,7 @@ describe('collection and information pages', () => {
   it('publishes both editorial articles with dynamic catalogue products and sitemap discovery', () => {
     const variedToy = { ...toy, variants: [{ price: 500 }, { price: 1200 }] };
     const generated = buildContentPages([variedToy, hair], '919205907350');
-    const gajra = contentArticles.find(article => article.path === '/how-to-style-crochet-gajra/')!;
+    const gajra = contentArticles.find(article => article.path === '/style-guide/how-to-style-crochet-gajra/')!;
     const gajraDoc = new JSDOM(generated.get(gajra.path)).window.document;
     expect(gajraDoc.querySelector('h1')?.textContent).toBe(gajra.title);
     expect(gajraDoc.title).toBe(gajra.metaTitle);
@@ -239,10 +239,22 @@ describe('collection and information pages', () => {
     expect(styled.querySelector('article a[href="/style-guide/"]')).toBeTruthy();
     expect(styled.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(gajra.heroImage!.src);
     expect(styled.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`https://luviacreations.com${gajra.path}`);
+    expect(styled.querySelector('meta[property="og:url"]')?.getAttribute('content')).toBe(`https://luviacreations.com${gajra.path}`);
     const schema = JSON.parse(styled.querySelector('script[type="application/ld+json"]')!.textContent!);
     expect(schema['@type']).toBe('Article');
     expect(schema.breadcrumb['@type']).toBe('BreadcrumbList');
     expect(schema.breadcrumb.itemListElement.map((item: { name: string }) => item.name)).toEqual(['Home', 'Style Guide', gajra.title]);
+    const sitemap = renderContentSitemap([variedToy, hair], '2026-12-08', generated);
+    expect(sitemap).toContain(`https://luviacreations.com${gajra.path}`);
+    expect(sitemap).not.toContain('https://luviacreations.com/how-to-style-crochet-gajra/');
+    const llms = renderLlms(readFileSync(resolve('public', 'llms.txt'), 'utf8'), [variedToy, hair], undefined, [], discoveryPageLinks(generated));
+    expect(llms).toContain(`https://luviacreations.com${gajra.path}`);
+    expect(llms).not.toContain('https://luviacreations.com/how-to-style-crochet-gajra/');
+    const stub = new JSDOM(renderMovedPageStub(gajra.path)).window.document;
+    expect(stub.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`https://luviacreations.com${gajra.path}`);
+    expect(stub.querySelector('meta[http-equiv="refresh"]')?.getAttribute('content')).toBe(`0; url=${gajra.path}`);
+    expect(stub.querySelector('body a')?.getAttribute('href')).toBe(gajra.path);
+    expect(generated.has('/how-to-style-crochet-gajra/')).toBe(false);
     expect(renderLlms(readFileSync(resolve('public', 'llms.txt'), 'utf8'), [], undefined, [], discoveryPageLinks(generated)))
       .toContain(`https://luviacreations.com${gajra.path}`);
     for (const section of gajra.sections!) {
@@ -771,7 +783,7 @@ describe('collection and information pages', () => {
     expect(documentFor('/privacy-policy/').body.textContent).toContain('latest eight submitted search keywords');
   });
   it('creates populated collections, information pages and dedicated policies', () => {
-    expect([...pages.keys()]).toEqual(['/collections/toys/', '/collections/hair-accessories/', '/bestsellers/', '/featured/', '/collections/', '/style-guide/', '/crochet-gift-guide/', '/how-to-style-crochet-gajra/', '/handmade-gifts-by-budget/', '/search/', '/about/', '/faq/', '/terms-and-conditions/', '/privacy-policy/', '/account-deletion/', '/return-policy/', '/bulk-orders/', '/international-quote/', '/artisans/', '/customer-love/', '/from-instagram/']);
+    expect([...pages.keys()]).toEqual(['/collections/toys/', '/collections/hair-accessories/', '/bestsellers/', '/featured/', '/collections/', '/style-guide/', '/crochet-gift-guide/', '/style-guide/how-to-style-crochet-gajra/', '/handmade-gifts-by-budget/', '/search/', '/about/', '/faq/', '/terms-and-conditions/', '/privacy-policy/', '/account-deletion/', '/return-policy/', '/bulk-orders/', '/international-quote/', '/artisans/', '/customer-love/', '/from-instagram/']);
     expect(collectionPath('../Toys / gifts')).toBe('/collections/toys-gifts/');
     expect(collectionPath('玩具')).toBe('/collections/%E7%8E%A9%E5%85%B7/');
     expect(() => buildContentPages([toy, { ...toy, category: 'toys' }], '919205907350')).toThrow('Duplicate collection path');

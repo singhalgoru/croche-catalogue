@@ -85,8 +85,8 @@ test('gajra styling guide shows its featured photo and clear sections without mo
   const state = await installMockSupabase(page);
   state.products[0].name = 'Rose Gajra';
   state.products[0].public_slug = 'ivory-rose-gajra';
-  await page.goto('/how-to-style-crochet-gajra/');
-  const article = contentArticles.find(item => item.path === '/how-to-style-crochet-gajra/')!;
+  await page.goto('/style-guide/how-to-style-crochet-gajra/');
+  const article = contentArticles.find(item => item.path === '/style-guide/how-to-style-crochet-gajra/')!;
   await expect(page.getByRole('img', { name: article.heroImage!.alt })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', article.heroImage!.src);
   await expect.poll(async () => page.locator('script[type="application/ld+json"]').first().evaluate(node => JSON.parse(node.textContent!)['@type'])).toBe('Article');
@@ -115,7 +115,7 @@ test('style hub links to finished guides with no empty destinations or horizonta
   await expect(page.getByRole('navigation', { name: 'Explore by occasion' }).getByRole('link')).toHaveCount(4);
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await guides.getByRole('link', { name: /How to style a crochet gajra/ }).click();
-  await expect(page).toHaveURL(/\/how-to-style-crochet-gajra\/$/);
+  await expect(page).toHaveURL(/\/style-guide\/how-to-style-crochet-gajra\/$/);
   await expect(page.getByRole('heading', { name: 'Mogra around a bun' })).toBeVisible();
 });
 
@@ -129,7 +129,7 @@ test('style hub stays useful without JavaScript or catalogue photos', async ({ b
     await page.goto('/style-guide/');
     const guides = page.getByRole('navigation', { name: 'Explore guides' });
     await expect(guides.getByRole('link')).toHaveCount(2);
-    await expect(guides.getByRole('link', { name: /How to style a crochet gajra/ })).toHaveAttribute('href', '/how-to-style-crochet-gajra/');
+    await expect(guides.getByRole('link', { name: /How to style a crochet gajra/ })).toHaveAttribute('href', '/style-guide/how-to-style-crochet-gajra/');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   } finally {
     await context.close();
@@ -145,11 +145,11 @@ test('prerendered gajra photo fits its column without JavaScript', async ({ brow
       description: 'Crochet rose gajra.', price: 449, in_stock: true,
       image_url: 'https://images.luviacreations.com/products/admin/rose.webp', product_variants: [],
     });
-    await page.route('**/how-to-style-crochet-gajra/', route => route.fulfill({
-      contentType: 'text/html', body: buildContentPages([rose], '919205907350').get('/how-to-style-crochet-gajra/')!,
+    await page.route('**/style-guide/how-to-style-crochet-gajra/', route => route.fulfill({
+      contentType: 'text/html', body: buildContentPages([rose], '919205907350').get('/style-guide/how-to-style-crochet-gajra/')!,
     }));
-    await page.goto('/how-to-style-crochet-gajra/');
-    const article = contentArticles.find(item => item.path === '/how-to-style-crochet-gajra/')!;
+    await page.goto('/style-guide/how-to-style-crochet-gajra/');
+    const article = contentArticles.find(item => item.path === '/style-guide/how-to-style-crochet-gajra/')!;
     const image = await page.getByRole('img', { name: article.heroImage!.alt }).boundingBox();
     expect(image).not.toBeNull();
     expect(image!.height).toBeCloseTo(image!.width, 0);
@@ -357,7 +357,7 @@ test('gift guide is reachable from navigation and links to current gift collecti
 
 for (const guide of [
   { name: 'gift guide', path: storeContent.giftGuide.path, links: 11 },
-  { name: 'gajra styling guide', path: '/how-to-style-crochet-gajra/', links: 13 },
+  { name: 'gajra styling guide', path: '/style-guide/how-to-style-crochet-gajra/', links: 13 },
 ]) test(`every ${guide.name} content link reaches its page or specific section`, async ({ page }) => {
   const state = await installMockSupabase(page);
   if (guide.name === 'gajra styling guide') {

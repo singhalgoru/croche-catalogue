@@ -781,7 +781,7 @@ export default function ProductModal({
             </aside>
           )}
           {product.category.toLowerCase() === 'hair accessories' && (
-            <a href="/how-to-style-crochet-gajra/" className={`mt-3 inline-flex min-h-11 items-center underline underline-offset-4 ${isPage ? 'md:order-2' : ''}`}>
+            <a href="/style-guide/how-to-style-crochet-gajra/" className={`mt-3 inline-flex min-h-11 items-center underline underline-offset-4 ${isPage ? 'md:order-2' : ''}`}>
               Read our guide to styling a crochet gajra
             </a>
           )}

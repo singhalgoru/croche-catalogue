@@ -102,7 +102,7 @@ export default function StorePages({
   const isGiftGuide = requestedPath === storeContent.giftGuide.path;
   const isStyleGuide = requestedPath === styleGuide.path;
   const article = contentArticles.find(item => item.path.replace(/\/?$/, '/') === requestedPath);
-  const isGajraGuide = article?.path === '/how-to-style-crochet-gajra/';
+  const isStyleGuideArticle = article?.path.startsWith('/style-guide/') ?? false;
   const articleHeroImage = article?.heroImage;
   const isCustomerLove = requestedPath === '/customer-love/';
   const storySlug = readTestimonialSlug(requestedPath) ?? undefined;
@@ -275,8 +275,8 @@ export default function StorePages({
         url: `${window.location.origin}${requestedPath}`,
         breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Home', item: `${window.location.origin}/` },
-          ...(isGajraGuide ? [{ '@type': 'ListItem', position: 2, name: 'Style Guide', item: `${window.location.origin}${styleGuide.path}` }] : []),
-          { '@type': 'ListItem', position: isGajraGuide ? 3 : 2, name: title, item: `${window.location.origin}${requestedPath}` },
+          ...(isStyleGuideArticle ? [{ '@type': 'ListItem', position: 2, name: 'Style Guide', item: `${window.location.origin}${styleGuide.path}` }] : []),
+          { '@type': 'ListItem', position: isStyleGuideArticle ? 3 : 2, name: title, item: `${window.location.origin}${requestedPath}` },
         ] },
       });
     }
@@ -306,7 +306,7 @@ export default function StorePages({
     }
     if (incomingCollection && category) window.history.replaceState(null, '', focusedCollection ? subcollectionPath(focusedCollection) : collectionPath(category));
     trackPageView();
-  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, focusedCollection, hasCatalogueSnapshot, incomingCollection, isAbout, isStyleGuide, isGajraGuide, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, articleHeroImage, products]);
+  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, focusedCollection, hasCatalogueSnapshot, incomingCollection, isAbout, isStyleGuide, isStyleGuideArticle, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, articleHeroImage, products]);
 
   const categoryLinks = (
     <nav aria-label="Explore collections">
@@ -336,7 +336,7 @@ export default function StorePages({
     <main className={`mx-auto w-full max-w-6xl flex-1 space-y-5 px-4 text-cocoa ${isSearch ? 'pb-6 sm:py-6' : 'py-6'}`}>
       <nav aria-label="Breadcrumb" className={`${isSearch ? 'hidden sm:flex' : 'flex'} flex-wrap items-center gap-3 text-sm`}><a href="/" className="inline-flex min-h-11 min-w-11 items-center underline">Home</a>
         {isCollection && <a href="/collections/" className="underline">Collections</a>}
-        {isGajraGuide && <a href={styleGuide.path} className="underline">Style Guide</a>}
+        {isStyleGuideArticle && <a href={styleGuide.path} className="underline">Style Guide</a>}
         {isStory && <a href="/customer-love/" className="underline">Customer Love</a>}<span aria-current="page">{title}</span></nav>
       <h1 className={`font-heading text-3xl font-bold ${isSearch ? 'sr-only sm:not-sr-only' : ''}`}>
         {isInstagramPage && <span className="mr-2 inline-flex h-9 w-9 items-center justify-center rounded-xl bg-[linear-gradient(45deg,#feda75_0%,#fa7e1e_25%,#d62976_50%,#962fbf_75%,#4f5bd5_100%)] align-middle text-white" aria-hidden="true">

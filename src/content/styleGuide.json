@@ -16,17 +16,17 @@
     "image": "/images/style-guide-share.jpg",
     "imageAlt": "Styled image of crochet mogra blooms around a bun",
     "steps": ["Make and secure your bun.", "Place the blooms around the bun.", "Pin the gajra in place without pulling the stitches."],
-    "path": "/how-to-style-crochet-gajra/"
+    "path": "/style-guide/how-to-style-crochet-gajra/"
   },
   "occasions": [
-    { "title": "Wedding", "text": "Bun looks with a crochet gajra.", "path": "/how-to-style-crochet-gajra/" },
+    { "title": "Wedding", "text": "Bun looks with a crochet gajra.", "path": "/style-guide/how-to-style-crochet-gajra/" },
     { "title": "Festival", "text": "Explore handmade anklets for festive outfits.", "path": "/collections/anklets/" },
     { "title": "Everyday", "text": "Find scrunchies and other hair accessories.", "path": "/collections/hair-accessories/" },
     { "title": "Gifting", "text": "Choose a handmade gift by budget and occasion.", "path": "/crochet-gift-guide/" }
   ],
   "tiles": [
     {
-      "path": "/how-to-style-crochet-gajra/",
+      "path": "/style-guide/how-to-style-crochet-gajra/",
       "title": "How to style a crochet gajra",
       "teaser": "Bun looks for weddings, festivals and everyday outfits.",
       "imageSlug": "og-mogra-gajra",

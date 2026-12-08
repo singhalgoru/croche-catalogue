@@ -77,9 +77,11 @@ nav{display:flex;flex-wrap:wrap;gap:12px 24px;margin-top:16px}.intro{max-width:7
 .faq-topics .faq-icon{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;margin:0 0 12px;border-radius:12px;background:#edc35733}.faq-icon svg{width:24px;height:24px}
 .static-mobile-navigation{display:none}@media(max-width:639px){body{padding-bottom:calc(4rem + env(safe-area-inset-bottom))}header{padding:12px 16px;border-bottom:1px solid #edc357}header>nav{display:none}.static-mobile-navigation{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));position:fixed;inset:auto 0 0;z-index:80;margin:0;gap:4px;height:calc(4rem + env(safe-area-inset-bottom));padding:4px 8px env(safe-area-inset-bottom);background:#fffaf0;border-top:1px solid #edc357;box-shadow:0 -2px 8px #60423915}.static-mobile-navigation a{display:flex;align-items:center;justify-content:center;min-height:44px;font-size:11px;font-weight:600;text-decoration:none}.static-mobile-navigation [aria-current]{background:#edc357;border-radius:8px}}
 </style></head><body>${renderSiteHeader()}
-<main id="main"><nav aria-label="Breadcrumb"><a href="/">Home</a>${pathname.startsWith('/collections/') && pathname !== '/collections/' ? '<a href="/collections/">Collections</a>' : ''}${pathname === '/how-to-style-crochet-gajra/' ? '<a href="/style-guide/">Style Guide</a>' : ''}<span aria-current="page">${escapeHtml(title)}</span></nav><h1>${escapeHtml(title)}${pathname === '/about/' ? '<sup aria-hidden="true">™</sup>' : ''}</h1>${body}</main>
+<main id="main"><nav aria-label="Breadcrumb"><a href="/">Home</a>${pathname.startsWith('/collections/') && pathname !== '/collections/' ? '<a href="/collections/">Collections</a>' : ''}${pathname.startsWith('/style-guide/') && pathname !== styleGuide.path ? '<a href="/style-guide/">Style Guide</a>' : ''}<span aria-current="page">${escapeHtml(title)}</span></nav><h1>${escapeHtml(title)}${pathname === '/about/' ? '<sup aria-hidden="true">™</sup>' : ''}</h1>${body}</main>
 <div id="store-links">${renderSiteFooter()}</div>${renderMobileNavigation(pathname)}</body></html>`;
 };
+
+export const renderMovedPageStub = destination => `<!doctype html><html lang="en"><head><meta charset="utf-8"><link rel="canonical" href="${escapeHtml(`${ORIGIN}${destination}`)}"><meta http-equiv="refresh" content="0; url=${escapeHtml(destination)}"><title>This guide has moved | Luvia</title></head><body><p><a href="${escapeHtml(destination)}">This guide has moved. Read the updated crochet gajra styling guide.</a></p></body></html>`;
 
 const productCards = items => items.map((product, index) => {
   const range = priceRange(product);
@@ -352,8 +354,8 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       { ...baseSchema('Article', article.path, article.title, article.description),
         breadcrumb: { '@type': 'BreadcrumbList', itemListElement: [
           { '@type': 'ListItem', position: 1, name: 'Home', item: `${ORIGIN}/` },
-          ...(article.path === '/how-to-style-crochet-gajra/' ? [{ '@type': 'ListItem', position: 2, name: 'Style Guide', item: `${ORIGIN}${styleGuide.path}` }] : []),
-          { '@type': 'ListItem', position: article.path === '/how-to-style-crochet-gajra/' ? 3 : 2, name: article.title, item: `${ORIGIN}${article.path}` },
+          ...(article.path.startsWith('/style-guide/') ? [{ '@type': 'ListItem', position: 2, name: 'Style Guide', item: `${ORIGIN}${styleGuide.path}` }] : []),
+          { '@type': 'ListItem', position: article.path.startsWith('/style-guide/') ? 3 : 2, name: article.title, item: `${ORIGIN}${article.path}` },
         ] },
       }, article.heroImage?.src ?? productShareImage(shareProduct), article.metaTitle));
   }
