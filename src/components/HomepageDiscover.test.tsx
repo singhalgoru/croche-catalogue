@@ -1,7 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types/product';
-import { HomepageCampaignTiles, HomepageSpotlight } from './HomepageDiscover';
+import { trackEvent } from '../services/analytics';
+import { HomepageCampaignTiles, HomepageSpotlight, HomepageStyleGuide } from './HomepageDiscover';
+
+vi.mock('../services/analytics', () => ({ trackEvent: vi.fn() }));
 
 const product: Product = {
   id: 'one', name: 'Crochet flower', publicSlug: 'crochet-flower', category: 'Gifts',
@@ -14,6 +17,25 @@ const product: Product = {
 afterEach(cleanup);
 
 describe('HomepageDiscover', () => {
+  it('features the published style guide and tracks homepage guide links', () => {
+    vi.mocked(trackEvent).mockClear();
+    render(<HomepageStyleGuide products={[]} />);
+    const section = screen.getByRole('region', { name: 'Style guide: how to wear handmade' });
+    const tile = within(section).getByRole('link', { name: /How to style a crochet gajra/ });
+    expect(tile.getAttribute('href')).toBe('/style-guide/how-to-style-crochet-gajra/');
+    expect(within(section).getByRole('link', { name: /Crochet keychain ideas/ }).getAttribute('href')).toBe('/style-guide/bag-charm-ideas/');
+    expect(within(section).getByText('Styled image')).toBeTruthy();
+    expect(within(section).getByRole('link', { name: /See all guides/ }).getAttribute('href')).toBe('/style-guide/');
+    fireEvent.click(tile);
+    fireEvent.click(within(section).getByRole('link', { name: /See all guides/ }));
+    expect(trackEvent).toHaveBeenNthCalledWith(1, 'homepage_style_guide_click', {
+      destination: '/style-guide/how-to-style-crochet-gajra/', link_location: 'guide_tile',
+    });
+    expect(trackEvent).toHaveBeenNthCalledWith(2, 'homepage_style_guide_click', {
+      destination: '/style-guide/', link_location: 'see_all_guides',
+    });
+  });
+
   it('links campaign tiles to the gift guide, bulk orders and customisation', () => {
     render(<HomepageCampaignTiles />);
     expect(screen.getByRole('link', { name: /festive & wedding gifts/i }).getAttribute('href')).toBe('/crochet-gift-guide/');

@@ -15,7 +15,7 @@ import Bestsellers from './components/Bestsellers';
 import CustomerLove from './components/CustomerLove';
 import InstagramFeed from './components/InstagramFeed';
 import ProductCarousel from './components/ProductCarousel';
-import { HomepageCampaignTiles, HomepageSpotlight } from './components/HomepageDiscover';
+import { HomepageCampaignTiles, HomepageSpotlight, HomepageStyleGuide } from './components/HomepageDiscover';
 import { useSpotlightSettings } from './hooks/useSpotlightSettings';
 import { getFeaturedProducts, productCollections } from './utils/productCollections.js';
 import CategoryTiles from './components/CategoryTiles';
@@ -970,6 +970,7 @@ function App() {
         {effectiveActiveCategory === 'All' && !query.trim() && <ProductCarousel products={getFeaturedProducts(products)}
           onSelect={selectProduct} title={productCollections[1].title} label="featured product"
           viewAll={productCollections[1].path} description={productCollections[1].description} />}
+        {window.location.pathname === '/' && isDefaultCatalogueView && <HomepageStyleGuide products={products} />}
         {window.location.pathname === '/' && isDefaultCatalogueView && <InstagramFeed products={products} />}
           <div
             ref={catalogueToolsRef}

@@ -42,6 +42,7 @@ import { getCategoryImage } from '../utils/categoryImage.js';
 import BudgetGiftGuide from './BudgetGiftGuide';
 import GiftPicks, { GiftPickList } from './GiftPicks';
 import { getGiftPicks } from '../utils/giftPicks';
+import { formatINR } from '../utils/currency';
 import { InstagramIcon, MailIcon, WhatsAppIcon } from './SocialIcons';
 import InstagramFeed from './InstagramFeed';
 import { instagramPageTitle, instagramPageDescription, instagramPageIntro } from '../utils/instagramContent.js';
@@ -104,6 +105,9 @@ export default function StorePages({
   const article = contentArticles.find(item => item.path.replace(/\/?$/, '/') === requestedPath);
   const isStyleGuideArticle = article?.path.startsWith('/style-guide/') ?? false;
   const articleHeroImage = article?.heroImage;
+  const articleHeroHeading = article && 'heroHeading' in article ? article.heroHeading : 'Handmade florals, styled your way';
+  const articleHeroEyebrow = article && 'heroEyebrow' in article ? article.heroEyebrow : 'The finishing touch';
+  const articleHeroNote = article && 'heroNote' in article ? article.heroNote : 'For wedding mornings, festive evenings and little moments worth dressing up for.';
   const isCustomerLove = requestedPath === '/customer-love/';
   const storySlug = readTestimonialSlug(requestedPath) ?? undefined;
   const isStory = storySlug !== undefined;
@@ -394,11 +398,14 @@ export default function StorePages({
             const product = products.find(item => item.publicSlug === tile.imageSlug);
             const image = product?.image || tile.imageSrc;
             return <a key={tile.path} href={tile.path} className="group overflow-hidden rounded-2xl border border-mustard/50 bg-white focus-visible:outline-2 focus-visible:outline-cocoa">
+            <figure className="m-0">
               <span className="block aspect-square bg-cream">
                 <img src={getProductImageUrl(image, 480)} alt={tile.imageAlt}
                   srcSet={getProductCardSrcSet(image)} sizes="(min-width: 640px) 50vw, 100vw"
                   width={480} height={480} loading="lazy" decoding="async" {...productImageProtection} className="h-full w-full object-contain" />
               </span>
+                <figcaption className="px-3 pb-2 text-xs text-cocoa/70">{tile.imageLabel}</figcaption>
+              </figure>
               <span className="block p-5"><span className="block font-heading text-xl font-bold group-hover:underline">{tile.title}</span>
                 <span className="mt-2 block text-sm">{tile.teaser}</span></span>
             </a>;
@@ -418,6 +425,13 @@ export default function StorePages({
             {styleGuide.occasions.map(occasion => <a key={occasion.title} href={occasion.path} className="rounded-2xl border border-mustard/50 bg-white p-4 hover:underline">
               <span className="block font-semibold">{occasion.title}</span><span className="mt-1 block text-sm">{occasion.text}</span>
             </a>)}
+          </nav>
+        </section>
+        <section>
+          <h2 className="font-heading text-xl font-bold">Shop by collection</h2>
+          <nav aria-label="Shop style guide collections" className="mt-2 flex flex-wrap gap-x-4 gap-y-2">
+            {styleGuide.collections.map(collection => <a key={collection.path} href={collection.path}
+              className="inline-flex min-h-11 items-center underline underline-offset-4">{collection.title}</a>)}
           </nav>
         </section>
         <p className="text-sm">Product images may include AI-styled imagery. <a className="underline" href="/faq/#product-imagery">About product imagery</a></p>
@@ -468,46 +482,69 @@ export default function StorePages({
         {'budgetBands' in article && article.budgetBands
           ? <BudgetGiftGuide article={article} products={products} showCatalogue={showCatalogue}
             onAddToCart={onAddToCart} isCartBusy={isCartBusy || isLoading || Boolean(loadError)} getCartQuantity={getCartQuantity} bestsellerIds={bestsellers.ids} />
-          : <section aria-label="Handmade florals, styled your way"
+          : <section aria-label={articleHeroHeading}
             className={`grid overflow-hidden rounded-3xl border border-mustard/40 bg-mustard/10 ${articleHeroImage ? 'md:grid-cols-2' : ''}`}>
             <div className="flex flex-col justify-center space-y-4 p-5 sm:p-8">
-              <p className="text-xs font-bold uppercase tracking-[0.18em] text-cocoa/65">The finishing touch</p>
-              <h2 className="font-heading text-2xl font-bold sm:text-3xl">Handmade florals, styled your way</h2>
+              <p className="text-xs font-bold uppercase tracking-[0.18em] text-cocoa/65">{articleHeroEyebrow}</p>
+              <h2 className="font-heading text-2xl font-bold sm:text-3xl">{articleHeroHeading}</h2>
               <p className="max-w-2xl leading-relaxed">{article.intro}</p>
-              <p className="text-sm text-cocoa/70">For wedding mornings, festive evenings and little moments worth dressing up for.</p>
+              <p className="text-sm text-cocoa/70">{articleHeroNote}</p>
+              {'updated' in article && article.updated && <p className="text-xs text-cocoa/70">Updated {article.updated}</p>}
             </div>
             {articleHeroImage && <figure className="m-0 bg-cream p-4">
               <img src={articleHeroImage.src} alt={articleHeroImage.alt}
                 width={960} height={960} {...productImageProtection} className="aspect-square w-full object-contain" />
-              <figcaption className="mt-2 text-xs">Product images may include AI-styled imagery. <a className="underline" href="/faq/#product-imagery">About product imagery</a></figcaption>
+              <figcaption className="mt-2 text-xs">{'type' in articleHeroImage && articleHeroImage.type === 'styled' ? 'Styled image' : 'Product photo'} · <a className="underline" href="/faq/#product-imagery">About product imagery</a></figcaption>
             </figure>}
           </section>}
-        {'sections' in article && showCatalogue && (() => {
+        {'sections' in article && article.path === '/style-guide/how-to-style-crochet-gajra/' && showCatalogue && (() => {
           const picks = getGiftPicks(products, ['og-mogra-gajra', 'ivory-rose-gajra']);
           return picks.length ? <section className="rounded-2xl border border-mustard/40 bg-white p-5">
             <h2 className="font-heading text-xl font-bold">Shop the gajras</h2><GiftPickList picks={picks} />
           </section> : null;
         })()}
-        {'sections' in article && article.sections?.map((section, index) => <section key={section.title}
-          className="grid gap-4 rounded-3xl border border-cocoa/10 bg-white p-5 sm:p-7 md:grid-cols-[0.7fr_1.3fr]">
-          <div>
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-cocoa/55">Style note {String(index + 1).padStart(2, '0')}</p>
-            <h2 className="font-heading text-2xl font-bold">{section.title}</h2>
-          </div>
-          <div className="space-y-4">
-            {section.paragraphs.map(paragraph => <p key={paragraph} className="text-sm leading-relaxed text-cocoa/85">{paragraph}</p>)}
-            {section.steps.length > 0 && <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">{section.steps.map(step => <li key={step}>{step}</li>)}</ol>}
-            <figure className="m-0 max-w-md">
-              <img src={section.image.src} alt={section.image.alt} width={960} height={960} loading="lazy" decoding="async" {...productImageProtection} className="aspect-square w-full rounded-xl object-contain" />
-              <figcaption className="mt-2 text-xs">{section.image.caption} · Styled image</figcaption>
-            </figure>
-            <nav aria-label={`${section.title} links`} className="flex flex-wrap gap-2">
-              {section.links.map(link => <a key={link.href} href={link.href} className="inline-flex min-h-11 items-center rounded-full border border-cocoa/20 px-4 py-2 text-sm font-semibold hover:bg-mustard/10">{link.label}</a>)}
-            </nav>
-          </div>
-        </section>)}
+        {'sections' in article && article.sections?.map((section, index) => {
+          const productLinks = section.links.filter(link => link.href.startsWith('/p/'));
+          const collectionLinks = section.links.filter(link => !link.href.startsWith('/p/'));
+          return <section key={section.title}
+            className="grid gap-4 rounded-3xl border border-cocoa/10 bg-white p-5 sm:p-7 md:grid-cols-[0.7fr_1.3fr]">
+            <div>
+              <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-cocoa/55">Style note {String(index + 1).padStart(2, '0')}</p>
+              <h2 className="font-heading text-2xl font-bold">{section.title}</h2>
+            </div>
+            <div className="grid gap-4 lg:grid-cols-2">
+              <div className="styling-text min-w-0 space-y-4">
+                {section.paragraphs.map(paragraph => <p key={paragraph} className="text-sm leading-relaxed text-cocoa/85">{paragraph}</p>)}
+                {section.steps.length > 0 && <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">{section.steps.map(step => <li key={step}>{step}</li>)}</ol>}
+              </div>
+              <div className="styling-image-column min-w-0 w-full max-w-md">
+                <figure className="m-0 w-full min-w-0">
+                  <img src={section.image.src} alt={section.image.alt} width={960} height={960} loading="lazy" decoding="async" {...productImageProtection} className="aspect-square w-full rounded-xl object-contain" />
+                  <figcaption className="mt-2 text-xs">{section.image.caption} · {'type' in section.image && section.image.type === 'styled' ? 'Styled image' : 'Product photo'}</figcaption>
+                </figure>
+                {productLinks.length > 0 && <div className={`product-link-grid ${productLinks.length > 1 ? 'multiple' : 'single'} mt-4 grid gap-2 ${productLinks.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                  {productLinks.map(link => {
+                    const slug = link.href.match(/^\/p\/([^/]+)\/$/)?.[1];
+                    const price = slug ? getGiftPicks(products, [slug])[0] : undefined;
+                    const priceLabel = price
+                      ? `${price.low !== price.high ? 'From ' : ''}${formatINR(price.low)}`
+                      : 'See current price';
+                    return <a key={link.href} href={link.href}
+                      className="product-link group flex min-h-12 items-center justify-between gap-2 rounded-xl border border-cocoa/20 bg-cream/50 px-3 py-2 text-sm font-bold text-cocoa transition hover:border-cocoa/40 hover:bg-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
+                      <span className="min-w-0"><span className="block">{link.label}</span><span className="mt-1 block text-xs font-medium text-cocoa/70">{priceLabel}</span></span>
+                      <span className="product-link-action shrink-0 text-xs font-semibold text-cocoa/70">Shop <span aria-hidden="true">&rarr;</span></span>
+                    </a>;
+                  })}
+                </div>}
+                {collectionLinks.length > 0 && <nav aria-label={`${section.title} links`} className="collection-link-nav mt-3 flex flex-wrap gap-x-4 gap-y-1 text-sm text-cocoa/70">
+                  {collectionLinks.map(link => <a key={link.href} href={link.href} className="inline-flex min-h-8 items-center underline-offset-2 hover:underline">{link.label}</a>)}
+                </nav>}
+              </div>
+            </div>
+          </section>;
+        })}
         {article.faq && <section className="rounded-3xl border border-cocoa/10 bg-white p-5 sm:p-7">
-          <h2 className="font-heading text-2xl font-bold">Gajra styling questions</h2>
+          <h2 className="font-heading text-2xl font-bold">{'faqHeading' in article && article.faqHeading ? article.faqHeading : 'Frequently asked questions'}</h2>
           {article.faq.map(item => <div key={item.question} className="mt-5">
             <h3 className="font-semibold">{item.question}</h3><p className="mt-1 text-sm leading-relaxed">{item.answer}</p>
           </div>)}
@@ -515,8 +552,11 @@ export default function StorePages({
         <nav aria-label="Related guides" className="flex flex-wrap gap-4 rounded-2xl border border-mustard/40 bg-mustard/10 p-5 text-sm">
           <a href={styleGuide.path} className="inline-flex min-h-11 items-center underline">{styleGuide.title}</a>
           <a href={storeContent.giftGuide.path} className="inline-flex min-h-11 items-center underline">{storeContent.giftGuide.title}</a>
-          {contentArticles.filter(item => item.path !== article.path).map(item =>
-            <a key={item.path} href={item.path} className="inline-flex min-h-11 items-center underline">{item.title}</a>)}
+          {'relatedGuides' in article && article.relatedGuides?.length
+            ? article.relatedGuides.map(path => contentArticles.find(item => item.path === path)).filter((item): item is typeof contentArticles[number] => Boolean(item))
+              .map(item => <a key={item.path} href={item.path} className="inline-flex min-h-11 items-center underline">{item.title}</a>)
+            : contentArticles.filter(item => item.path !== article.path).map(item =>
+              <a key={item.path} href={item.path} className="inline-flex min-h-11 items-center underline">{item.title}</a>)}
         </nav>
       </article> : isArtisans ? <Suspense fallback={<p role="status">Loading application...</p>}>
         {new URLSearchParams(window.location.hash.slice(1)).has('work') ? <ArtisanWorkAcceptance />

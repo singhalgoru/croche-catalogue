@@ -4,13 +4,15 @@ import storeContent from '../content/storeContent.json';
 import { getSpotlightProduct } from '../utils/productCollections.js';
 import { defaultSpotlightSettings, type SpotlightSettings } from '../services/spotlightSettings';
 import { getHomepageCustomisationWhatsAppLink } from '../utils/whatsapp';
-import { getProductImageUrl } from '../utils/productImageUrl';
+import { getProductCardSrcSet, getProductImageUrl } from '../utils/productImageUrl';
 import { toProductPageUrl } from '../utils/productLink';
 import { getPublicVariantPrice } from '../utils/productPrice';
 import { formatINR } from '../utils/currency';
 import { productImageProtection } from '../utils/imageProtection';
 import CartIconButton from './CartIconButton';
 import { richTextToPlainText } from '../utils/richText';
+import styleGuide from '../content/styleGuide.json';
+import { trackEvent } from '../services/analytics';
 
 export function HomepageCampaignTiles() {
   const tileClass = 'flex min-h-36 flex-col justify-end rounded-2xl border border-cocoa/15 p-5 text-cocoa transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa';
@@ -30,6 +32,50 @@ export function HomepageCampaignTiles() {
       <span className="font-heading text-xl font-bold">Make it your own</span>
       <span className="text-sm font-bold">Chat on WhatsApp &rarr;</span>
     </a>
+  </section>;
+}
+
+export function HomepageStyleGuide({ products }: { products: Product[] }) {
+  const guides = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+  if (!guides.length) return null;
+  const singleGuide = guides.length === 1;
+  const heading = singleGuide ? styleGuide.homepage.singleHeading : styleGuide.homepage.multipleHeading;
+  const intro = singleGuide ? styleGuide.homepage.singleIntro : styleGuide.homepage.multipleIntro;
+
+  return <section aria-label={heading} className="rounded-2xl border border-cocoa/10 bg-white/70 p-4 text-cocoa sm:p-5">
+    <div className="mb-4 grid gap-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] sm:items-end sm:gap-6">
+      <h2 className="min-w-0 font-heading text-xl font-bold sm:text-2xl">{heading}</h2>
+      <p className="mt-1 min-w-0 max-w-2xl text-sm leading-relaxed text-cocoa/75 sm:mt-0">{intro}</p>
+    </div>
+    <div className={`grid gap-3 ${singleGuide ? '' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
+      {guides.map(tile => {
+        const product = products.find(item => item.publicSlug === tile.imageSlug);
+        const image = product?.image || tile.imageSrc;
+        return <a key={tile.path} href={tile.path}
+          onClick={() => trackEvent('homepage_style_guide_click', { destination: tile.path, link_location: 'guide_tile' })}
+          className={`group overflow-hidden rounded-xl border border-mustard/40 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${
+            singleGuide ? 'grid gap-3 p-3 md:grid-cols-[minmax(12rem,0.3fr)_1fr] md:items-center' : 'flex flex-col p-3'
+          }`}>
+          <figure className="m-0 min-w-0">
+            <img src={getProductImageUrl(image, 480)} alt={tile.imageAlt} srcSet={getProductCardSrcSet(image)}
+              sizes={singleGuide ? '(min-width: 768px) 25vw, 100vw' : '(min-width: 1024px) 30vw, 100vw'}
+              width={480} height={480} loading="lazy" decoding="async" {...productImageProtection}
+              className="aspect-square w-full rounded-lg bg-cream object-contain" />
+            <figcaption className="mt-1 text-xs text-cocoa/70">{tile.imageLabel}</figcaption>
+          </figure>
+          <span className="block min-w-0">
+            <span className="block font-heading text-lg font-bold group-hover:underline">{tile.title}</span>
+            <span className="mt-1 block text-sm leading-relaxed">{tile.teaser}</span>
+            <span className="mt-3 block text-sm font-semibold underline underline-offset-4">Read the guide &rarr;</span>
+          </span>
+        </a>;
+      })}
+    </div>
+    <p className="mt-3 text-sm"><a href={styleGuide.path}
+      onClick={() => trackEvent('homepage_style_guide_click', { destination: styleGuide.path, link_location: 'see_all_guides' })}
+      className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-cocoa">
+      See all guides &rarr;
+    </a></p>
   </section>;
 }
 

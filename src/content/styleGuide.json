@@ -2,12 +2,19 @@
   "path": "/style-guide/",
   "title": "Crochet Style Guide",
   "metaTitle": "Crochet Style Guide: How to Wear Handmade Pieces | Luvia",
-  "description": "Ideas for styling crochet gajras and hair accessories for weddings, festivals and everyday looks. Handmade by Luvia in India.",
+  "description": "Explore crochet hair accessories and how to style them for weddings, festivals and everyday looks. Handmade by Luvia in India.",
   "heading": "How to wear handmade, for the moments that matter",
   "updated": "December 2026",
+  "lastmod": "2026-12-08",
+  "homepage": {
+    "singleHeading": "Wedding season: style a crochet gajra",
+    "singleIntro": "A quick bun look with a handmade gajra, and more ideas for weddings and festivals.",
+    "multipleHeading": "Style guide: how to wear handmade",
+    "multipleIntro": "Explore practical ideas for styling handmade pieces for everyday and special occasions."
+  },
   "intro": [
-    "A crochet gajra for a wedding morning. A scrunchie that makes a plain ponytail feel festive. Anklets for garba night, a charm that changes a bag. Handmade pieces are easiest to love when you can picture them in your own day.",
-    "Explore styling ideas and find pieces for your own outfits and occasions. Each guide links to the products featured, so you can check their current options and details.",
+    "Explore crochet hair accessories and ideas for how to style crochet accessories for weddings, festivals and everyday looks. Luvia makes handmade hair accessories in India, including festive hair accessories for occasions worth celebrating.",
+    "Each guide links to the products featured, so you can check their current options and details before choosing a piece for your own outfit or occasion.",
     "Pick a place to start."
   ],
   "closing": "Not sure what suits you? Message us on WhatsApp with the outfit or occasion and we'll suggest a piece.",
@@ -20,26 +27,92 @@
   },
   "occasions": [
     { "title": "Wedding", "text": "Bun looks with a crochet gajra.", "path": "/style-guide/how-to-style-crochet-gajra/" },
-    { "title": "Festival", "text": "Explore handmade anklets for festive outfits.", "path": "/collections/anklets/" },
-    { "title": "Everyday", "text": "Find scrunchies and other hair accessories.", "path": "/collections/hair-accessories/" },
+    { "title": "Festival", "text": "Style crochet anklets for garba and Navratri.", "path": "/style-guide/crochet-anklets-styling/" },
+    { "title": "Everyday", "text": "Try scrunchie hairstyles for your hair length.", "path": "/style-guide/scrunchie-hairstyles/" },
     { "title": "Gifting", "text": "Choose a handmade gift by budget and occasion.", "path": "/crochet-gift-guide/" }
+  ],
+  "collections": [
+    { "title": "Crochet Gajra", "path": "/collections/crochet-gajra/" },
+    { "title": "Crochet Scrunchies", "path": "/collections/crochet-scrunchies/" },
+    { "title": "Keychains & Bag Charms", "path": "/collections/charms-keychains/" },
+    { "title": "Crochet Bags", "path": "/collections/bags/" },
+    { "title": "Anklets", "path": "/collections/anklets/" },
+    { "title": "Winter Special", "path": "/collections/winter-special/" },
+    { "title": "Hair Accessories", "path": "/collections/hair-accessories/" },
+    { "title": "Handmade Decor", "path": "/collections/decor/" }
   ],
   "tiles": [
     {
       "path": "/style-guide/how-to-style-crochet-gajra/",
       "title": "How to style a crochet gajra",
-      "teaser": "Bun looks for weddings, festivals and everyday outfits.",
+      "teaser": "How to style a crochet gajra for wedding buns and festive looks.",
       "imageSlug": "og-mogra-gajra",
       "imageSrc": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/034711b2-93ec-411e-8420-8157d8ae8253.webp",
-      "imageAlt": "Crochet gajra worn in a bun"
+      "imageAlt": "Crochet gajra worn in a bun",
+      "imageLabel": "Styled image"
+    },
+    {
+      "path": "/style-guide/bag-charm-ideas/",
+      "title": "Crochet keychain ideas",
+      "teaser": "Find a handmade keychain or bag charm to match their interests.",
+      "imageSlug": "star-keychain",
+      "imageSrc": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/788ea38b-2ee7-4332-9636-7f19e5539c2d-wm3.webp",
+      "imageAlt": "Crochet Star Keychain",
+      "imageLabel": "Product photo"
+    },
+    {
+      "path": "/style-guide/scrunchie-hairstyles/",
+      "title": "Scrunchie hairstyles for every length",
+      "teaser": "Try comfortable scrunchie looks for short, medium, long and thin hair.",
+      "imageSlug": "lilac-ruffle-scrunchie",
+      "imageSrc": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/c177ce01-18a2-490e-a701-8f0fa827ef3f-wm3.webp",
+      "imageAlt": "Lilac Crochet Ruffle Scrunchie",
+      "imageLabel": "Product photo"
+    },
+    {
+      "path": "/style-guide/crochet-clutch-with-saree/",
+      "title": "Crochet clutch bag for saree and party looks",
+      "teaser": "Check the dumpling clutch details and style it with occasion wear.",
+      "imageSlug": "chunky-crochet-dumpling-clutch-bag",
+      "imageSrc": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/79ffdb09-d037-4c09-be48-a68031209b41.webp",
+      "imageAlt": "Chunky Crochet Dumpling Clutch Bag",
+      "imageLabel": "Product photo"
+    },
+    {
+      "path": "/style-guide/crochet-anklets-styling/",
+      "title": "Which leg to wear an anklet on",
+      "teaser": "Simple, personal styling ideas for anklets, garba and Navratri.",
+      "imageSlug": "bell-anklet",
+      "imageSrc": "https://images.luviacreations.com/products/static/whatsapp-image-2026-09-08-at-17-18-03-wm3.webp",
+      "imageAlt": "Crochet Bell Anklet",
+      "imageLabel": "Product photo"
+    },
+    {
+      "path": "/style-guide/winter-crochet-looks/",
+      "title": "How to wear a woollen headband and muffler",
+      "teaser": "Layer handmade winter accessories with comfort and care in mind.",
+      "imageSlug": "woollen-headband",
+      "imageSrc": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/249ccec1-ade3-41c2-ab5b-433f55475100.webp",
+      "imageAlt": "Crochet Woollen Headband",
+      "imageLabel": "Product photo"
+    },
+    {
+      "path": "/style-guide/valentines-crochet-gifts/",
+      "title": "Valentine's Day crochet gift ideas",
+      "teaser": "Choose a handmade keepsake, hair accessory or everyday charm.",
+      "imageSlug": "heart-trinket-dish",
+      "imageSrc": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/21b465c5-a521-41ef-ac46-a8c0d3604319-wm3.webp",
+      "imageAlt": "Crochet Heart Trinket Dish",
+      "imageLabel": "Product photo"
     },
     {
       "path": "/crochet-gift-guide/",
       "title": "Gift guide: by budget and occasion",
       "teaser": "Explore handmade crochet gifts by budget and occasion.",
-      "imageSlug": "bunny-toy",
-      "imageSrc": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/81077c98-507a-40db-b602-1705a35d28b8.webp",
-      "imageAlt": "Handmade crochet gifts by occasion and budget"
+      "imageSlug": "watermelon-slice-keychain",
+      "imageSrc": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/e1a10458-c20f-4b18-be10-aab62cab34f7.webp",
+      "imageAlt": "Crochet watermelon keychain, a handmade gift idea",
+      "imageLabel": "Product photo"
     }
   ]
 }

@@ -4,6 +4,7 @@ import { buildContentPages } from '../scripts/content-pages.mjs';
 import { toProduct } from '../scripts/prerender.mjs';
 import storeContent from '../src/content/storeContent.json' with { type: 'json' };
 import contentArticles from '../src/content/contentArticles.json' with { type: 'json' };
+import styleGuide from '../src/content/styleGuide.json' with { type: 'json' };
 import { productCollections } from '../src/utils/productCollections.js';
 
 test('FAQ topic links survive refresh and keep answers accessible', async ({ page }) => {
@@ -87,15 +88,52 @@ test('gajra styling guide shows its featured photo and clear sections without mo
   state.products[0].public_slug = 'ivory-rose-gajra';
   await page.goto('/style-guide/how-to-style-crochet-gajra/');
   const article = contentArticles.find(item => item.path === '/style-guide/how-to-style-crochet-gajra/')!;
+  await expect(page.getByText('Updated December 2026')).toBeVisible();
   await expect(page.getByRole('img', { name: article.heroImage!.alt })).toBeVisible();
   await expect(page.locator('meta[property="og:image"]')).toHaveAttribute('content', article.heroImage!.src);
   await expect.poll(async () => page.locator('script[type="application/ld+json"]').first().evaluate(node => JSON.parse(node.textContent!)['@type'])).toBe('Article');
   await expect(page.getByRole('heading', { name: 'Gajra styling questions' })).toBeVisible();
   for (const section of article.sections!) {
+    const productLinks = section.links.filter(link => link.href.startsWith('/p/'));
+    for (const link of productLinks) {
+      const cta = page.locator(`a.product-link[href="${link.href}"]`);
+      await expect(cta).toBeVisible();
+      await expect(cta).toContainText(link.label);
+      await expect(cta).toContainText('Shop');
+      await expect(cta).toHaveClass(/product-link/);
+      expect(await cta.evaluate(anchor => anchor.closest('.styling-image-column') !== null)).toBe(true);
+      const ctaLayout = await cta.evaluate(anchor => {
+        const image = anchor.closest('.styling-image-column')!.querySelector('img')!.getBoundingClientRect();
+        const button = anchor.getBoundingClientRect();
+        return {
+          imageBottom: image.bottom,
+          buttonTop: button.top,
+          imageWidth: image.width,
+          buttonWidth: button.width,
+          buttonHeight: button.height,
+        };
+      });
+      expect(ctaLayout.buttonTop).toBeGreaterThan(ctaLayout.imageBottom);
+      expect(ctaLayout.buttonHeight).toBeGreaterThanOrEqual(44);
+      expect(ctaLayout.buttonWidth).toBeGreaterThanOrEqual(ctaLayout.imageWidth * (productLinks.length > 1 ? 0.45 : 0.95));
+    }
+  }
+  for (const section of article.sections!) {
     await expect(page.getByRole('heading', { name: section.title, exact: true })).toBeVisible();
     for (const link of section.links) {
-      await expect(page.getByRole('link', { name: link.label, exact: true })).toHaveAttribute('href', link.href);
+      const sectionLink = link.href.startsWith('/p/')
+        ? page.locator(`a.product-link[href="${link.href}"]`)
+        : page.getByRole('link', { name: link.label, exact: true });
+      await expect(sectionLink).toHaveAttribute('href', link.href);
     }
+  }
+  if ((page.viewportSize()?.width ?? 0) >= 1024) {
+    const layout = await page.locator('main article section').filter({ hasText: article.sections![0].title }).first().evaluate(section => {
+      const text = section.querySelector('.styling-text')!.getBoundingClientRect();
+      const image = section.querySelector('figure')!.getBoundingClientRect();
+      return { textRight: text.right, imageLeft: image.left };
+    });
+    expect(layout.imageLeft).toBeGreaterThan(layout.textRight);
   }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
@@ -109,10 +147,14 @@ test('style hub links to finished guides with no empty destinations or horizonta
   await expect(page).toHaveTitle('Crochet Style Guide: How to Wear Handmade Pieces | Luvia');
   await expect.poll(async () => page.locator('script[type="application/ld+json"]').first().evaluate(node => JSON.parse(node.textContent!)['@type'])).toBe('CollectionPage');
   const guides = page.getByRole('navigation', { name: 'Explore guides' });
-  await expect(guides.getByRole('link')).toHaveCount(2);
+  await expect(guides.getByRole('link')).toHaveCount(styleGuide.tiles.length);
   await expect(guides.getByRole('img', { name: 'Crochet gajra worn in a bun' })).toBeVisible();
   await expect(guides.getByRole('link', { name: /Gift guide: by budget and occasion/ })).toHaveAttribute('href', '/crochet-gift-guide/');
   await expect(page.getByRole('navigation', { name: 'Explore by occasion' }).getByRole('link')).toHaveCount(4);
+  const collections = page.getByRole('navigation', { name: 'Shop style guide collections' });
+  await expect(collections.getByRole('link')).toHaveCount(styleGuide.collections.length);
+  await expect(collections.getByRole('link', { name: 'Crochet Scrunchies' })).toHaveAttribute('href', '/collections/crochet-scrunchies/');
+  await expect(guides.getByRole('img', { name: 'Crochet watermelon keychain, a handmade gift idea' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await guides.getByRole('link', { name: /How to style a crochet gajra/ }).click();
   await expect(page).toHaveURL(/\/style-guide\/how-to-style-crochet-gajra\/$/);
@@ -128,11 +170,26 @@ test('style hub stays useful without JavaScript or catalogue photos', async ({ b
     }));
     await page.goto('/style-guide/');
     const guides = page.getByRole('navigation', { name: 'Explore guides' });
-    await expect(guides.getByRole('link')).toHaveCount(2);
+    await expect(guides.getByRole('link')).toHaveCount(styleGuide.tiles.length);
     await expect(guides.getByRole('link', { name: /How to style a crochet gajra/ })).toHaveAttribute('href', '/style-guide/how-to-style-crochet-gajra/');
     expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   } finally {
     await context.close();
+  }
+});
+
+test('all additional style guides render for mobile and desktop without horizontal overflow', async ({ page }) => {
+  await installMockSupabase(page);
+  const guides = contentArticles.filter(article =>
+    article.path.startsWith('/style-guide/') && article.path !== '/style-guide/how-to-style-crochet-gajra/');
+  for (const width of [320, 1280]) {
+    await page.setViewportSize({ width, height: 900 });
+    for (const article of guides) {
+      await page.goto(article.path);
+      await expect(page.getByRole('heading', { level: 1, name: article.title })).toBeVisible();
+      await expect(page.getByRole('heading', { name: article.faqHeading! })).toBeVisible();
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+    }
   }
 });
 
@@ -356,8 +413,8 @@ test('gift guide is reachable from navigation and links to current gift collecti
 });
 
 for (const guide of [
-  { name: 'gift guide', path: storeContent.giftGuide.path, links: 11 },
-  { name: 'gajra styling guide', path: '/style-guide/how-to-style-crochet-gajra/', links: 13 },
+  { name: 'gift guide', path: storeContent.giftGuide.path, links: 17 },
+  { name: 'gajra styling guide', path: '/style-guide/how-to-style-crochet-gajra/', links: 14 },
 ]) test(`every ${guide.name} content link reaches its page or specific section`, async ({ page }) => {
   const state = await installMockSupabase(page);
   if (guide.name === 'gajra styling guide') {

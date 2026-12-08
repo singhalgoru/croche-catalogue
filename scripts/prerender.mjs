@@ -22,6 +22,7 @@ import { fileURLToPath } from 'node:url';
 import { loadEnv } from 'vite';
 import storeContent from '../src/content/storeContent.json' with { type: 'json' };
 import bulkOrders from '../src/content/bulkOrders.json' with { type: 'json' };
+import styleGuide from '../src/content/styleGuide.json' with { type: 'json' };
 import { getProductMetaTitle } from '../src/utils/productMetaTitle.js';
 import { collectionDisplayName, collectionPath } from '../src/utils/collectionLink.js';
 import { publicSubcollections, subcollectionPath } from '../src/utils/focusedCollections.ts';
@@ -533,8 +534,16 @@ const SHELL_STYLE = `<style>
 .catalogue-shell article{height:100%;border:1px solid #f6c45366;border-radius:1rem;background:#fff;padding:1rem}
 .catalogue-shell article img{width:100%;height:auto;max-width:30rem;border-radius:.75rem}
 .catalogue-shell section[aria-labelledby="latest-product-title"] img{width:10rem;height:10rem;object-fit:contain}
+.catalogue-shell .homepage-style-guide-list{display:grid;gap:.75rem}
+.catalogue-shell .homepage-style-guide-list li{min-width:0}
+.catalogue-shell .homepage-style-guide-list a{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;border:1px solid #f6c45366;border-radius:.75rem;background:#fff;padding:.75rem;text-decoration:none}
+.catalogue-shell .homepage-style-guide-list a:hover strong{text-decoration:underline}
+.catalogue-shell .homepage-style-guide-list img{width:100%;height:auto;max-height:14rem;aspect-ratio:1;object-fit:contain;border-radius:.5rem}
+.catalogue-shell .homepage-style-guide-list figure{margin:0;min-width:0}
+.catalogue-shell .homepage-style-guide-list figcaption{font-size:.75rem;opacity:.75}
+.catalogue-shell .homepage-style-guide-list .guide-copy{min-width:0}
 .catalogue-shell footer{border-top:1px solid #f6c453;line-height:2}
-@media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}.catalogue-shell .shell-desktop-collections{display:inline}}
+@media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}.catalogue-shell .shell-desktop-collections{display:inline}.catalogue-shell .homepage-style-guide-list.single a{display:grid;grid-template-columns:minmax(9rem,.36fr) 1fr}.catalogue-shell .homepage-style-guide-list.multiple{grid-template-columns:repeat(3,minmax(0,1fr))}.catalogue-shell .homepage-style-guide-list.multiple a{display:flex;flex-direction:column;align-items:stretch}}
 </style>`;
 
 const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_WHATSAPP_NUMBER, spotlight = null) => {
@@ -559,6 +568,18 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
       ? products.some(product => settings.productIds?.includes(product.id))
       : categories.includes(name));
   });
+  const homepageGuides = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+  const homepageGuideSection = homepageGuides.length ? `<section aria-labelledby="homepage-style-guide-title">
+    <h2 id="homepage-style-guide-title">${escapeHtml(homepageGuides.length === 1
+      ? styleGuide.homepage.singleHeading : styleGuide.homepage.multipleHeading)}</h2>
+    <p>${escapeHtml(homepageGuides.length === 1
+      ? styleGuide.homepage.singleIntro : styleGuide.homepage.multipleIntro)}</p>
+    <ul class="homepage-style-guide-list ${homepageGuides.length === 1 ? 'single' : 'multiple'}">${homepageGuides.map(tile => {
+      const product = products.find(item => item.publicSlug === tile.imageSlug);
+      const image = product?.image || tile.imageSrc;
+      return `<li><a href="${escapeHtml(tile.path)}"><figure><img src="${escapeHtml(getProductImageUrl(image, 480))}" alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async"><figcaption>${escapeHtml(tile.imageLabel)}</figcaption></figure>
+        <span class="guide-copy"><strong>${escapeHtml(tile.title)}</strong><span> ${escapeHtml(tile.teaser)}</span><span><br><b>Read the guide &rarr;</b></span></span></a></li>`;
+    }).join('')}</ul><p><a href="${escapeHtml(styleGuide.path)}">See all guides &rarr;</a></p></section>` : '';
 
   const sections = groups
     .map(([category, items]) => {
@@ -606,6 +627,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     latest && latestImage ? `<section aria-labelledby="latest-product-title"><p>${escapeHtml(wording?.eyebrow || 'Product spotlight')}</p><h2 id="latest-product-title">${wording?.heading ? escapeHtml(wording.heading) : 'Latest from Luvia<sup aria-hidden="true">™</sup>'}</h2><a href="/p/${escapeHtml(toProductSlug(latest))}/"><img src="${escapeHtml(getProductImageUrl(latestImage, 480))}" alt="${escapeHtml(latest.cardName?.trim() || latest.name)}" width="160" height="160" loading="lazy"><span>${escapeHtml(latest.name)}</span></a>${wording?.description ? `<p>${escapeHtml(wording.description)}</p>` : ''}<a href="/p/${escapeHtml(toProductSlug(latest))}/">${escapeHtml(wording?.link_label || 'Explore this piece')}</a></section>` : '',
     `<section aria-label="Explore gifting and customisation"><p><a href="${escapeHtml(storeContent.giftGuide.path)}">Festive &amp; wedding gifts — Browse the gift guide</a></p><p><a id="bulk-orders" href="${escapeHtml(bulkOrders.path)}">Bulk orders &amp; gifting — Request a quote</a></p><p><a href="${escapeHtml(customisationUrl)}">Make it your own — Chat on WhatsApp</a></p></section>`,
     sections,
+    homepageGuideSection,
     '<section aria-labelledby="ordering-guide-title">',
     '<h2 id="ordering-guide-title">How ordering and delivery work</h2>',
     '<ol><li>Choose your items: select an available product and colour or variant, then add it to your cart.</li>',

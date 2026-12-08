@@ -279,20 +279,37 @@ describe('live store pages', () => {
     }]} />);
     expect(screen.getByRole('img', { name: article.heroImage!.alt }).getAttribute('draggable')).toBe('false');
     expect(screen.getByRole('heading', { name: 'Shop the gajras' })).toBeTruthy();
-    expect(screen.getByText('₹500')).toBeTruthy();
+    expect(screen.getAllByText('₹500').length).toBeGreaterThan(0);
     expect(document.querySelectorAll('article ol li')).toHaveLength(6);
     expect(document.title).toBe(article.metaTitle);
     for (const item of article.faq!) expect(screen.getByText(item.question)).toBeTruthy();
     for (const section of article.sections!) {
-      expect(screen.getByRole('heading', { name: section.title })).toBeTruthy();
-      for (const paragraph of section.paragraphs) expect(screen.getByText(paragraph)).toBeTruthy();
-      for (const link of section.links) expect(screen.getByRole('link', { name: link.label }).getAttribute('href')).toBe(link.href);
+      const sectionElement = screen.getByRole('heading', { name: section.title }).closest('section')!;
+      for (const paragraph of section.paragraphs) expect(within(sectionElement).getByText(paragraph)).toBeTruthy();
+      for (const link of section.links) {
+        expect(sectionElement.querySelector(`a[href="${link.href}"]`)?.textContent).toContain(link.label);
+      }
     }
     expect(screen.queryByRole('heading', { name: 'Explore collections' })).toBeNull();
     view.rerender(<StorePages {...initial} products={[]} hasCatalogueSnapshot={false} isLoading={true} />);
     expect(screen.getByRole('heading', { level: 1, name: article.title })).toBeTruthy();
     expect(screen.getByText(article.intro)).toBeTruthy();
     expect(screen.getByRole('img', { name: article.heroImage!.alt })).toBeTruthy();
+    expect(screen.queryByRole('heading', { name: 'Shop the gajras' })).toBeNull();
+  });
+  it('renders a product-focused guide with current prices and generic article headings', () => {
+    window.history.replaceState(null, '', '/style-guide/bag-charm-ideas/');
+    const starKeychain = { ...products[0], publicSlug: 'star-keychain', name: 'Star Keychain', price: 250 };
+    const article = contentArticles.find(item => item.path === '/style-guide/bag-charm-ideas/')!;
+    render(<StorePages {...initial} products={[starKeychain]} />);
+    expect(screen.getByRole('heading', { level: 1, name: article.title })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: article.heroHeading })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: article.faqHeading })).toBeTruthy();
+    expect(screen.getAllByText(/Product photo/).length).toBeGreaterThan(1);
+    const ideas = screen.getByRole('heading', { name: 'Crochet keychain ideas: pick a motif' }).closest('section')!;
+    expect(within(ideas).getByRole('link', { name: /Star Keychain.*₹250/ }).getAttribute('href')).toBe('/p/star-keychain/');
+    expect(within(ideas).getByRole('link', { name: /Crescent Moon Keychain.*See current price/ }).getAttribute('href')).toBe('/p/crescent-moon-keychain/');
+    expect(within(ideas).getByRole('link', { name: 'Shop crochet keychains and bag charms' }).getAttribute('href')).toBe('/collections/charms-keychains/');
     expect(screen.queryByRole('heading', { name: 'Shop the gajras' })).toBeNull();
   });
   it.each(['/style-guide/', '/style-guide'])('renders the style hub and published guides at %s', pathname => {
@@ -303,16 +320,17 @@ describe('live store pages', () => {
     expect(screen.getByRole('heading', { level: 1, name: styleGuide.title })).toBeTruthy();
     expect(document.title).toBe(styleGuide.metaTitle);
     const tiles = within(screen.getByRole('navigation', { name: 'Explore guides' }));
-    expect(tiles.getAllByRole('link')).toHaveLength(2);
+    expect(tiles.getAllByRole('link')).toHaveLength(styleGuide.tiles.length);
     expect(tiles.getByRole('link', { name: /How to style a crochet gajra/ }).getAttribute('href')).toBe('/style-guide/how-to-style-crochet-gajra/');
+    expect(tiles.getByRole('link', { name: /Crochet keychain ideas/ }).getAttribute('href')).toBe('/style-guide/bag-charm-ideas/');
     expect(tiles.getByRole('img', { name: styleGuide.tiles[0].imageAlt }).getAttribute('srcset')).toContain('bunny-w960.webp 960w');
     expect(tiles.getByRole('link', { name: /Gift guide: by budget and occasion/ }).getAttribute('href')).toBe('/crochet-gift-guide/');
     expect(within(screen.getByRole('navigation', { name: 'Explore by occasion' })).getAllByRole('link')).toHaveLength(4);
     expect(screen.getByText('Updated December 2026')).toBeTruthy();
     view.rerender(<StorePages {...initial} products={[]} hasCatalogueSnapshot={false} loadError="Catalogue unavailable" />);
     expect(screen.getByText('Catalogue unavailable')).toBeTruthy();
-    expect(tiles.getAllByRole('link')).toHaveLength(2);
-    expect(tiles.getAllByRole('img')).toHaveLength(2);
+    expect(tiles.getAllByRole('link')).toHaveLength(styleGuide.tiles.length);
+    expect(tiles.getAllByRole('img')).toHaveLength(styleGuide.tiles.length);
     expect(screen.getByRole('link', { name: 'Read the full guide' }).getAttribute('href')).toBe(styleGuide.preview.path);
   });
   it.each([

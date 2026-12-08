@@ -506,12 +506,26 @@ describe('renderShell', () => {
     expect(html).toContain(`alt="Featured item"`);
   });
 
+  it('places the single style guide feature after shopping and before the founder story', () => {
+    const page = new DOMParser().parseFromString(renderShell([product]), 'text/html');
+    const collectionSection = page.querySelector('nav[aria-label="Explore collections"]')!.closest('section')!;
+    const productSection = page.querySelector('h3')!.closest('section')!;
+    const guideSection = page.getElementById('homepage-style-guide-title')!.closest('section')!;
+    const founderSection = page.querySelector('[aria-labelledby="brand-story-teaser-title"]')!;
+    expect(guideSection.querySelectorAll('.homepage-style-guide-list li')).toHaveLength(3);
+    expect(guideSection.querySelector('.homepage-style-guide-list img')?.getAttribute('alt')).toBe('Crochet gajra worn in a bun');
+    expect(founderSection.compareDocumentPosition(collectionSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(productSection.compareDocumentPosition(guideSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(founderSection.compareDocumentPosition(guideSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(guideSection.querySelector('a[href="/style-guide/"]')?.textContent).toContain('See all guides');
+  });
+
   it('groups products under a category heading', () => {
     expect(shell).toContain('<h3>Handmade Crochet Hair Accessories</h3>');
   });
 
   it('does not add image requests for every catalogue item', () => {
-    expect(shell.match(/<img\b/g)).toHaveLength(5);
+    expect(shell.match(/<img\b/g)).toHaveLength(8);
     expect(shell).toContain('src="/images/luvia-logo-320.webp"');
     expect(shell).toContain('src="/tanushree-mithal-small.webp"');
   });

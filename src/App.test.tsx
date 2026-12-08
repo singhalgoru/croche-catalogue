@@ -107,7 +107,7 @@ describe('Hybrid product navigation', () => {
       if (target instanceof HTMLDetailsElement) expect(target.open).toBe(true);
     }, { timeout: 5000 });
   });
-  it('places Instagram immediately after featured products and Customer Love after the catalogue', () => {
+  it('preserves the founder position and places the style guide after shopping sections', () => {
     catalogueProducts = [{ ...product, featured: true, publishedAt: '2020-01-01T00:00:00Z' }];
     render(<App />);
     const spotlight = screen.getByRole('region', { name: 'Latest from Luvia' });
@@ -118,12 +118,15 @@ describe('Hybrid product navigation', () => {
     const customerLove = screen.getByRole('region', { name: 'Customer Love test stub' });
     const founder = screen.getByRole('heading', { name: storeContent.brandStory.teaser.title });
     const collections = screen.getByRole('navigation', { name: 'Explore collections' });
+    const styleGuides = screen.getByRole('region', { name: 'Wedding season: style a crochet gajra' });
     expect(within(founder.closest('section')!).getByText('A growing community of artisans')).toBeTruthy();
     expect(within(founder.closest('section')!).getByRole('link', { name: /Create with Luvia/ }).getAttribute('href')).toBe('#collaborate');
     expect(document.getElementById('collaborate')).not.toBeNull();
     expect(founder.compareDocumentPosition(collections) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(founder.compareDocumentPosition(styleGuides) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(spotlight.compareDocumentPosition(featured) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
-    expect(featured.nextElementSibling).toBe(instagram);
+    expect(featured.nextElementSibling).toBe(styleGuides);
+    expect(styleGuides.compareDocumentPosition(instagram) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(spotlight.compareDocumentPosition(campaigns) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(campaigns.compareDocumentPosition(featured) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.queryByRole('region', { name: 'Make it your own' })).toBeNull();
