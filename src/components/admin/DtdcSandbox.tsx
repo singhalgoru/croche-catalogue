@@ -37,7 +37,7 @@ export default function DtdcSandbox() {
       documentType: String(form.get('documentType')) as DtdcRateQuoteRequest['documentType'],
       insured: String(form.get('insured')) as DtdcRateQuoteRequest['insured'],
       ...(form.get('insuredBy') ? { insuredBy: String(form.get('insuredBy')) as DtdcRateQuoteRequest['insuredBy'] } : {}),
-      ...(form.get('codAmount') ? { codAmount: Number(form.get('codAmount')) } : {}),
+      codAmount: Number(form.get('codAmount')),
     };
     setRateBusy(true); setRateError(''); setRateQuote(null);
     try { setRateQuote(await quoteDtdcRate(request)); }
@@ -146,8 +146,8 @@ export default function DtdcSandbox() {
             <option value="OWNER">Owner</option><option value="CARRIER">Carrier</option>
           </select>
         </label>
-        <label className="text-sm">COD amount (optional, INR)
-          <input className="mt-1 w-full rounded border border-cocoa/25 p-2" name="codAmount" type="number" min="0.01" step="0.01" />
+        <label className="text-sm">COD amount (INR; 0 for prepaid)
+          <input className="mt-1 w-full rounded border border-cocoa/25 p-2" name="codAmount" type="number" min="0" step="0.01" defaultValue="0" />
         </label>
         <label className="flex items-start gap-2 text-xs sm:col-span-2">
           <input type="checkbox" checked={rateConfirmed} onChange={event => setRateConfirmed(event.target.checked)} />

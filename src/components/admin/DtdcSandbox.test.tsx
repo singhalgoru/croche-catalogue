@@ -54,7 +54,7 @@ it('shows provider errors and tracking status', async () => {
   expect((await screen.findByRole('status')).textContent).toContain('Booked');
 });
 
-it('requires explicit production confirmation and displays the live quote response', async () => {
+it.each(['', '0', '1000'])('requires confirmation and displays the live quote with COD input "%s"', async codAmount => {
   vi.mocked(listDtdcTests).mockResolvedValue([]);
   vi.mocked(quoteDtdcRate).mockResolvedValue({ status: true, serviceCode: [{ serviceCode: 'P7X', totalAmount: '123.00' }] });
   render(<DtdcSandbox />);
@@ -73,13 +73,15 @@ it('requires explicit production confirmation and displays the live quote respon
   fireEvent.change(bookingDate, { target: { value: '2000-01-01' } });
   expect(bookingDate).toHaveProperty('validity.rangeUnderflow', true);
   fireEvent.change(bookingDate, { target: { value: today } });
-  fireEvent.change(screen.getByLabelText('COD amount (optional, INR)'), { target: { value: '1000' } });
+  const codInput = screen.getByLabelText('COD amount (INR; 0 for prepaid)');
+  fireEvent.change(codInput, { target: { value: codAmount } });
+  expect(codInput).toHaveProperty('validity.valid', true);
   fireEvent.click(screen.getByRole('checkbox', { name: /production rate API/ }));
   fireEvent.click(submit);
 
   await waitFor(() => expect(quoteDtdcRate).toHaveBeenCalledWith(expect.objectContaining({
     originPincode: '500032', destPincode: '400001', weight: 0.5, invoiceValue: 1100, pieces: 1,
-    expectedBookingDate: today, insured: 'N', codAmount: 1000,
+    expectedBookingDate: today, insured: 'N', codAmount: Number(codAmount),
   })));
   expect((await screen.findByRole('status')).textContent).toContain('P7X');
 });

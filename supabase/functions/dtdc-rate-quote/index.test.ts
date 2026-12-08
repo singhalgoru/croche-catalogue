@@ -77,6 +77,21 @@ it('reports DTDC failures without revealing the API token', async () => {
   expect(await response.json()).toEqual({ error: 'DESTINATION PINCODE IS NOT SERVICEABLE' });
 });
 
+it.each([undefined, null, '', 0])('sends string zero for prepaid COD input %s', async codAmount => {
+  const payload = quoteRequest({ codAmount });
+  const response = await handle(request({ ...payload, confirmed: true }));
+  expect(response.status).toBe(200);
+  expect(JSON.parse(String(mocks.fetch.mock.calls[0][1].body))).toEqual({
+    ...payload, pieces: '1', codAmount: '0', customerCode: 'GL25225',
+  });
+});
+
+it.each([-1, '0'])('rejects invalid COD input %s without contacting DTDC', async codAmount => {
+  const response = await handle(request({ ...quoteRequest({ codAmount }), confirmed: true }));
+  expect(response.status).toBe(400);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
 it.each(['2026-12-08', '2026-12-09'])('matches the working cURL body with allowed date %s and string COD amount', async expectedBookingDate => {
   vi.useFakeTimers({ toFake: ['Date'] });
   vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));

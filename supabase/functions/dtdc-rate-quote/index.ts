@@ -18,7 +18,7 @@ interface DtdcRateRequest {
   documentType: 'D' | 'N';
   insured: 'Y' | 'N';
   insuredBy?: 'OWNER' | 'CARRIER';
-  codAmount?: string;
+  codAmount: string;
   customerCode: string;
 }
 
@@ -45,7 +45,7 @@ function rateRequest(value: unknown, customerCode: string): DtdcRateRequest | nu
   if (body.insured === 'Y' && !['OWNER', 'CARRIER'].includes(String(body.insuredBy))) return null;
   const codAmount = body.codAmount;
   if (codAmount !== undefined && codAmount !== null && codAmount !== ''
-    && (typeof codAmount !== 'number' || !Number.isFinite(codAmount) || codAmount <= 0)) return null;
+    && (typeof codAmount !== 'number' || !Number.isFinite(codAmount) || codAmount < 0)) return null;
 
   return {
     originPincode: body.originPincode,
@@ -58,7 +58,7 @@ function rateRequest(value: unknown, customerCode: string): DtdcRateRequest | nu
     documentType: body.documentType as DtdcRateRequest['documentType'],
     insured: body.insured as DtdcRateRequest['insured'],
     ...(body.insured === 'Y' ? { insuredBy: body.insuredBy as DtdcRateRequest['insuredBy'] } : {}),
-    ...(typeof codAmount === 'number' && codAmount > 0 ? { codAmount: String(codAmount) } : {}),
+    codAmount: typeof codAmount === 'number' ? String(codAmount) : '0',
     customerCode,
   };
 }
