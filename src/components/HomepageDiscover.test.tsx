@@ -1,5 +1,5 @@
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types/product';
 import { trackEvent } from '../services/analytics';
 import { HomepageCampaignTiles, HomepageSpotlight, HomepageStyleGuide } from './HomepageDiscover';
@@ -14,13 +14,28 @@ const product: Product = {
     imagePath: '', gallery: [], inStock: true, availableQuantity: 1 }],
 };
 
-afterEach(cleanup);
+beforeEach(() => {
+  vi.stubGlobal('ResizeObserver', class { observe() {} disconnect() {} });
+  vi.stubGlobal('matchMedia', vi.fn(() => ({ matches: false, addEventListener: vi.fn(), removeEventListener: vi.fn() })));
+});
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 describe('HomepageDiscover', () => {
   it('features the published style guide and tracks homepage guide links', () => {
     vi.mocked(trackEvent).mockClear();
     render(<HomepageStyleGuide products={[]} />);
     const section = screen.getByRole('region', { name: 'Style guide: how to wear handmade' });
+    const carousel = within(section).getByRole('group', { name: 'Style guide: how to wear handmade' });
+    const cards = carousel.querySelectorAll(':scope > a');
+    expect(carousel.className).toContain('overflow-x-auto');
+    expect(within(section).getByRole('button', { name: 'Next style guides' })).toBeTruthy();
+    expect(cards).toHaveLength(3);
+    expect(cards[0].className).toContain('w-[68%]');
+    expect(cards[0].className).toContain('sm:w-[calc((100%-12px)/2)]');
     const tile = within(section).getByRole('link', { name: /How to style a crochet gajra/ });
     expect(tile.getAttribute('href')).toBe('/style-guide/how-to-style-crochet-gajra/');
     expect(within(section).getByRole('link', { name: /Crochet keychain ideas/ }).getAttribute('href')).toBe('/style-guide/bag-charm-ideas/');

@@ -10,6 +10,7 @@ import { getPublicVariantPrice } from '../utils/productPrice';
 import { formatINR } from '../utils/currency';
 import { productImageProtection } from '../utils/imageProtection';
 import CartIconButton from './CartIconButton';
+import RotatingCarousel from './RotatingCarousel';
 import { richTextToPlainText } from '../utils/richText';
 import styleGuide from '../content/styleGuide.json';
 import { trackEvent } from '../services/analytics';
@@ -42,40 +43,36 @@ export function HomepageStyleGuide({ products }: { products: Product[] }) {
   const heading = singleGuide ? styleGuide.homepage.singleHeading : styleGuide.homepage.multipleHeading;
   const intro = singleGuide ? styleGuide.homepage.singleIntro : styleGuide.homepage.multipleIntro;
 
-  return <section aria-label={heading} className="rounded-2xl border border-cocoa/10 bg-white/70 p-4 text-cocoa sm:p-5">
-    <div className="mb-4 grid gap-2 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] sm:items-end sm:gap-6">
-      <h2 className="min-w-0 font-heading text-xl font-bold sm:text-2xl">{heading}</h2>
-      <p className="mt-1 min-w-0 max-w-2xl text-sm leading-relaxed text-cocoa/75 sm:mt-0">{intro}</p>
-    </div>
-    <div className={`grid gap-3 ${singleGuide ? '' : 'sm:grid-cols-2 lg:grid-cols-3'}`}>
+  return <RotatingCarousel title={heading} label="style guide"
+    description={<p className="text-xs leading-snug sm:text-sm sm:leading-relaxed">{intro}</p>} itemCount={guides.length}
+    className="rounded-2xl border border-cocoa/10 bg-white/70 p-3 text-cocoa sm:p-5" headerLayout="stacked-mobile"
+    headerAction={<a href={styleGuide.path}
+      onClick={() => trackEvent('homepage_style_guide_click', { destination: styleGuide.path, link_location: 'see_all_guides' })}
+      className="inline-flex min-h-11 items-center text-xs font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-cocoa sm:text-sm">
+      See all guides &rarr;
+    </a>}>
       {guides.map(tile => {
         const product = products.find(item => item.publicSlug === tile.imageSlug);
         const image = product?.image || tile.imageSrc;
         return <a key={tile.path} href={tile.path}
           onClick={() => trackEvent('homepage_style_guide_click', { destination: tile.path, link_location: 'guide_tile' })}
           className={`group overflow-hidden rounded-xl border border-mustard/40 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${
-            singleGuide ? 'grid gap-3 p-3 md:grid-cols-[minmax(12rem,0.3fr)_1fr] md:items-center' : 'flex flex-col p-3'
+            singleGuide ? 'grid w-full shrink-0 gap-3 p-3 md:grid-cols-[minmax(12rem,0.3fr)_1fr] md:items-center' : 'flex w-[68%] min-w-0 shrink-0 snap-start flex-col p-2 sm:w-[calc((100%-12px)/2)] sm:p-3 lg:w-[calc((100%-24px)/3)]'
           }`}>
           <figure className="m-0 min-w-0">
             <img src={getProductImageUrl(image, 480)} alt={tile.imageAlt} srcSet={getProductCardSrcSet(image)}
-              sizes={singleGuide ? '(min-width: 768px) 25vw, 100vw' : '(min-width: 1024px) 30vw, 100vw'}
+              sizes={singleGuide ? '(min-width: 768px) 25vw, 100vw' : '(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 68vw'}
               width={480} height={480} loading="lazy" decoding="async" {...productImageProtection}
               className="aspect-square w-full rounded-lg bg-cream object-contain" />
           </figure>
           <span className="block min-w-0">
-            <span className="block font-heading text-lg font-bold group-hover:underline">{tile.title}</span>
-            <span className="mt-1 block text-sm leading-relaxed">{tile.teaser}</span>
-            <span className="mt-3 block text-sm font-semibold underline underline-offset-4">Read the guide &rarr;</span>
+            <span className="block font-heading text-base font-bold leading-snug group-hover:underline sm:text-lg">{tile.title}</span>
+            <span className="mt-1 block text-xs leading-snug sm:text-sm sm:leading-relaxed">{tile.teaser}</span>
+            <span className="mt-2 block text-xs font-semibold underline underline-offset-4 sm:mt-3 sm:text-sm">Read the guide &rarr;</span>
           </span>
         </a>;
       })}
-    </div>
-    <p className="mt-3 text-sm"><a href={styleGuide.path}
-      onClick={() => trackEvent('homepage_style_guide_click', { destination: styleGuide.path, link_location: 'see_all_guides' })}
-      className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-cocoa">
-      See all guides &rarr;
-    </a></p>
-  </section>;
+  </RotatingCarousel>;
 }
 
 function SpotlightCarousel({ product, variant, image, onSelect, compact = false }: {
