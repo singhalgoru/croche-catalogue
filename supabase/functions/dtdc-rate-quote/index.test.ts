@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
+import { afterAll, afterEach, beforeAll, beforeEach, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({ getUser: vi.fn(), permission: vi.fn(), fetch: vi.fn() }));
 vi.mock('https://esm.sh/@supabase/supabase-js@2', () => ({
@@ -18,6 +18,7 @@ beforeAll(async () => {
   await import('./index');
 });
 afterAll(() => vi.unstubAllGlobals());
+afterEach(() => vi.useRealTimers());
 beforeEach(() => {
   vi.clearAllMocks();
   bookingDate = new Date().toISOString().slice(0, 10);
@@ -74,6 +75,32 @@ it('reports DTDC failures without revealing the API token', async () => {
   const response = await handle(request({ ...quoteRequest(), confirmed: true }));
   expect(response.status).toBe(502);
   expect(await response.json()).toEqual({ error: 'DESTINATION PINCODE IS NOT SERVICEABLE' });
+});
+
+it.each(['2026-12-08', '2026-12-09'])('matches the working cURL body with allowed date %s and string COD amount', async expectedBookingDate => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+  environment.DTDC_RATE_CUSTOMER_CODE = 'TEST-CUSTOMER';
+  const payload = quoteRequest({
+    originPincode: '110055', expectedBookingDate, codAmount: 1000,
+  });
+  const response = await handle(request({ ...payload, insuredBy: 'OWNER', confirmed: true }));
+  expect(response.status).toBe(200);
+  expect(mocks.fetch).toHaveBeenCalledWith('https://intranetapps.dtdc.in/dtdc-rateapi-0.0.1/dp/rate',
+    expect.objectContaining({
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', 'x-access-token': 'rate-token' },
+      body: JSON.stringify({ ...payload, pieces: '1', codAmount: '1000', customerCode: 'TEST-CUSTOMER' }),
+    }));
+});
+
+it('rejects past booking dates without contacting DTDC', async () => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-08T00:00:00Z'));
+  const response = await handle(request({ ...quoteRequest({ expectedBookingDate: '2026-12-07' }), confirmed: true }));
+  expect(response.status).toBe(400);
+  expect(await response.json()).toEqual({ error: expect.stringContaining('cannot be in the past') });
+  expect(mocks.fetch).not.toHaveBeenCalled();
 });
 
 it('rejects invalid calendar dates without contacting DTDC', async () => {

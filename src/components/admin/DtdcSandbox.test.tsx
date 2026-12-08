@@ -67,11 +67,19 @@ it('requires explicit production confirmation and displays the live quote respon
   fireEvent.change(screen.getByLabelText('Destination pincode'), { target: { value: '400001' } });
   fireEvent.change(screen.getByLabelText('Weight (kg)'), { target: { value: '0.5' } });
   fireEvent.change(screen.getByLabelText('Invoice value (INR)'), { target: { value: '1100' } });
+  const bookingDate = screen.getByLabelText('Expected booking date');
+  const today = bookingDate.getAttribute('min');
+  expect(today).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  fireEvent.change(bookingDate, { target: { value: '2000-01-01' } });
+  expect(bookingDate).toHaveProperty('validity.rangeUnderflow', true);
+  fireEvent.change(bookingDate, { target: { value: today } });
+  fireEvent.change(screen.getByLabelText('COD amount (optional, INR)'), { target: { value: '1000' } });
   fireEvent.click(screen.getByRole('checkbox', { name: /production rate API/ }));
   fireEvent.click(submit);
 
   await waitFor(() => expect(quoteDtdcRate).toHaveBeenCalledWith(expect.objectContaining({
     originPincode: '500032', destPincode: '400001', weight: 0.5, invoiceValue: 1100, pieces: 1,
+    expectedBookingDate: today, insured: 'N', codAmount: 1000,
   })));
   expect((await screen.findByRole('status')).textContent).toContain('P7X');
 });

@@ -93,7 +93,7 @@ Deno.serve(async request => {
     return json({ error: 'Explicit confirmation is required for a live DTDC rate request.' }, 400);
   }
   const payload = rateRequest(body, customerCode);
-  if (!payload) return json({ error: 'Enter valid shipment details. Pin codes must be six digits and the booking date cannot be in the past.' }, 400);
+  if (!payload) return json({ error: 'Enter valid shipment details. Pin codes must be six digits and the booking date must be a valid YYYY-MM-DD date and cannot be in the past.' }, 400);
 
   try {
     const response = await fetch(RATE_URL, {

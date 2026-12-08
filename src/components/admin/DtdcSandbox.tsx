@@ -100,7 +100,7 @@ export default function DtdcSandbox() {
     <section className="mt-4 rounded-lg border border-amber-300 bg-amber-50 p-3">
       <h3 className="font-semibold">Live DTDC rate quote</h3>
       <p className="mt-1 text-xs">Uses DTDC&apos;s production rate API. This requests an estimate only and does not book a shipment.
-        Customer code GL25225. Rates are indicative and may differ at booking.</p>
+        Uses the customer code and rate API key configured in Supabase. Rates are indicative and may differ at booking.</p>
       <form className="mt-3 grid gap-3 sm:grid-cols-2" onSubmit={event => void submitRateQuote(event)}>
         <label className="text-sm">Origin pincode
           <input className="mt-1 w-full rounded border border-cocoa/25 p-2" name="originPincode" inputMode="numeric"
