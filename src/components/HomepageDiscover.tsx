@@ -38,7 +38,7 @@ export function HomepageCampaignTiles() {
 }
 
 export function HomepageStyleGuide({ products }: { products: Product[] }) {
-  const guides = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+  const guides = styleGuide.tiles;
   if (!guides.length) return null;
   const singleGuide = guides.length === 1;
   const heading = singleGuide ? styleGuide.homepage.singleHeading : styleGuide.homepage.multipleHeading;

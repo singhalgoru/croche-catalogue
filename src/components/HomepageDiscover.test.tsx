@@ -27,7 +27,7 @@ afterEach(() => {
 
 describe('HomepageDiscover', () => {
   it('refreshes homepage guide photos and responsive sources from current product images', () => {
-    const tiles = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+    const tiles = styleGuide.tiles;
     const catalogue = (version: string) => tiles.map(tile => ({
       ...product, id: tile.imageSlug, publicSlug: tile.imageSlug,
       image: `https://images.luviacreations.com/products/admin/${tile.imageSlug}-${version}.webp`,
@@ -54,9 +54,11 @@ describe('HomepageDiscover', () => {
     const cards = carousel.querySelectorAll(':scope > a');
     expect(carousel.className).toContain('overflow-x-auto');
     expect(within(section).getByRole('button', { name: 'Next style guides' })).toBeTruthy();
-    expect(cards).toHaveLength(3);
+    expect(cards).toHaveLength(styleGuide.tiles.length);
+    expect([...cards].map(card => card.getAttribute('href'))).toEqual(styleGuide.tiles.map(tile => tile.path));
     expect(cards[0].className).toContain('w-[68%]');
     expect(cards[0].className).toContain('sm:w-[calc((100%-12px)/2)]');
+    expect(cards[0].className).toContain('lg:w-[calc((100%-24px)/3)]');
     const tile = within(section).getByRole('link', { name: /How to style a crochet gajra/ });
     expect(tile.getAttribute('href')).toBe('/style-guide/how-to-style-crochet-gajra/');
     expect(within(section).getByRole('link', { name: /Crochet keychain ideas/ }).getAttribute('href')).toBe('/style-guide/bag-charm-ideas/');

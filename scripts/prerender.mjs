@@ -535,15 +535,17 @@ const SHELL_STYLE = `<style>
 .catalogue-shell article{height:100%;border:1px solid #f6c45366;border-radius:1rem;background:#fff;padding:1rem}
 .catalogue-shell article img{width:100%;height:auto;max-width:30rem;border-radius:.75rem}
 .catalogue-shell section[aria-labelledby="latest-product-title"] img{width:10rem;height:10rem;object-fit:contain}
-.catalogue-shell .homepage-style-guide-list{display:grid;gap:.75rem}
-.catalogue-shell .homepage-style-guide-list li{min-width:0}
+.catalogue-shell main>section>ul.homepage-style-guide-list{display:flex;gap:.75rem;overflow-x:auto;overscroll-behavior-x:contain;padding-bottom:.5rem}
+.catalogue-shell .homepage-style-guide-list li{min-width:0;flex:0 0 68%}
+.catalogue-shell .homepage-style-guide-list.single li{flex-basis:100%}
 .catalogue-shell .homepage-style-guide-list a{display:grid;grid-template-columns:minmax(0,1fr);gap:1rem;border:1px solid #f6c45366;border-radius:.75rem;background:#fff;padding:.75rem;text-decoration:none}
 .catalogue-shell .homepage-style-guide-list a:hover strong{text-decoration:underline}
 .catalogue-shell .homepage-style-guide-list img{width:100%;height:auto;max-height:14rem;aspect-ratio:1;object-fit:contain;border-radius:.5rem}
 .catalogue-shell .homepage-style-guide-list figure{margin:0;min-width:0}
 .catalogue-shell .homepage-style-guide-list .guide-copy{min-width:0}
 .catalogue-shell footer{border-top:1px solid #f6c453;line-height:2}
-@media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}.catalogue-shell .shell-desktop-collections{display:inline}.catalogue-shell .homepage-style-guide-list.single a{display:grid;grid-template-columns:minmax(9rem,.36fr) 1fr}.catalogue-shell .homepage-style-guide-list.multiple{grid-template-columns:repeat(3,minmax(0,1fr))}.catalogue-shell .homepage-style-guide-list.multiple a{display:flex;flex-direction:column;align-items:stretch}}
+@media(min-width:640px){.catalogue-shell header{padding:1.5rem 1rem 2rem}.catalogue-shell header img{width:9rem;height:9rem}.catalogue-shell .shell-navigation,.catalogue-shell main,.catalogue-shell footer{padding:1rem 2rem}.catalogue-shell section[aria-labelledby="brand-story-teaser-title"]{padding:1.5rem}.catalogue-shell .shell-desktop-collections{display:inline}.catalogue-shell .homepage-style-guide-list.single a{display:grid;grid-template-columns:minmax(9rem,.36fr) 1fr}.catalogue-shell .homepage-style-guide-list.multiple li{flex-basis:calc((100% - .75rem)/2)}.catalogue-shell .homepage-style-guide-list.multiple a{display:flex;flex-direction:column;align-items:stretch}}
+@media(min-width:1024px){.catalogue-shell .homepage-style-guide-list.multiple li{flex-basis:calc((100% - 1.5rem)/3)}}
 </style>`;
 
 const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_WHATSAPP_NUMBER, spotlight = null) => {
@@ -568,7 +570,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
       ? products.some(product => settings.productIds?.includes(product.id))
       : categories.includes(name));
   });
-  const homepageGuides = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+  const homepageGuides = styleGuide.tiles;
   const homepageGuideSection = homepageGuides.length ? `<section aria-labelledby="homepage-style-guide-title">
     <h2 id="homepage-style-guide-title">${escapeHtml(homepageGuides.length === 1
       ? styleGuide.homepage.singleHeading : styleGuide.homepage.multipleHeading)}</h2>

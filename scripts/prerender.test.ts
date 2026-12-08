@@ -507,13 +507,14 @@ describe('renderShell', () => {
     expect(html).toContain(`alt="Featured item"`);
   });
 
-  it('places the single style guide feature after shopping and before the founder story', () => {
+  it('places all guide links after shopping and before the founder story', () => {
     const page = new DOMParser().parseFromString(renderShell([{ ...product, publicSlug: 'og-mogra-gajra' }]), 'text/html');
     const collectionSection = page.querySelector('nav[aria-label="Explore collections"]')!.closest('section')!;
     const productSection = page.querySelector('h3')!.closest('section')!;
     const guideSection = page.getElementById('homepage-style-guide-title')!.closest('section')!;
     const founderSection = page.querySelector('[aria-labelledby="brand-story-teaser-title"]')!;
-    expect(guideSection.querySelectorAll('.homepage-style-guide-list li')).toHaveLength(3);
+    expect([...guideSection.querySelectorAll('.homepage-style-guide-list li a')].map(link => link.getAttribute('href')))
+      .toEqual(styleGuide.tiles.map(tile => tile.path));
     expect(guideSection.querySelector('.homepage-style-guide-list img')?.getAttribute('alt')).toBe('Crochet Mogra Gajra');
     expect(guideSection.querySelectorAll('.homepage-style-guide-list img')).toHaveLength(1);
     expect(guideSection.querySelectorAll('.homepage-style-guide-list img[src="undefined"]')).toHaveLength(0);
@@ -534,7 +535,7 @@ describe('renderShell', () => {
   });
 
   it('updates every homepage guide photo from its referenced product', () => {
-    const tiles = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+    const tiles = styleGuide.tiles;
     for (const version of ['first', 'second']) {
       const catalogue = tiles.map(tile => ({
         ...product, publicSlug: tile.imageSlug,
