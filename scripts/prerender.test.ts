@@ -11,6 +11,8 @@ import {
   fetchProducts,
   getProductImageUrl as prerenderImageUrl,
   injectHomepageInstagramSnapshot,
+  getHomepageSpotlightShareProduct,
+  injectHomepageSpotlightShareImage,
   prioritizeAppStyles,
   updateShellCacheRevision,
   injectShell,
@@ -57,6 +59,32 @@ const row = {
 const product = toProduct(row);
 
 afterEach(() => vi.unstubAllGlobals());
+
+describe('homepage spotlight share image', () => {
+  const template = '<meta property="og:image" content="logo"><meta property="og:image:alt" content="logo"><meta name="twitter:image" content="logo">';
+  it('uses the selected spotlight first available variant photo for both social previews', () => {
+    const selected = { ...product, id: 'selected', name: 'Selected gift', cardName: 'Gift & bow',
+      image: 'https://images.luviacreations.com/products/admin/main.webp',
+      variants: [{ ...product.variants[0], inStock: false }, { ...product.variants[0],
+        inStock: true, availableQuantity: 2, image: 'https://images.luviacreations.com/products/admin/variant.webp' }] };
+    const newer = { ...product, id: 'newer', publishedAt: '2026-02-01' };
+    const spotlight = getHomepageSpotlightShareProduct([selected, newer], { product_id: selected.id });
+    expect(spotlight?.id).toBe(selected.id);
+    expect(spotlight?.image).toBe(selected.variants[1].image);
+    const jpeg = { url: 'https://luviacreations.com/og-test.jpg' };
+    const doc = new DOMParser().parseFromString(injectHomepageSpotlightShareImage(template, spotlight, jpeg), 'text/html');
+    expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(jpeg.url);
+    expect(doc.querySelector('meta[name="twitter:image"]')?.getAttribute('content')).toBe(jpeg.url);
+    expect(doc.querySelector('meta[property="og:image:alt"]')?.getAttribute('content')).toBe('Gift & bow');
+    expect(injectHomepageSpotlightShareImage(template, spotlight, null)).toBe(template);
+  });
+  it('uses the automatic spotlight or keeps the logo when the selected spotlight is unavailable', () => {
+    const latest = { ...product, id: 'latest', publishedAt: '2026-02-01' };
+    expect(getHomepageSpotlightShareProduct([product, latest], { product_id: 'missing' })).toBeUndefined();
+    expect(getHomepageSpotlightShareProduct([product, latest], null)?.id).toBe('latest');
+    expect(injectHomepageSpotlightShareImage(template, getHomepageSpotlightShareProduct([], null), null)).toBe(template);
+  });
+});
 
 it('includes the location in prerendered homepage and product footers', () => {
   for (const html of [renderShell([product]), renderProductPage(product)]) {

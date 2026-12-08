@@ -1050,6 +1050,22 @@ export const writeSocialImage = async (product, dir, pathname) => {
   }
 };
 
+export const getHomepageSpotlightShareProduct = (products, spotlight) => {
+  const product = getSpotlightProduct(products, spotlight?.product_id ?? null);
+  if (!product || (spotlight?.product_id && product.id !== spotlight.product_id)) return undefined;
+  const variant = product.variants.find(item => item.inStock && item.availableQuantity > 0);
+  return { ...product, image: variant?.image || product.image };
+};
+
+export const injectHomepageSpotlightShareImage = (html, product, socialImage) => {
+  if (!product?.image || !socialImage?.url) return html;
+  return html.replace(
+    /(<meta\s+(?:property="og:image"|name="twitter:image")\s+content=")[^"]*(")/g,
+    (_, before, after) => `${before}${escapeHtml(socialImage.url)}${after}`,
+  ).replace(/(<meta property="og:image:alt" content=")[^"]*(")/,
+    (_, before, after) => `${before}${escapeHtml(product.cardName?.trim() || product.name)}${after}`);
+};
+
 const injectShell = (html, products, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, categories = [], spotlight = null) => {
   const shell = /<!--shell-->[\s\S]*?<!--\/shell-->/;
   if (!shell.test(html)) {
@@ -1213,16 +1229,10 @@ const main = async () => {
     }
   }
 
-  const homeProduct = products.find(product => product.publicSlug === 'ivory-rose-gajra' && socialImages.has(product.id))
-    ?? getFeaturedProducts(products).find(product => socialImages.has(product.id))
-    ?? products.find(product => socialImages.has(product.id));
+  const homeProduct = getHomepageSpotlightShareProduct(products, spotlight);
   if (homeProduct) {
-    const image = socialImages.get(homeProduct.id);
-    indexHtml = indexHtml.replace(
-      /(<meta\s+(?:property="og:image"|name="twitter:image")\s+content=")[^"]*(")/g,
-      (_, before, after) => `${before}${escapeHtml(image.url)}${after}`,
-    ).replace(/(<meta property="og:image:alt" content=")[^"]*(")/,
-      (_, before, after) => `${before}${escapeHtml(homeProduct.cardName?.trim() || homeProduct.name)}${after}`);
+    const image = await writeSocialImage(homeProduct, DIST, '/');
+    indexHtml = injectHomepageSpotlightShareImage(indexHtml, homeProduct, image);
   }
   const today = new Date().toISOString().slice(0, 10);
   const { buildContentPages, renderContentSitemap, renderMovedPageStub } = await import('./content-pages.mjs');
