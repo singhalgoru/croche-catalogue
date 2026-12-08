@@ -34,6 +34,7 @@ import { getProductImageUrl } from '../src/utils/productImageUrl';
 import { toProductReference } from '../src/utils/productLink';
 import { getProductMetaDescription } from '../src/utils/productMetaDescription';
 import storeContent from '../src/content/storeContent.json';
+import styleGuide from '../src/content/styleGuide.json';
 
 const row = {
   id: 'AAAA1111-2222-3333-4444-555566667777',
@@ -507,14 +508,15 @@ describe('renderShell', () => {
   });
 
   it('places the single style guide feature after shopping and before the founder story', () => {
-    const page = new DOMParser().parseFromString(renderShell([product]), 'text/html');
+    const page = new DOMParser().parseFromString(renderShell([{ ...product, publicSlug: 'og-mogra-gajra' }]), 'text/html');
     const collectionSection = page.querySelector('nav[aria-label="Explore collections"]')!.closest('section')!;
     const productSection = page.querySelector('h3')!.closest('section')!;
     const guideSection = page.getElementById('homepage-style-guide-title')!.closest('section')!;
     const founderSection = page.querySelector('[aria-labelledby="brand-story-teaser-title"]')!;
     expect(guideSection.querySelectorAll('.homepage-style-guide-list li')).toHaveLength(3);
-    expect(guideSection.querySelector('.homepage-style-guide-list img')?.getAttribute('alt')).toBe('Crochet gajra worn in a bun');
-    expect(guideSection.querySelector('.homepage-style-guide-list')?.textContent).not.toMatch(/Styled image|Product photo/);
+    expect(guideSection.querySelector('.homepage-style-guide-list img')?.getAttribute('alt')).toBe('Crochet Mogra Gajra');
+    expect(guideSection.querySelectorAll('.homepage-style-guide-list img')).toHaveLength(1);
+    expect(guideSection.querySelectorAll('.homepage-style-guide-list img[src="undefined"]')).toHaveLength(0);
     expect(founderSection.compareDocumentPosition(collectionSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(productSection.compareDocumentPosition(guideSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(founderSection.compareDocumentPosition(guideSection) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
@@ -526,9 +528,25 @@ describe('renderShell', () => {
   });
 
   it('does not add image requests for every catalogue item', () => {
-    expect(shell.match(/<img\b/g)).toHaveLength(8);
+    expect(shell.match(/<img\b/g)).toHaveLength(5);
     expect(shell).toContain('src="/images/luvia-logo-320.webp"');
     expect(shell).toContain('src="/tanushree-mithal-small.webp"');
+  });
+
+  it('updates every homepage guide photo from its referenced product', () => {
+    const tiles = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+    for (const version of ['first', 'second']) {
+      const catalogue = tiles.map(tile => ({
+        ...product, publicSlug: tile.imageSlug,
+        image: `https://images.luviacreations.com/products/admin/${tile.imageSlug}-${version}.webp`,
+      }));
+      const page = new DOMParser().parseFromString(renderShell(catalogue), 'text/html');
+      const guides = page.querySelector('.homepage-style-guide-list')!;
+      for (const tile of tiles) {
+        expect(guides.querySelector(`a[href="${tile.path}"] img`)?.getAttribute('src'))
+          .toBe(`https://images.luviacreations.com/products/admin/${tile.imageSlug}-${version}-w480.webp`);
+      }
+    }
   });
 });
 

@@ -36,6 +36,7 @@ import { getProductFaq } from '../src/utils/productFaq.ts';
 import { getGiftBandItems, getGiftPairingSuggestions } from '../src/utils/giftPicks.ts';
 import { getProductDeliveryBullets, productOrderingBullets } from '../src/utils/productDisclosureBullets.ts';
 import { parseRichTextBlocks, parseRichTextInline, richTextToPlainText } from '../src/utils/richText.ts';
+import { getGuideImageUrl } from '../src/utils/guideImage.ts';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -574,9 +575,8 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     <p>${escapeHtml(homepageGuides.length === 1
       ? styleGuide.homepage.singleIntro : styleGuide.homepage.multipleIntro)}</p>
     <ul class="homepage-style-guide-list ${homepageGuides.length === 1 ? 'single' : 'multiple'}">${homepageGuides.map(tile => {
-      const product = products.find(item => item.publicSlug === tile.imageSlug);
-      const image = product?.image || tile.imageSrc;
-      return `<li><a href="${escapeHtml(tile.path)}"><figure><img src="${escapeHtml(getProductImageUrl(image, 480))}" alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async"></figure>
+      const image = getGuideImageUrl({ productSlug: tile.imageSlug }, products, 480);
+      return `<li><a href="${escapeHtml(tile.path)}"><figure>${image ? `<img src="${escapeHtml(image)}" alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async">` : '<span>Product photo unavailable</span>'}</figure>
         <span class="guide-copy"><strong>${escapeHtml(tile.title)}</strong><span> ${escapeHtml(tile.teaser)}</span><span><br><b>Read the guide &rarr;</b></span></span></a></li>`;
     }).join('')}</ul><p><a href="${escapeHtml(styleGuide.path)}">See all guides &rarr;</a></p></section>` : '';
 

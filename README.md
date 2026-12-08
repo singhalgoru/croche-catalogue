@@ -6,7 +6,7 @@ an India-based handmade crochet brand.
 ## Features
 
 - Browse products and collections, explore product variants in styled looks, search, and share favourites.
-- Explore crochet styling and gift guides.
+- Explore crochet styling and gift guides with product photos linked to the current catalogue.
 - Shop online within India or enquire about customised and international orders.
 - Manage products, orders, business records and artisan collaborations.
 - Manage collection card descriptions and create categories while adding products.

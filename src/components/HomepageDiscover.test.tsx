@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Product } from '../types/product';
 import { trackEvent } from '../services/analytics';
 import { HomepageCampaignTiles, HomepageSpotlight, HomepageStyleGuide } from './HomepageDiscover';
+import styleGuide from '../content/styleGuide.json';
 
 vi.mock('../services/analytics', () => ({ trackEvent: vi.fn() }));
 
@@ -25,6 +26,26 @@ afterEach(() => {
 });
 
 describe('HomepageDiscover', () => {
+  it('refreshes homepage guide photos and responsive sources from current product images', () => {
+    const tiles = styleGuide.tiles.filter(tile => tile.path.startsWith('/style-guide/')).slice(0, 3);
+    const catalogue = (version: string) => tiles.map(tile => ({
+      ...product, id: tile.imageSlug, publicSlug: tile.imageSlug,
+      image: `https://images.luviacreations.com/products/admin/${tile.imageSlug}-${version}.webp`,
+    }));
+    const view = render(<HomepageStyleGuide products={catalogue('first')} />);
+    for (const version of ['first', 'second']) {
+      view.rerender(<HomepageStyleGuide products={catalogue(version)} />);
+      for (const tile of tiles) {
+        const image = screen.getByRole('img', { name: tile.imageAlt });
+        expect(image.getAttribute('src')).toContain(`${tile.imageSlug}-${version}-w480.webp`);
+        expect(image.getAttribute('srcset')).toContain(`${tile.imageSlug}-${version}-w960.webp`);
+      }
+    }
+    view.rerender(<HomepageStyleGuide products={[]} />);
+    expect(screen.queryAllByRole('img')).toHaveLength(0);
+    expect(screen.getAllByText('Product photo unavailable')).toHaveLength(tiles.length);
+  });
+
   it('features the published style guide and tracks homepage guide links', () => {
     vi.mocked(trackEvent).mockClear();
     render(<HomepageStyleGuide products={[]} />);

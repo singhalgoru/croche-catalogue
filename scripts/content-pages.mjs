@@ -20,6 +20,7 @@ import { richTextToPlainText } from '../src/utils/richText.ts';
 import { PRODUCT_DETAIL_FIELDS } from '../src/utils/productDetails.ts';
 import { getGiftBandItems, getGiftPicks, giftPairings, giftShippingMessage } from '../src/utils/giftPicks.ts';
 import { getProductCardSrcSet } from '../src/utils/productImageUrl.ts';
+import { getGuideImageUrl } from '../src/utils/guideImage.ts';
 import { publicSubcollections, subcollectionPath, subcollectionProducts, subcollectionTileImages } from '../src/utils/focusedCollections.ts';
 export { collectionPath };
 
@@ -313,8 +314,9 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
   const guide = storeContent.giftGuide;
   const styleTiles = styleGuide.tiles.map(tile => {
     const product = products.find(item => item.publicSlug === tile.imageSlug);
-    const image = product?.image || tile.imageSrc;
-    return `<a class="guide-tile" href="${escapeHtml(tile.path)}"><img src="${escapeHtml(getProductImageUrl(image, 480))}"${getProductCardSrcSet(image) ? ` srcset="${escapeHtml(getProductCardSrcSet(image))}" sizes="(min-width: 640px) 50vw, 100vw"` : ''} alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async">
+    const image = getGuideImageUrl({ productSlug: tile.imageSlug }, products, 480);
+    const srcSet = product?.image ? getProductCardSrcSet(product.image) : undefined;
+    return `<a class="guide-tile" href="${escapeHtml(tile.path)}">${image ? `<img src="${escapeHtml(image)}"${srcSet ? ` srcset="${escapeHtml(srcSet)}" sizes="(min-width: 640px) 50vw, 100vw"` : ''} alt="${escapeHtml(tile.imageAlt)}" width="480" height="480" loading="lazy" decoding="async">` : '<span>Product photo unavailable</span>'}
       <span><strong>${escapeHtml(tile.title)}</strong>${escapeHtml(tile.teaser)}</span></a>`;
   }).join('');
   pages.set(styleGuide.path, page(styleGuide.path, styleGuide.title, styleGuide.description,
@@ -351,25 +353,27 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       ] },
     }, productShareImage(shareProductFor('bunny-toy')), guide.metaTitle));
   for (const article of contentArticles) {
+    const heroImageUrl = getGuideImageUrl(article.heroImage, products);
     const shareProduct = article.budgetBands
       ? shareProductFor('watermelon-slice-keychain')
       : undefined;
     const body = `<article class="${article.budgetBands ? 'budget-guide' : 'styling-guide'}">
-      ${article.budgetBands ? budgetGiftGuide(article, products, bestsellerIds) : `<section class="styling-hero${article.heroImage ? ' has-photo' : ''}" aria-label="${escapeHtml(article.heroHeading || 'Handmade florals, styled your way')}">
+      ${article.budgetBands ? budgetGiftGuide(article, products, bestsellerIds) : `<section class="styling-hero${heroImageUrl ? ' has-photo' : ''}" aria-label="${escapeHtml(article.heroHeading || 'Handmade florals, styled your way')}">
         <div class="styling-intro"><p class="budget-eyebrow">${escapeHtml(article.heroEyebrow || 'The finishing touch')}</p><h2>${escapeHtml(article.heroHeading || 'Handmade florals, styled your way')}</h2><p>${escapeHtml(article.intro)}</p>
         <p class="note">${escapeHtml(article.heroNote || 'For wedding mornings, festive evenings and little moments worth dressing up for.')}</p></div>
-        ${article.heroImage ? `<figure><img src="${escapeHtml(article.heroImage.src)}" alt="${escapeHtml(article.heroImage.alt)}" width="960" height="960"><figcaption><a href="/faq/#product-imagery">About product imagery</a></figcaption></figure>` : ''}</section>`}
+        ${heroImageUrl ? `<figure><img src="${escapeHtml(heroImageUrl)}" alt="${escapeHtml(article.heroImage.alt)}" width="960" height="960"><figcaption><a href="/faq/#product-imagery">About product imagery</a></figcaption></figure>` : ''}</section>`}
       ${article.updated ? `<p class="note">Updated ${escapeHtml(article.updated)}</p>` : ''}
       ${article.path === '/style-guide/how-to-style-crochet-gajra/' && getGiftPicks(products, ['og-mogra-gajra', 'ivory-rose-gajra']).length
         ? `<section class="styling-step"><div><h2>Shop the gajras</h2></div><div class="gift-picks">${giftPickListHtml(getGiftPicks(products, ['og-mogra-gajra', 'ivory-rose-gajra']))}</div></section>` : ''}
       ${article.sections ? article.sections.map((section, index) => {
         const productLinks = section.links.filter(link => link.href.startsWith('/p/'));
         const collectionLinks = section.links.filter(link => !link.href.startsWith('/p/'));
+        const imageUrl = getGuideImageUrl(section.image, products);
         return `<section class="styling-step">
           <div><p class="budget-eyebrow">Style note ${String(index + 1).padStart(2, '0')}</p><h2>${escapeHtml(section.title)}</h2></div>
           <div class="styling-copy"><div class="styling-text">${section.paragraphs.map(paragraph => `<p>${escapeHtml(paragraph)}</p>`).join('')}
           ${section.steps.length ? `<ol>${section.steps.map(step => `<li>${escapeHtml(step)}</li>`).join('')}</ol>` : ''}</div>
-          <div class="styling-image-column"><figure><img src="${escapeHtml(section.image.src)}" alt="${escapeHtml(section.image.alt)}" width="960" height="960" loading="lazy" decoding="async"><figcaption>${escapeHtml(section.image.caption)}</figcaption></figure>
+          <div class="styling-image-column">${imageUrl ? `<figure><img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(section.image.alt)}" width="960" height="960" loading="lazy" decoding="async"><figcaption>${escapeHtml(section.image.caption)}</figcaption></figure>` : ''}
           ${productLinks.length ? `<div class="product-link-grid ${productLinks.length > 1 ? 'multiple' : 'single'}">${productLinks.map(link => `<a class="product-link" href="${escapeHtml(link.href)}"><span>${escapeHtml(link.label)}<br><small>${escapeHtml(articleProductPrice(products, link.href))}</small></span><span class="product-link-action">Shop &rarr;</span></a>`).join('')}</div>` : ''}
           ${collectionLinks.length ? `<nav class="collection-link-nav" aria-label="${escapeHtml(section.title)} links">${collectionLinks.map(link => `<a href="${escapeHtml(link.href)}">${escapeHtml(link.label)}</a>`).join('')}</nav>` : ''}</div></div>
         </section>`;
@@ -388,7 +392,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
           ...(article.path.startsWith('/style-guide/') ? [{ '@type': 'ListItem', position: 2, name: 'Style Guide', item: `${ORIGIN}${styleGuide.path}` }] : []),
           { '@type': 'ListItem', position: article.path.startsWith('/style-guide/') ? 3 : 2, name: article.title, item: `${ORIGIN}${article.path}` },
         ] },
-      }, article.heroImage?.src ?? productShareImage(shareProduct), article.metaTitle));
+      }, heroImageUrl ?? productShareImage(shareProduct), article.metaTitle));
   }
   pages.set('/search/', page('/search/', 'Search products', 'Search Luvia Creations handmade crochet products by name, category, description or colour.',
     `<form role="search" action="/search/" method="get"><label for="product-search">Search products</label><input id="product-search" name="q" type="search" enterkeyhint="search" aria-describedby="search-help" placeholder="Try keychain, gajra or bunny"></form><p id="search-help">Results update as you type. Press Enter to save a shareable search URL.</p><p>Enable JavaScript for search results, or <a href="/collections/">browse our collections</a>.</p>${collectionsNavigation}`,

@@ -100,7 +100,7 @@
     "heroHeading": "Crochet keychain ideas for everyday gifting",
     "heroNote": "Choose a motif that feels like the person who will carry it.",
     "heroImage": {
-      "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/788ea38b-2ee7-4332-9636-7f19e5539c2d-wm3-w960.webp",
+      "productSlug": "star-keychain",
       "alt": "Crochet Star Keychain",
       "caption": "Crochet Star Keychain",
       "type": "product"
@@ -120,7 +120,7 @@
           "Open the product page to confirm its current options, availability and price before checkout."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/788ea38b-2ee7-4332-9636-7f19e5539c2d-wm3-w960.webp",
+          "productSlug": "star-keychain",
           "alt": "Crochet Star Keychain",
           "caption": "Crochet Star Keychain",
           "type": "product"
@@ -144,7 +144,7 @@
           "For a child, confirm age suitability and small parts with the adult receiving the gift."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/97615716-c530-45bd-bcab-dc386ed57390-wm3-w960.webp",
+          "productSlug": "bow-bag-charm",
           "alt": "Crochet Bow Bag Charm",
           "caption": "Crochet Bow Bag Charm",
           "type": "product"
@@ -166,7 +166,7 @@
           "Review shipping and checkout totals, then ask about a detail before ordering if needed."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/f32d09d9-5808-434d-b01e-8023d522bb2f-wm3-w960.webp",
+          "productSlug": "headphone-keychain",
           "alt": "Crochet Headphone Keychain",
           "caption": "Crochet Headphone Keychain",
           "type": "product"
@@ -199,7 +199,7 @@
     "heroHeading": "Scrunchie hairstyles for every length",
     "heroNote": "Try a comfortable hold first; the best look is one you can wear easily.",
     "heroImage": {
-      "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/c177ce01-18a2-490e-a701-8f0fa827ef3f-wm3-w960.webp",
+      "productSlug": "lilac-ruffle-scrunchie",
       "alt": "Crochet Ruffle Scrunchie – Lilac",
       "caption": "Lilac Ruffle Scrunchie",
       "type": "product"
@@ -219,7 +219,7 @@
           "Check the scrunchie sits securely, then loosen or remove it if it pulls."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/c177ce01-18a2-490e-a701-8f0fa827ef3f-wm3-w960.webp",
+          "productSlug": "lilac-ruffle-scrunchie",
           "alt": "Crochet Ruffle Scrunchie – Lilac",
           "caption": "Lilac Ruffle Scrunchie",
           "type": "product"
@@ -242,7 +242,7 @@
           "Turn the ruffle outward and adjust the shape without pulling on the crochet stitches."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/657b4b18-be9e-4cb1-a889-97f550d89a6e-wm3-w960.webp",
+          "productSlug": "mustard-pink-ruffle-scrunchie",
           "alt": "Crochet Ruffle Scrunchie – Mustard and Pink",
           "caption": "Mustard & Pink Ruffle Scrunchie",
           "type": "product"
@@ -265,7 +265,7 @@
           "Remove the accessory gently and follow the product's listed care instructions."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/8b42ffd2-be1b-448e-8e45-4f4cd219dfaa-wm3-w960.webp",
+          "productSlug": "tricolour-ruffle-scrunchie",
           "alt": "Crochet Tricolour Scrunchie",
           "caption": "Tricolour Ruffle Scrunchie",
           "type": "product"
@@ -297,7 +297,7 @@
     "heroHeading": "Style a crochet clutch bag with occasion wear",
     "heroNote": "Check the dimensions and open-top design against your essentials.",
     "heroImage": {
-      "src": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/79ffdb09-d037-4c09-be48-a68031209b41-w960.webp",
+      "productSlug": "chunky-crochet-dumpling-clutch-bag",
       "alt": "Crochet Dumpling Clutch Bag",
       "caption": "Chunky Dumpling Clutch Bag",
       "type": "product"
@@ -322,7 +322,7 @@
           "Follow the listed care advice: wipe with a dry cloth, and ask before using water or a cleaning product."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/79ffdb09-d037-4c09-be48-a68031209b41-w960.webp",
+          "productSlug": "chunky-crochet-dumpling-clutch-bag",
           "alt": "Crochet Dumpling Clutch Bag",
           "caption": "Chunky Dumpling Clutch Bag",
           "type": "product"
@@ -353,7 +353,7 @@
     "heroHeading": "Which leg to wear an anklet on, and how to style it",
     "heroNote": "Choose comfort and personal preference; there is no one rule for everyone.",
     "heroImage": {
-      "src": "https://images.luviacreations.com/products/static/whatsapp-image-2026-09-08-at-17-18-03-wm3-w960.webp",
+      "productSlug": "bell-anklet",
       "alt": "Crochet Bell Anklet",
       "caption": "Crochet Bell Anklet",
       "type": "product"
@@ -373,7 +373,7 @@
           "Follow your own cultural or family preference without assuming one rule applies to everyone."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/static/whatsapp-image-2026-09-08-at-17-18-03-wm3-w960.webp",
+          "productSlug": "bell-anklet",
           "alt": "Crochet Bell Anklet",
           "caption": "Crochet Bell Anklet",
           "type": "product"
@@ -396,7 +396,7 @@
           "Try it with your planned footwear before the occasion and stop wearing it if it catches."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/static/whatsapp-image-2026-09-15-at-16-33-02-wm3-w960.webp",
+          "productSlug": "beaded-cowrie-shell-anklet",
           "alt": "Crochet Beaded Cowrie Anklet",
           "caption": "Beaded & Cowrie Shell Anklet Duo",
           "type": "product"
@@ -419,7 +419,7 @@
           "Review care and fit details, then store the piece safely when you are not wearing it."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/50ce6a4e-e32c-44d6-a783-d70bafcabcaf-wm3-w960.webp",
+          "productSlug": "kaudi-anklet",
           "alt": "Crochet Kaudi Anklet",
           "caption": "Kaudi Anklet",
           "type": "product"
@@ -451,7 +451,7 @@
     "heroHeading": "How to wear a woollen headband and crochet muffler",
     "heroNote": "Check each product's measurements, materials and care before choosing.",
     "heroImage": {
-      "src": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/249ccec1-ade3-41c2-ab5b-433f55475100-w960.webp",
+      "productSlug": "woollen-headband",
       "alt": "Crochet Woollen Headband",
       "caption": "Woollen Headband",
       "type": "product"
@@ -471,7 +471,7 @@
           "Check that it stays in place during normal movement and remove it if it feels uncomfortable."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/249ccec1-ade3-41c2-ab5b-433f55475100-w960.webp",
+          "productSlug": "woollen-headband",
           "alt": "Crochet Woollen Headband",
           "caption": "Woollen Headband",
           "type": "product"
@@ -496,7 +496,7 @@
           "Follow the individual care instructions and ask about any unclear material or fit detail."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/ac6d71ff-0c5e-4a96-8de9-2446cd6f867d/79943b51-7978-4837-a904-da15ab7aa357-w960.webp",
+          "productSlug": "handmade-maroon-crochet-muffler",
           "alt": "Crochet Muffler",
           "caption": "Handmade Maroon Crochet Muffler",
           "type": "product"
@@ -528,7 +528,7 @@
     "heroHeading": "Valentine's Day crochet gift ideas",
     "heroNote": "Choose for the recipient, then confirm current price and delivery timing.",
     "heroImage": {
-      "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/21b465c5-a521-41ef-ac46-a8c0d3604319-wm3-w960.webp",
+      "productSlug": "heart-trinket-dish",
       "alt": "Crochet Heart Trinket Dish",
       "caption": "Heart Trinket Dish",
       "type": "product"
@@ -548,7 +548,7 @@
           "Confirm price, stock and any gift request before ordering."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/21b465c5-a521-41ef-ac46-a8c0d3604319-wm3-w960.webp",
+          "productSlug": "heart-trinket-dish",
           "alt": "Crochet Heart Trinket Dish",
           "caption": "Heart Trinket Dish",
           "type": "product"
@@ -570,7 +570,7 @@
           "Confirm the event date and delivery estimate before paying."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/8cf7e1d6-3386-42f3-ac02-9d08ba2e62a5-w960.webp",
+          "productSlug": "red-rose-bun-pin",
           "alt": "Crochet Red Rose Bun Pin",
           "caption": "Red Rose Bun Pin",
           "type": "product"
@@ -593,7 +593,7 @@
           "Review current price, shipping and any requested personalisation before checkout."
         ],
         "image": {
-          "src": "https://images.luviacreations.com/products/7e80016f-7623-4f3f-831d-23265eada79e/97615716-c530-45bd-bcab-dc386ed57390-wm3-w960.webp",
+          "productSlug": "bow-bag-charm",
           "alt": "Crochet Bow Bag Charm",
           "caption": "Bow Bag Charm",
           "type": "product"

@@ -47,6 +47,7 @@ import { InstagramIcon, MailIcon, WhatsAppIcon } from './SocialIcons';
 import InstagramFeed from './InstagramFeed';
 import { instagramPageTitle, instagramPageDescription, instagramPageIntro } from '../utils/instagramContent.js';
 import { trackPageView } from '../services/analytics';
+import { getGuideImageUrl } from '../utils/guideImage';
 
 const ArtisanApplicationForm = lazy(() => import('./ArtisanApplicationForm'));
 const ArtisanPaymentForm = lazy(() => import('./ArtisanPaymentForm'));
@@ -105,6 +106,7 @@ export default function StorePages({
   const article = contentArticles.find(item => item.path.replace(/\/?$/, '/') === requestedPath);
   const isStyleGuideArticle = article?.path.startsWith('/style-guide/') ?? false;
   const articleHeroImage = article?.heroImage;
+  const articleHeroImageUrl = getGuideImageUrl(articleHeroImage, products);
   const articleHeroHeading = article && 'heroHeading' in article ? article.heroHeading : 'Handmade florals, styled your way';
   const articleHeroEyebrow = article && 'heroEyebrow' in article ? article.heroEyebrow : 'The finishing touch';
   const articleHeroNote = article && 'heroNote' in article ? article.heroNote : 'For wedding mornings, festive evenings and little moments worth dressing up for.';
@@ -273,7 +275,7 @@ export default function StorePages({
       if (robots) robots.content = 'index, follow, max-image-preview:large';
     }
     if (isStyleGuide || article) {
-      const image = articleHeroImage?.src ?? (isStyleGuide ? new URL(styleGuide.preview.image, window.location.origin).href : undefined);
+      const image = articleHeroImageUrl ?? (isStyleGuide ? styleGuide.preview.image : '/images/luvia-logo.jpg');
       if (image) {
         for (const meta of document.querySelectorAll<HTMLMetaElement>('meta[property="og:image"], meta[name="twitter:image"]')) {
           meta.content = new URL(image, window.location.origin).href;
@@ -319,7 +321,7 @@ export default function StorePages({
     }
     if (incomingCollection && category) window.history.replaceState(null, '', focusedCollection ? subcollectionPath(focusedCollection) : collectionPath(category));
     trackPageView();
-  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, focusedCollection, hasCatalogueSnapshot, incomingCollection, isAbout, isStyleGuide, isStyleGuideArticle, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, articleHeroImage, products]);
+  }, [visibleCategories, category, collectionProducts, collectionShareImageUrl, description, descriptions, focusedCollection, hasCatalogueSnapshot, incomingCollection, isAbout, isStyleGuide, isStyleGuideArticle, isGiftGuide, isInstagramPage, isCustomerLove, isStory, story, isSearch, isArtisans, isBulkOrders, isInternationalQuote, isCollection, isCollectionsHub, isLoading, policy, requestedPath, title, productCollection, curatedProducts, article, articleHeroImage, articleHeroImageUrl, products]);
 
   const categoryLinks = (
     <nav aria-label="Explore collections">
@@ -414,14 +416,15 @@ export default function StorePages({
         </section>
         <nav aria-label="Explore guides" className="grid gap-4 sm:grid-cols-2">
           {styleGuide.tiles.map(tile => {
-            const product = products.find(item => item.publicSlug === tile.imageSlug);
-            const image = product?.image || tile.imageSrc;
+            const image = getGuideImageUrl({ productSlug: tile.imageSlug }, products, 480);
+            const source = products.find(item => item.publicSlug === tile.imageSlug)?.image;
             return <a key={tile.path} href={tile.path} className="group overflow-hidden rounded-2xl border border-mustard/50 bg-white focus-visible:outline-2 focus-visible:outline-cocoa">
             <figure className="m-0">
               <span className="block aspect-square bg-cream">
-                <img src={getProductImageUrl(image, 480)} alt={tile.imageAlt}
-                  srcSet={getProductCardSrcSet(image)} sizes="(min-width: 640px) 50vw, 100vw"
+                {image ? <img src={image} alt={tile.imageAlt}
+                  srcSet={source ? getProductCardSrcSet(source) : undefined} sizes="(min-width: 640px) 50vw, 100vw"
                   width={480} height={480} loading="lazy" decoding="async" {...productImageProtection} className="h-full w-full object-contain" />
+                  : <span className="flex h-full items-center justify-center p-4 text-sm text-cocoa/70">Product photo unavailable</span>}
               </span>
               </figure>
               <span className="block p-5"><span className="block font-heading text-xl font-bold group-hover:underline">{tile.title}</span>
@@ -494,7 +497,7 @@ export default function StorePages({
           ? <BudgetGiftGuide article={article} products={products} showCatalogue={showCatalogue}
             onAddToCart={onAddToCart} isCartBusy={isCartBusy || isLoading || Boolean(loadError)} getCartQuantity={getCartQuantity} bestsellerIds={bestsellers.ids} />
           : <section aria-label={articleHeroHeading}
-            className={`grid overflow-hidden rounded-3xl border border-mustard/40 bg-mustard/10 ${articleHeroImage ? 'md:grid-cols-2' : ''}`}>
+            className={`grid overflow-hidden rounded-3xl border border-mustard/40 bg-mustard/10 ${articleHeroImageUrl ? 'md:grid-cols-2' : ''}`}>
             <div className="flex flex-col justify-center space-y-4 p-5 sm:p-8">
               <p className="text-xs font-bold uppercase tracking-[0.18em] text-cocoa/65">{articleHeroEyebrow}</p>
               <h2 className="font-heading text-2xl font-bold sm:text-3xl">{articleHeroHeading}</h2>
@@ -502,8 +505,8 @@ export default function StorePages({
               <p className="text-sm text-cocoa/70">{articleHeroNote}</p>
               {'updated' in article && article.updated && <p className="text-xs text-cocoa/70">Updated {article.updated}</p>}
             </div>
-            {articleHeroImage && <figure className="m-0 bg-cream p-4">
-              <img src={articleHeroImage.src} alt={articleHeroImage.alt}
+            {articleHeroImage && articleHeroImageUrl && <figure className="m-0 bg-cream p-4">
+              <img src={articleHeroImageUrl} alt={articleHeroImage.alt}
                 width={960} height={960} {...productImageProtection} className="aspect-square w-full object-contain" />
               <figcaption className="mt-2 text-xs"><a className="underline" href="/faq/#product-imagery">About product imagery</a></figcaption>
             </figure>}
@@ -517,6 +520,7 @@ export default function StorePages({
         {'sections' in article && article.sections?.map((section, index) => {
           const productLinks = section.links.filter(link => link.href.startsWith('/p/'));
           const collectionLinks = section.links.filter(link => !link.href.startsWith('/p/'));
+          const sectionImageUrl = getGuideImageUrl(section.image, products);
           return <section key={section.title}
             className="grid gap-4 rounded-3xl border border-cocoa/10 bg-white p-5 sm:p-7 md:grid-cols-[0.7fr_1.3fr]">
             <div>
@@ -529,10 +533,10 @@ export default function StorePages({
                 {section.steps.length > 0 && <ol className="list-decimal space-y-2 pl-5 text-sm leading-relaxed">{section.steps.map(step => <li key={step}>{step}</li>)}</ol>}
               </div>
               <div className="styling-image-column min-w-0 w-full max-w-md">
-                <figure className="m-0 w-full min-w-0">
-                  <img src={section.image.src} alt={section.image.alt} width={960} height={960} loading="lazy" decoding="async" {...productImageProtection} className="aspect-square w-full rounded-xl object-contain" />
+                {sectionImageUrl && <figure className="m-0 w-full min-w-0">
+                  <img src={sectionImageUrl} alt={section.image.alt} width={960} height={960} loading="lazy" decoding="async" {...productImageProtection} className="aspect-square w-full rounded-xl object-contain" />
                   <figcaption className="mt-2 text-xs">{section.image.caption}</figcaption>
-                </figure>
+                </figure>}
                 {productLinks.length > 0 && <div className={`product-link-grid ${productLinks.length > 1 ? 'multiple' : 'single'} mt-4 grid gap-2 ${productLinks.length > 1 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                   {productLinks.map(link => {
                     const slug = link.href.match(/^\/p\/([^/]+)\/$/)?.[1];

@@ -321,14 +321,18 @@ describe('live store pages', () => {
   });
   it('renders a product-focused guide with current prices and generic article headings', () => {
     window.history.replaceState(null, '', '/style-guide/bag-charm-ideas/');
-    const starKeychain = { ...products[0], publicSlug: 'star-keychain', name: 'Star Keychain', price: 250 };
+    const starKeychain = { ...products[0], publicSlug: 'star-keychain', name: 'Star Keychain', price: 250,
+      image: 'https://images.luviacreations.com/products/admin/star-keychain-current.webp' };
     const article = contentArticles.find(item => item.path === '/style-guide/bag-charm-ideas/')!;
-    render(<StorePages {...initial} products={[starKeychain]} />);
+    const view = render(<StorePages {...initial} products={[starKeychain]} />);
     expect(screen.getByRole('heading', { level: 1, name: article.title })).toBeTruthy();
     expect(screen.getByRole('heading', { name: article.heroHeading })).toBeTruthy();
     expect(screen.getByRole('heading', { name: article.faqHeading })).toBeTruthy();
     expect(screen.queryByText('Styled image')).toBeNull();
     expect(screen.queryByText('Product photo')).toBeNull();
+    const starImages = () => screen.getAllByRole('img', { name: 'Crochet Star Keychain' });
+    expect(starImages()).toHaveLength(2);
+    expect(starImages().every(image => image.getAttribute('src')?.endsWith('star-keychain-current-w960.webp'))).toBe(true);
     expect(screen.getByText(article.sections![0].image.caption)).toBeTruthy();
     expect(screen.getByRole('link', { name: 'About product imagery' })).toBeTruthy();
     const ideas = screen.getByRole('heading', { name: 'Crochet keychain ideas: pick a motif' }).closest('section')!;
@@ -336,6 +340,11 @@ describe('live store pages', () => {
     expect(within(ideas).getByRole('link', { name: /Crescent Moon Keychain.*See current price/ }).getAttribute('href')).toBe('/p/crescent-moon-keychain/');
     expect(within(ideas).getByRole('link', { name: 'Shop crochet keychains and bag charms' }).getAttribute('href')).toBe('/collections/charms-keychains/');
     expect(screen.queryByRole('heading', { name: 'Shop the gajras' })).toBeNull();
+    const newerStarKeychain = { ...starKeychain, image: 'https://images.luviacreations.com/products/admin/star-keychain-new.webp' };
+    view.rerender(<StorePages {...initial} products={[newerStarKeychain]} />);
+    expect(starImages().every(image => image.getAttribute('src')?.endsWith('star-keychain-new-w960.webp'))).toBe(true);
+    view.rerender(<StorePages {...initial} products={[]} />);
+    expect(screen.queryAllByRole('img', { name: 'Crochet Star Keychain' })).toHaveLength(0);
   });
   it.each(['/style-guide/', '/style-guide'])('renders the style hub and published guides at %s', pathname => {
     window.history.replaceState(null, '', pathname);
@@ -360,8 +369,67 @@ describe('live store pages', () => {
     view.rerender(<StorePages {...initial} products={[]} hasCatalogueSnapshot={false} loadError="Catalogue unavailable" />);
     expect(screen.getByText('Catalogue unavailable')).toBeTruthy();
     expect(tiles.getAllByRole('link')).toHaveLength(styleGuide.tiles.length);
-    expect(tiles.getAllByRole('img')).toHaveLength(styleGuide.tiles.length);
+    expect(tiles.queryAllByRole('img')).toHaveLength(0);
+    expect(tiles.getAllByText('Product photo unavailable')).toHaveLength(styleGuide.tiles.length);
     expect(screen.getByRole('link', { name: 'Read the full crochet gajra styling guide' }).getAttribute('href')).toBe(styleGuide.preview.path);
+  });
+  it.each(contentArticles.filter(article => article.heroImage?.type === 'product'))(
+    'refreshes the exact product photos and share metadata on $path',
+    article => {
+      window.history.replaceState(null, '', article.path);
+      const meta = document.createElement('meta');
+      meta.setAttribute('property', 'og:image');
+      document.head.append(meta);
+      const slugs = [...new Set([article.heroImage!.productSlug!,
+        ...article.sections!.flatMap(section => 'productSlug' in section.image ? [section.image.productSlug] : [])])];
+      const catalogue = (version: string) => slugs.map(slug => ({
+        ...products[0], id: slug, publicSlug: slug,
+        image: `https://images.luviacreations.com/products/admin/${slug}-${version}.webp`,
+      }));
+      const view = render(<StorePages {...initial} products={catalogue('first')} />);
+      const checkImages = (version: string) => {
+        const hero = screen.getByRole('region', { name: article.heroHeading });
+        expect(within(hero).getByRole('img').getAttribute('src'))
+          .toContain(`${article.heroImage!.productSlug}-${version}-w960.webp`);
+        expect(meta.content).toContain(`${article.heroImage!.productSlug}-${version}-w960.webp`);
+        for (const section of article.sections!) {
+          if (!('productSlug' in section.image)) continue;
+          const element = screen.getByRole('heading', { name: section.title, level: 2 }).closest('section')!;
+          expect(within(element).getByRole('img').getAttribute('src'))
+            .toContain(`${section.image.productSlug}-${version}-w960.webp`);
+        }
+      };
+      try {
+        checkImages('first');
+        view.rerender(<StorePages {...initial} products={catalogue('second')} />);
+        checkImages('second');
+        view.rerender(<StorePages {...initial} products={[]} />);
+        expect(document.querySelectorAll('article figure img')).toHaveLength(0);
+        expect(meta.content).toBe(`${window.location.origin}/images/luvia-logo.jpg`);
+      } finally {
+        meta.remove();
+      }
+    },
+  );
+  it('refreshes every style hub tile from its own product without old srcset candidates', () => {
+    window.history.replaceState(null, '', styleGuide.path);
+    const catalogue = (version: string) => styleGuide.tiles.map(tile => ({
+      ...products[0], id: tile.imageSlug, publicSlug: tile.imageSlug,
+      image: `https://images.luviacreations.com/products/admin/${tile.imageSlug}-${version}.webp`,
+    }));
+    const view = render(<StorePages {...initial} products={catalogue('first')} />);
+    const checkTiles = (version: string) => {
+      const nav = screen.getByRole('navigation', { name: 'Explore guides' });
+      for (const tile of styleGuide.tiles) {
+        const image = within(nav).getByRole('img', { name: tile.imageAlt });
+        expect(image.getAttribute('src')).toContain(`${tile.imageSlug}-${version}-w480.webp`);
+        expect(image.getAttribute('srcset')).toContain(`${tile.imageSlug}-${version}-w960.webp`);
+        expect(image.getAttribute('srcset')).not.toContain(version === 'first' ? '-second-' : '-first-');
+      }
+    };
+    checkTiles('first');
+    view.rerender(<StorePages {...initial} products={catalogue('second')} />);
+    checkTiles('second');
   });
   it.each([
     { path: '/style-guide/', type: 'CollectionPage', image: `${window.location.origin}${styleGuide.preview.image}` },

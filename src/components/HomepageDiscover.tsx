@@ -11,6 +11,7 @@ import { formatINR } from '../utils/currency';
 import { productImageProtection } from '../utils/imageProtection';
 import CartIconButton from './CartIconButton';
 import RotatingCarousel from './RotatingCarousel';
+import { getGuideImageUrl } from '../utils/guideImage';
 import { richTextToPlainText } from '../utils/richText';
 import styleGuide from '../content/styleGuide.json';
 import { trackEvent } from '../services/analytics';
@@ -53,17 +54,18 @@ export function HomepageStyleGuide({ products }: { products: Product[] }) {
     </a>}>
       {guides.map(tile => {
         const product = products.find(item => item.publicSlug === tile.imageSlug);
-        const image = product?.image || tile.imageSrc;
+        const image = getGuideImageUrl({ productSlug: tile.imageSlug }, products, 480);
         return <a key={tile.path} href={tile.path}
           onClick={() => trackEvent('homepage_style_guide_click', { destination: tile.path, link_location: 'guide_tile' })}
           className={`group overflow-hidden rounded-xl border border-mustard/40 bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${
             singleGuide ? 'grid w-full shrink-0 gap-3 p-3 md:grid-cols-[minmax(12rem,0.3fr)_1fr] md:items-center' : 'flex w-[68%] min-w-0 shrink-0 snap-start flex-col p-2 sm:w-[calc((100%-12px)/2)] sm:p-3 lg:w-[calc((100%-24px)/3)]'
           }`}>
           <figure className="m-0 min-w-0">
-            <img src={getProductImageUrl(image, 480)} alt={tile.imageAlt} srcSet={getProductCardSrcSet(image)}
+            {image ? <img src={image} alt={tile.imageAlt} srcSet={product?.image ? getProductCardSrcSet(product.image) : undefined}
               sizes={singleGuide ? '(min-width: 768px) 25vw, 100vw' : '(min-width: 1024px) 30vw, (min-width: 640px) 45vw, 68vw'}
               width={480} height={480} loading="lazy" decoding="async" {...productImageProtection}
               className="aspect-square w-full rounded-lg bg-cream object-contain" />
+              : <span className="flex aspect-square items-center justify-center rounded-lg bg-cream p-3 text-xs text-cocoa/70">Product photo unavailable</span>}
           </figure>
           <span className="block min-w-0">
             <span className="block font-heading text-base font-bold leading-snug group-hover:underline sm:text-lg">{tile.title}</span>

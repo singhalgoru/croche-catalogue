@@ -3,7 +3,7 @@ import { JSDOM } from 'jsdom';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { buildContentPages, collectionPath, renderContentSitemap, renderMovedPageStub } from './content-pages.mjs';
-import { renderLlms, toProduct } from './prerender.mjs';
+import { getProductImageUrl, renderLlms, toProduct } from './prerender.mjs';
 import { discoveryPageLinks } from './public-discovery.mjs';
 import storeContent from '../src/content/storeContent.json';
 import artisanOnboarding from '../src/content/artisanOnboarding.json';
@@ -201,8 +201,8 @@ describe('collection and information pages', () => {
     const img = tiles[0].querySelector('img')!;
     expect(img.getAttribute('alt')).toBe(styleGuide.tiles[0].imageAlt);
     expect(img.getAttribute('srcset')).toContain('bunny-w960.webp 960w');
-    expect(tiles[1].querySelector('img')?.getAttribute('alt')).toBe(styleGuide.tiles[1].imageAlt);
-    expect(tiles[1].querySelector('img')?.getAttribute('srcset')).toContain('788ea38b-2ee7-4332-9636-7f19e5539c2d-wm3-w960.webp 960w');
+    expect(tiles[1].querySelector('img')).toBeNull();
+    expect(tiles[1].textContent).toContain('Product photo unavailable');
     const collectionCards = doc.querySelectorAll('nav[aria-label="Explore collections"] a');
     expect(collectionCards.length).toBeGreaterThan(0);
     expect(doc.querySelector('nav[aria-label="Shop style guide collections"]')).toBeNull();
@@ -223,7 +223,8 @@ describe('collection and information pages', () => {
       .toContain(`https://luviacreations.com${styleGuide.path}`);
     const noProducts = new JSDOM(buildContentPages([], '919205907350').get(styleGuide.path)).window.document;
     expect(noProducts.querySelectorAll('nav[aria-label="Explore guides"] a')).toHaveLength(styleGuide.tiles.length);
-    expect(noProducts.querySelectorAll('nav[aria-label="Explore guides"] img')).toHaveLength(styleGuide.tiles.length);
+    expect(noProducts.querySelectorAll('nav[aria-label="Explore guides"] img')).toHaveLength(0);
+    expect(noProducts.querySelector('nav[aria-label="Explore guides"]')?.textContent).toContain('Product photo unavailable');
     expect(noProducts.querySelector('section[aria-label="Gajra guide preview"] a')?.textContent)
       .toBe('Read the full crochet gajra styling guide');
   });
@@ -348,11 +349,14 @@ describe('collection and information pages', () => {
       expect(doc.querySelector('h1')?.textContent).toBe(article.title);
       expect(doc.title).toBe(article.metaTitle);
       expect(doc.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe(`https://luviacreations.com${article.path}`);
-      expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(article.heroImage!.src);
+      const heroSource = article.path === '/style-guide/bag-charm-ideas/'
+        ? getProductImageUrl(starKeychain.image, 960) : 'https://luviacreations.com/images/luvia-logo.jpg';
+      expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(heroSource);
       expect(doc.body.textContent).toContain(`Updated ${article.updated}`);
       expect(doc.querySelectorAll('.style-faq h3')).toHaveLength(article.faq!.length);
       expect(doc.querySelector('.style-faq h2')?.textContent).toBe(article.faqHeading);
-      expect(doc.querySelector('.styling-hero figcaption')?.textContent).toBe('About product imagery');
+      expect(doc.querySelector('.styling-hero figcaption')?.textContent).toBe(
+        article.path === '/style-guide/bag-charm-ideas/' ? 'About product imagery' : undefined);
       expect(doc.querySelector('.styling-hero h2')?.textContent).toBe(article.heroHeading);
       expect(doc.querySelector('a[href="/style-guide/"]')).toBeTruthy();
       expect(sitemap).toContain(`<loc>https://luviacreations.com${article.path}</loc>\n    <lastmod>${article.lastmod}</lastmod>`);
@@ -364,9 +368,13 @@ describe('collection and information pages', () => {
       expect(sectionNodes).toHaveLength(article.sections!.length);
       for (const [index, section] of article.sections!.entries()) {
         expect(sectionNodes[index].querySelector('h2')?.textContent).toBe(section.title);
-        expect(sectionNodes[index].querySelector('figure img')?.getAttribute('src')).toBe(section.image.src);
-        expect(sectionNodes[index].querySelector('figcaption')?.textContent).toBe(section.image.caption);
-        expect(sectionNodes[index].querySelector('figcaption')?.textContent).not.toMatch(/Styled image|Product photo/);
+        const imageSource = section.image.productSlug === starKeychain.publicSlug
+          ? getProductImageUrl(starKeychain.image, 960) : undefined;
+        expect(sectionNodes[index].querySelector('figure img')?.getAttribute('src')).toBe(imageSource);
+        if (imageSource) {
+          expect(sectionNodes[index].querySelector('figcaption')?.textContent).toBe(section.image.caption);
+          expect(sectionNodes[index].querySelector('figcaption')?.textContent).not.toMatch(/Styled image|Product photo/);
+        }
         for (const link of section.links) expect(sectionNodes[index].querySelector(`a[href="${link.href}"]`)).toBeTruthy();
       }
     }
@@ -375,6 +383,69 @@ describe('collection and information pages', () => {
     expect(keychainDoc.querySelector('a[href="/p/star-keychain/"]')?.textContent).toContain('From ₹250');
     expect(keychainDoc.querySelector('a[href="/p/crescent-moon-keychain/"]')?.textContent).toContain('See current price');
     expect(generated.has('/how-to-style-crochet-gajra/')).toBe(false);
+  });
+  it('uses the current linked product image for both keychain guide photos and social metadata', () => {
+    const currentImage = 'https://images.luviacreations.com/products/admin/current-keychain.webp';
+    const product = { ...toy, publicSlug: 'star-keychain', image: currentImage };
+    const renderGuide = (items: typeof product[]) => new JSDOM(
+      buildContentPages(items, '919205907350').get('/style-guide/bag-charm-ideas/'),
+    ).window.document;
+    const checkPhotos = (doc: Document, source: string) => {
+      const photos = doc.querySelectorAll('img[alt="Crochet Star Keychain"]');
+      expect(photos).toHaveLength(2);
+      expect([...photos].map(photo => photo.getAttribute('src'))).toEqual([source, source]);
+      expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(source);
+      expect(doc.querySelector('meta[name="twitter:image"]')?.getAttribute('content')).toBe(source);
+    };
+    checkPhotos(renderGuide([product]), getProductImageUrl(currentImage, 960));
+    const newerImage = 'https://images.luviacreations.com/products/admin/newer-keychain.webp';
+    checkPhotos(renderGuide([{ ...product, image: newerImage }]), getProductImageUrl(newerImage, 960));
+    const missingStar = renderGuide([
+      { ...product, image: '' },
+      { ...product, publicSlug: 'crescent-moon-keychain', image: newerImage },
+    ]);
+    expect(missingStar.querySelectorAll('img[alt="Crochet Star Keychain"]')).toHaveLength(0);
+  });
+  it('omits unavailable product photos without losing links or static editorial imagery', () => {
+    const generated = buildContentPages([], '919205907350');
+    const keychain = new JSDOM(generated.get('/style-guide/bag-charm-ideas/')).window.document;
+    expect(keychain.querySelectorAll('article figure')).toHaveLength(0);
+    expect(keychain.querySelector('.styling-hero')?.classList.contains('has-photo')).toBe(false);
+    expect(keychain.querySelector('a[href="/p/star-keychain/"]')).toBeTruthy();
+    expect(keychain.querySelector('img[src="undefined"]')).toBeNull();
+    const editorial = contentArticles.find(article => article.path === '/style-guide/how-to-style-crochet-gajra/')!;
+    const doc = new JSDOM(generated.get(editorial.path)).window.document;
+    expect(doc.querySelector('.styling-hero img')?.getAttribute('src')).toBe(editorial.heroImage!.src);
+    expect([...doc.querySelectorAll('.styling-step figure img')].map(image => image.getAttribute('src')))
+      .toEqual(editorial.sections!.map(section => section.image.src));
+  });
+  it('refreshes every guide product photo, tile and share image without substituting a different product', () => {
+    const slugs = [...new Set([
+      ...styleGuide.tiles.map(tile => tile.imageSlug),
+      ...contentArticles.flatMap(article => article.sections?.flatMap(section =>
+        section.image.productSlug ? [section.image.productSlug] : []) ?? []),
+    ])];
+    for (const version of ['current', 'updated']) {
+      const catalogue = slugs.map(slug => ({ ...toy, id: slug, publicSlug: slug,
+        image: `https://images.luviacreations.com/products/admin/${slug}-${version}.webp` }));
+      const generated = buildContentPages(catalogue, '919205907350');
+      const hub = new JSDOM(generated.get(styleGuide.path)).window.document;
+      for (const tile of styleGuide.tiles) {
+        expect(hub.querySelector(`a[href="${tile.path}"] img`)?.getAttribute('src'))
+          .toBe(`https://images.luviacreations.com/products/admin/${tile.imageSlug}-${version}-w480.webp`);
+      }
+      for (const article of contentArticles.filter(item => item.heroImage?.type === 'product')) {
+        const doc = new JSDOM(generated.get(article.path)).window.document;
+        const hero = `https://images.luviacreations.com/products/admin/${article.heroImage!.productSlug}-${version}-w960.webp`;
+        expect(doc.querySelector('.styling-hero img')?.getAttribute('src')).toBe(hero);
+        expect(doc.querySelector('meta[property="og:image"]')?.getAttribute('content')).toBe(hero);
+        expect(doc.querySelector('meta[name="twitter:image"]')?.getAttribute('content')).toBe(hero);
+        for (const [index, section] of article.sections!.entries()) {
+          expect(doc.querySelectorAll('.styling-step')[index].querySelector('figure img')?.getAttribute('src'))
+            .toBe(`https://images.luviacreations.com/products/admin/${section.image.productSlug}-${version}-w960.webp`);
+        }
+      }
+    }
   });
   it('prerenders compact budget cards, precise ranges and expandable remaining gifts', () => {
     const gifts = Array.from({ length: 7 }, (_, index) =>
