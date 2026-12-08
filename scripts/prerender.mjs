@@ -643,7 +643,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     '</section>',
     `<section id="collaborate"><h2>Create with Luvia<sup aria-hidden="true">™</sup></h2><p>We welcome expressions of interest from crochet makers, content creators and brands who would like to grow with Luvia.</p><a href="${escapeHtml(collaborationUrl)}">Introduce yourself</a></section>`,
     '</main>',
-    `<footer><a href="/collections/">Explore collections</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/return-policy/">Return and refund policy</a> · <a href="/terms-and-conditions/">Terms &amp; Conditions</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a> · <a href="/international-quote/">International quotes</a> · ${renderGoogleReviewLink()}</footer>`,
+    `<footer><p>${escapeHtml(storeContent.footerLocation)}</p><a href="/collections/">Explore collections</a> · <a href="/about/">About &amp; contact</a> · <a href="/faq/">Ordering FAQ</a> · <a href="/return-policy/">Return and refund policy</a> · <a href="/terms-and-conditions/">Terms &amp; Conditions</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a> · <a href="/international-quote/">International quotes</a> · ${renderGoogleReviewLink()}</footer>`,
     '</div>',
   ].join('');
 };
@@ -824,6 +824,7 @@ const renderProductPage = (product, whatsappNumber = FALLBACK_WHATSAPP_NUMBER, s
         <p><a href="/faq/#faq-delivery">Shipping information</a> · <a href="/faq/#payment-options">Payment information</a> · <a href="/about/">About &amp; contact</a></p>
       </section>
       <footer>
+        <p>${escapeHtml(storeContent.footerLocation)}</p>
         <p><a href="/return-policy/">Return and refund policy</a> · <a href="/terms-and-conditions/">Terms &amp; Conditions</a> · <a href="/privacy-policy/">Privacy Policy</a> · <a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a> · <a href="/international-quote/">International quotes</a> · <a href="mailto:orders@luviacreations.com">Contact us</a></p>
         <p>${renderGoogleReviewLink()}</p>
         <p>Luvia Creations makes handmade crochet accessories, gifts, toys and decor, shipped across India.

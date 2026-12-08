@@ -798,6 +798,7 @@ describe('collection and information pages', () => {
   it('includes the locally hosted American Express logo in every generated footer', () => {
     for (const html of pages.values()) {
       const doc = new JSDOM(html).window.document;
+      expect(doc.querySelector('footer')?.textContent).toContain('Sector 79, Gurugram, Haryana, India');
       expect(doc.querySelector('footer img[alt="American Express"]')?.getAttribute('src'))
         .toBe('/images/payments/amex.png');
       expect(doc.querySelector('footer section[aria-label="Payment methods"]')?.textContent)

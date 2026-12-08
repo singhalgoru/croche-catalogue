@@ -122,7 +122,7 @@ describe('Footer', () => {
 
   it('shows the WhatsApp mobile number as a direct WhatsApp link', () => {
     render(<Footer />);
-    expect(screen.getByText('Gurugram, Haryana, India')).toBeTruthy();
+    expect(screen.getAllByText('Sector 79, Gurugram, Haryana, India')).toHaveLength(2);
     const mobile = screen.getByRole('link', { name: '+91 92059 07350' });
     expect(mobile.getAttribute('href')).toMatch(/^https:\/\/wa\.me\/919205907350\?text=/);
   });

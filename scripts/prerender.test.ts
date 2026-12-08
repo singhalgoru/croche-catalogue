@@ -58,6 +58,13 @@ const product = toProduct(row);
 
 afterEach(() => vi.unstubAllGlobals());
 
+it('includes the location in prerendered homepage and product footers', () => {
+  for (const html of [renderShell([product]), renderProductPage(product)]) {
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    expect(doc.querySelector('footer')?.textContent).toContain('Sector 79, Gurugram, Haryana, India');
+  }
+});
+
 describe('Google review link', () => {
   it('keeps the review link without displaying a store rating', () => {
     expect(renderGoogleReviewLink()).toContain('Review us on Google');

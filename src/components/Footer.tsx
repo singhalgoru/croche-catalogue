@@ -5,6 +5,7 @@ import { WhatsAppIcon } from './SocialIcons';
 import SocialFollowLinks from './SocialFollowLinks';
 import BulkOrders from './BulkOrders';
 import googleReviews from '../content/googleReviews.json';
+import storeContent from '../content/storeContent.json';
 
 interface Props {
   showCollaboration?: boolean;
@@ -69,7 +70,7 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
           Premium handmade crochet accessories, toys, gifts and decor,
           thoughtfully crafted in India.
         </p>
-        <p className="mt-3 text-xs text-cream/70">Gurugram, Haryana, India</p>
+        <p className="mt-3 text-xs text-cream/70">{storeContent.footerLocation}</p>
         </div>
         <div>
         <h2 className="font-heading text-base font-semibold text-cream">Explore &amp; support</h2>
@@ -170,6 +171,7 @@ export default function Footer({ showCollaboration = true, showBulkOrders = show
             </span>
           </a>
         </section>
+        <p className="text-center text-xs text-cream/70 md:hidden">{storeContent.footerLocation}</p>
         <section aria-label="Payment methods" className="border-t border-cream/20 py-3 text-center">
           <div className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2 md:gap-x-6 md:gap-y-3">
           <p className="hidden text-base text-cream md:block">We accept</p>
