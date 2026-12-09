@@ -1,8 +1,10 @@
 // @vitest-environment node
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-const { getUser,permission,rpc,from,api,delhiveryApi,shadowfaxApi,shadowfaxClient } = vi.hoisted(() => ({
+import { DtdcBookingRejectedError } from './dtdc';
+const { getUser,permission,rpc,from,api,delhiveryApi,shadowfaxApi,shadowfaxClient,
+  dtdcRatesRequest,dtdcBook,dtdcLabel,dtdcTrack } = vi.hoisted(() => ({
   getUser: vi.fn(),permission: vi.fn(),rpc: vi.fn(),from: vi.fn(),api: vi.fn(),delhiveryApi: vi.fn(),shadowfaxApi: vi.fn(),
-  shadowfaxClient: vi.fn(),
+  shadowfaxClient: vi.fn(),dtdcRatesRequest: vi.fn(),dtdcBook: vi.fn(),dtdcLabel: vi.fn(),dtdcTrack: vi.fn(),
 }));
 vi.mock('https://esm.sh/@supabase/supabase-js@2',() => ({
   createClient: (_url: string,_key: string,options?: { global?: unknown }) => options?.global
@@ -16,6 +18,11 @@ vi.mock('./delhivery.ts',async importOriginal => ({
 }));
 vi.mock('./shadowfax.ts',async importOriginal => ({
   ...await importOriginal<typeof import('./shadowfax')>(),createShadowfaxClient: shadowfaxClient,
+}));
+vi.mock('./dtdc.ts',async importOriginal => ({
+  ...await importOriginal<typeof import('./dtdc')>(),
+  createDtdcClient: () => ({ book: dtdcBook,label: dtdcLabel,track: dtdcTrack }),
+  requestDtdcRates: dtdcRatesRequest,
 }));
 const id = '10000000-0000-4000-8000-000000000001';
 const actor = '20000000-0000-4000-8000-000000000002';
@@ -73,6 +80,7 @@ afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
   vi.clearAllMocks(); currentOrder={ ...order }; updates=[]; failSave=false; claimError=false; jobs=[]; warehousePickup=null;
   environment = { SUPABASE_URL: 'https://example.test',SUPABASE_ANON_KEY: 'anon',SUPABASE_SERVICE_ROLE_KEY: 'service',
+    DTDC_RATE_API_ENABLED: 'true',
     SHIPROCKET_EMAIL: 'api@example.test',SHIPROCKET_PASSWORD: 'fixture',SHIPROCKET_PICKUP_PINCODE: '110001',
     SHIPROCKET_PICKUP_LOCATION: 'Primary',CUSTOMER_WELCOME_WORKER_SECRET: 'worker-fixture',
     DELHIVERY_LIVE_TOKEN: 'fixture',DELHIVERY_PICKUP_PINCODE: '110001',DELHIVERY_PICKUP_LOCATION: 'Warehouse',
@@ -111,12 +119,26 @@ beforeEach(() => {
     } };
     throw new Error('Unexpected API endpoint');
   });
+  dtdcRatesRequest.mockResolvedValue({ status: true,serviceCode: [
+    { serviceCode: 'D71',serviceName: 'B2C SMART EXPRESS',totalAmount: '85',tat: '2' },
+    { serviceCode: 'P7X',serviceName: 'B2C PRIORITY',totalAmount: '95',tat: '3' },
+  ] });
+  dtdcBook.mockResolvedValue('DT123456');
+  dtdcLabel.mockResolvedValue(new TextEncoder().encode('%PDF-test'));
+  dtdcTrack.mockResolvedValue('IN TRANSIT');
 });
 const request = (body: unknown,authorization: string | null='Bearer admin') => new Request('https://example.test/shipping',{
   method: 'POST',headers: { 'Content-Type': 'application/json',...(authorization ? { Authorization: authorization } : {}) },
   body: JSON.stringify(body),
 });
 const book = () => request({ action: 'book',orderId: id,courierId: 10,quotedAt,readyToShip: true });
+const configureDtdc = () => Object.assign(environment,{
+  DTDC_RATE_API_ENABLED: 'true',DTDC_RATE_API_TOKEN: 'rate-token-fixture',DTDC_RATE_CUSTOMER_CODE: 'GL25225',DTDC_PICKUP_PINCODE: '110001',
+  DTDC_BOOKING_API_KEY: 'booking-key-fixture',DTDC_TRACKING_TOKEN: 'tracking-token-fixture',
+  DTDC_PICKUP_NAME: 'Luvia',DTDC_PICKUP_PHONE: '9876543210',DTDC_PICKUP_ADDRESS_LINE_1: 'Pickup Road',
+  DTDC_PICKUP_ADDRESS_LINE_2: 'Shop 1',DTDC_PICKUP_CITY: 'Delhi',DTDC_PICKUP_STATE: 'Delhi',
+  DTDC_COMMODITY_ID: '7',
+});
 it('requires verified admin MFA and rejects unauthorized worker calls',async () => {
   expect((await handle(request({ action: 'status',orderId: id },null))).status).toBe(401);
   permission.mockResolvedValueOnce({ data: false,error: null });
@@ -165,6 +187,85 @@ it('quotes the measured package with dimensions and persists server-owned courie
     p_order_id: id,p_package: parcel,p_actor: actor,p_quotes: [{ id: 10,name: 'Courier',charge: 85,days: 3,recommended: true }],
   });
   expect(api).not.toHaveBeenCalledWith('/orders/create/adhoc',expect.anything());
+});
+it('quotes DTDC with the account customer code, declared value, prepaid COD zero and selected mode',async () => {
+  configureDtdc();
+  const response = await handle(request({ action: 'quote',orderId: id,provider: 'dtdc',dtdcMode: 'SURFACE',commodityId: '37',parcel }));
+  expect(response.status).toBe(200);
+  expect(dtdcRatesRequest).toHaveBeenCalledWith('rate-token-fixture',expect.objectContaining({
+    originPincode: '110001',destPincode: '110001',weight: 0.5,invoiceValue: 500,mode: 'SURFACE',
+    codAmount: '0',customerCode: 'GL25225',
+  }));
+  expect(dtdcRatesRequest.mock.calls[0][1].expectedBookingDate).toMatch(/^\d{4}-\d{2}-\d{1,2}$/);
+  expect(rpc).toHaveBeenCalledWith('save_dtdc_shipping_quote',expect.objectContaining({
+    p_quotes: expect.arrayContaining([expect.objectContaining({ serviceCode: 'D71',mode: 'SURFACE',commodityId: '37' })]),
+  }));
+});
+it('blocks DTDC rate calls when its production rate feature flag is disabled',async () => {
+  configureDtdc();
+  environment.DTDC_RATE_API_ENABLED = 'false';
+  const response = await handle(request({ action: 'quote',orderId: id,provider: 'dtdc',commodityId: '7',parcel }));
+  expect(response.status).toBe(400);
+  expect(dtdcRatesRequest).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
+});
+it('blocks DTDC booking unless explicitly enabled and configuration is complete',async () => {
+  shipping = { ...shipping,provider: 'dtdc',courier_id: 1,approved_charge: 85,
+    quotes: [{ id: 1,name: 'B2C SMART EXPRESS',charge: 85,days: 2,recommended: false,serviceCode: 'D71',mode: 'AIR',commodityId: '7' }] };
+  configureDtdc();
+  const response = await handle(request({ action: 'book',orderId: id,courierId: 1,quotedAt,readyToShip: true }));
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ error: expect.stringContaining('booking is disabled') });
+  expect(rpc).not.toHaveBeenCalled(); expect(dtdcBook).not.toHaveBeenCalled();
+});
+it('rechecks the selected DTDC service and persists the AWB after explicit admin approval',async () => {
+  configureDtdc();
+  environment.DTDC_BOOKING_ENABLED = 'true';
+  shipping = { ...shipping,provider: 'dtdc',courier_id: 1,approved_charge: 85,
+    quotes: [{ id: 1,name: 'B2C SMART EXPRESS',charge: 85,days: 2,recommended: false,serviceCode: 'D71',mode: 'AIR',commodityId: '7' }] };
+  const response = await handle(request({ action: 'book',orderId: id,courierId: 1,quotedAt,readyToShip: true }));
+  expect(response.status).toBe(200);
+  expect(dtdcRatesRequest).toHaveBeenCalledTimes(1);
+  expect(dtdcBook).toHaveBeenCalledWith(expect.objectContaining({ consignments: [expect.objectContaining({
+    service_type_id: 'B2C SMART EXPRESS',customer_code: 'GL25225',commodity_id: '7',
+    cod_amount: '0',declared_value: '500',customer_reference_number: 'LUV-123',
+  })] }));
+  expect(updates).toContainEqual(expect.objectContaining({ awb: 'DT123456',shipment_id: null,operation: null }));
+  expect(await response.json()).toMatchObject({ provider: 'dtdc',awb: 'DT123456',shipmentId: null });
+});
+it('distinguishes definitive DTDC rejection from an ambiguous booking outcome',async () => {
+  configureDtdc();
+  environment.DTDC_BOOKING_ENABLED = 'true';
+  shipping = { ...shipping,provider: 'dtdc',courier_id: 1,approved_charge: 85,
+    quotes: [{ id: 1,name: 'B2C SMART EXPRESS',charge: 85,days: 2,recommended: false,serviceCode: 'D71',mode: 'AIR',commodityId: '7' }] };
+  dtdcBook.mockRejectedValueOnce(new DtdcBookingRejectedError('Insufficient Amount'));
+  const rejected = await handle(request({ action: 'book',orderId: id,courierId: 1,quotedAt,readyToShip: true }));
+  expect(rejected.status).toBe(400);
+  expect(await rejected.json()).toMatchObject({ error: 'Insufficient Amount',reviewRequired: false });
+  expect(updates).toContainEqual(expect.objectContaining({ review_required: false,operation: null }));
+  updates = [];
+  dtdcBook.mockRejectedValueOnce(new Error('Network timeout'));
+  const ambiguous = await handle(request({ action: 'book',orderId: id,courierId: 1,quotedAt,readyToShip: true }));
+  expect(ambiguous.status).toBe(400);
+  expect(await ambiguous.json()).toMatchObject({ reviewRequired: true });
+  expect(updates).toContainEqual(expect.objectContaining({ review_required: true,operation: null }));
+  expect(dtdcBook).toHaveBeenCalledTimes(2);
+});
+it('returns DTDC labels as bounded PDF data, tracks the AWB and never fakes pickup',async () => {
+  configureDtdc();
+  shipping = { ...shipping,provider: 'dtdc',awb: 'DT123456' };
+  const label = await handle(request({ action: 'label',orderId: id }));
+  expect(label.status).toBe(200);
+  expect(await label.json()).toMatchObject({ provider: 'dtdc',labelPdf: btoa('%PDF-test') });
+  expect(shipping?.label_url).toBeUndefined();
+  expect((await handle(request({ action: 'pickup',orderId: id }))).status).toBe(400);
+  expect(await (await handle(request({ action: 'pickup',orderId: id }))).json())
+    .toMatchObject({ error: expect.stringContaining('manually with the account team') });
+  expect(dtdcBook).not.toHaveBeenCalled();
+  const tracking = await handle(request({ action: 'sync',orderId: id }));
+  expect(tracking.status).toBe(200);
+  expect(dtdcTrack).toHaveBeenCalledWith('DT123456');
+  expect(rpc).toHaveBeenCalledWith('sync_order_shipping',{ p_order_id: id,p_status: 'IN TRANSIT' });
 });
 it('books only after approval and persists provider IDs before assigning AWB',async () => {
   const response=await handle(book());
@@ -401,12 +502,13 @@ it('compares sample prepaid rates without reading or creating an order',async ()
   delhiveryApi.mockImplementation(async (path: string) => path.startsWith('/c/api/pin-codes')
     ? { delivery_codes: [{ postal_code: { pin: 110001,pre_paid: 'Y' } }] }
     : path.startsWith('/api/dc/expected_tat') ? { success: true,data: { tat: 3 } } : [{ total_amount: 90 }]);
-  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel,includeShadowfax: true }));
+  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel,invoiceValue: 500,dtdcMode: 'AIR',includeShadowfax: true }));
   expect(response.status).toBe(200);
   expect(await response.json()).toMatchObject({ providers: [
     { provider: 'shiprocket',quotes: [{ name: 'Courier',charge: 85 }],error: null },
     { provider: 'delhivery',quotes: [{ name: 'Delhivery Surface',charge: 90,days: 3 }],error: null },
     { provider: 'shadowfax',quotes: [],error: expect.stringContaining('not configured') },
+    { provider: 'dtdc',quotes: [],error: expect.stringContaining('not configured') },
   ] });
   expect(from).not.toHaveBeenCalled(); expect(rpc).not.toHaveBeenCalled();
   expect(delhiveryApi.mock.calls.every(([path]) => path.startsWith('/c/api/pin-codes')
@@ -420,11 +522,12 @@ it('keeps Delhivery rates when its transit estimate fails',async () => {
     throw new Error('TAT unavailable');
   });
   const log = vi.spyOn(console,'error').mockImplementation(() => {});
-  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel,includeShadowfax: true }));
+  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel,invoiceValue: 500,dtdcMode: 'AIR',includeShadowfax: true }));
   expect(await response.json()).toMatchObject({ providers: [
     { provider: 'shiprocket',error: null },
     { provider: 'delhivery',quotes: [{ charge: 90,days: null }],error: null },
     { provider: 'shadowfax',quotes: [],error: expect.stringContaining('not configured') },
+    { provider: 'dtdc',quotes: [],error: expect.stringContaining('not configured') },
   ] });
   expect(log).toHaveBeenCalledWith('Delhivery transit estimate unavailable:','TAT unavailable');
   log.mockRestore();
@@ -432,20 +535,21 @@ it('keeps Delhivery rates when its transit estimate fails',async () => {
 
 it('reports one provider failure without hiding the other sample rate',async () => {
   delhiveryApi.mockRejectedValue(new Error('Rate API unavailable'));
-  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel,includeShadowfax: true }));
+  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel,invoiceValue: 500,dtdcMode: 'AIR',includeShadowfax: true }));
   expect(await response.json()).toMatchObject({ providers: [
     { provider: 'shiprocket',quotes: [{ charge: 85 }],error: null },
     { provider: 'delhivery',quotes: [],error: 'Rate API unavailable' },
     { provider: 'shadowfax',quotes: [],error: expect.stringContaining('not configured') },
+    { provider: 'dtdc',quotes: [],error: expect.stringContaining('not configured') },
   ] });
-  expect((await handle(request({ action: 'sample-rates',pincode: 'bad',parcel }))).status).toBe(400);
+  expect((await handle(request({ action: 'sample-rates',pincode: 'bad',parcel,invoiceValue: 500,dtdcMode: 'AIR' }))).status).toBe(400);
 });
 
-it('preserves the two-provider sample response for older admin clients',async () => {
+it('returns a result slot for every provider in sample comparisons',async () => {
   delhiveryApi.mockRejectedValue(new Error('Unavailable'));
-  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel }));
+  const response = await handle(request({ action: 'sample-rates',pincode: '110001',parcel,invoiceValue: 500,dtdcMode: 'AIR' }));
   const result = await response.json();
-  expect(result.providers.map((provider: { provider: string }) => provider.provider)).toEqual(['shiprocket','delhivery']);
+  expect(result.providers.map((provider: { provider: string }) => provider.provider)).toEqual(['shiprocket','delhivery','shadowfax','dtdc']);
   expect(shadowfaxApi).not.toHaveBeenCalled();
 });
 

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { requestOrderShipping, type ShippingState } from '../../services/orderShipping';
+import { requestOrderShipping, ShippingRequestError, type ShippingState } from '../../services/orderShipping';
 import type { OrderFulfilment } from '../../types/customer';
 import { formatINR } from '../../utils/currency';
 import { packagingSuggestion } from './packagingSuggestions';
@@ -14,7 +14,9 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
     breadth: suggestion ? String(suggestion.breadth) : '',height: suggestion?.height ? String(suggestion.height) : '' }));
   const [suggestedWeight,setSuggestedWeight] = useState(Boolean(suggestion));
   const [weightConfirmed,setWeightConfirmed] = useState(false);
-  const [provider,setProvider] = useState<'shiprocket' | 'delhivery' | 'shadowfax'>('shiprocket');
+  const [provider,setProvider] = useState<'shiprocket' | 'delhivery' | 'shadowfax' | 'dtdc'>('shiprocket');
+  const [dtdcMode,setDtdcMode] = useState<'AIR' | 'SURFACE'>('AIR');
+  const [commodityId,setCommodityId] = useState('');
   const [selected,setSelected] = useState('');
   const [ready,setReady] = useState(false);
   const [busy,setBusy] = useState(false);
@@ -45,7 +47,8 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
     try {
       const options = action === 'quote' ? { parcel: { weight: Number(parcel.weight),length: Number(parcel.length),
         breadth: Number(parcel.breadth),height: Number(parcel.height) },
-        ...(provider !== 'shiprocket' ? { provider } : {}) }
+        ...(provider !== 'shiprocket' ? { provider } : {}),
+        ...(provider === 'dtdc' ? { dtdcMode,commodityId } : {}) }
         : action === 'book' ? { courierId: Number(selected),quotedAt: state?.quotedAt ?? '',readyToShip: ready }
           : action === 'pickup' && state?.provider === 'delhivery' ? {
             pickupDate: pickupForm.date,pickupTime: pickupForm.time,packageCount: Number(pickupForm.count),confirmed: pickupConfirmed,
@@ -54,12 +57,18 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
       setNow(Date.now());
       setState(saved);
       setProvider(saved.provider ?? 'shiprocket');
+      const savedDtdcMode = saved.quotes.find(q => q.mode)?.mode;
+      if (savedDtdcMode) setDtdcMode(savedDtdcMode);
+      const savedCommodityId = saved.quotes.find(q => q.commodityId)?.commodityId;
+      if (savedCommodityId) setCommodityId(savedCommodityId);
       if (saved.parcel) setParcel({ weight: String(saved.parcel.weight),length: String(saved.parcel.length),
         breadth: String(saved.parcel.breadth),height: String(saved.parcel.height) });
       if (saved.parcel) setSuggestedWeight(false);
       setQuoteInvalid(false); setSelected(''); setReady(false);
       setPickupConfirmed(false); setPickupUncertain(false);
-      if (action === 'book') setNotice(saved.provider === 'shadowfax'
+      if (action === 'book') setNotice(saved.provider === 'dtdc'
+        ? 'DTDC shipment and AWB created. Generate the label and arrange pickup manually with DTDC.'
+        : saved.provider === 'shadowfax'
         ? 'Shipment and AWB created. Generate the label and manage pickup in Shadowfax.'
         : saved.provider === 'delhivery'
         ? 'Shipment and AWB created. Generate the label and request warehouse pickup when packed.'
@@ -72,11 +81,18 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
         onSaved(saved.fulfilment,'Shipping details updated. Status-change emails are queued automatically.');
       }
     } catch (failure) {
-      setError(failure instanceof Error ? failure.message : 'Shipping request failed.');
+      const errorMessage = failure instanceof Error ? failure.message : 'Shipping request failed.';
+      setError(errorMessage);
       if ((action === 'pickup' || action === 'pickup-resolve') && state?.provider === 'delhivery') {
         setPickupUncertain(true); setPickupConfirmed(false);
       } else if (action === 'book' || action === 'pickup') {
-        setState(current => current ? { ...current,reviewRequired: true } : current);
+        const reviewRequired = failure instanceof ShippingRequestError ? failure.reviewRequired : undefined;
+        if (reviewRequired === false) {
+          if (action === 'book') { setQuoteInvalid(true); setSelected(''); setReady(false); }
+          setState(current => current ? { ...current,lastError: errorMessage,reviewRequired: false } : current);
+        } else {
+          setState(current => current ? { ...current,reviewRequired: true } : current);
+        }
       }
     } finally { setBusy(false); }
   }
@@ -94,7 +110,7 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
     {state && <>
       {(state.reviewRequired || state.busy) && <p role="alert" className="mt-3 text-sm text-red-700">
         {state.busy ? 'A shipping operation is running or was interrupted.' : 'Shipment needs reconciliation.'}
-        {' '}Check this order in {state.provider === 'delhivery' ? 'Delhivery One' : state.provider === 'shadowfax' ? 'Shadowfax' : 'Shiprocket'} before any further booking. Refresh to check its saved state. {state.lastError}
+        {' '}Check this order in {state.provider === 'delhivery' ? 'Delhivery One' : state.provider === 'shadowfax' ? 'Shadowfax' : state.provider === 'dtdc' ? 'DTDC' : 'Shiprocket'} before any further booking. Refresh to check its saved state. {state.lastError}
       </p>}
       {state.lastError && !state.reviewRequired && !state.busy && <p role="alert" className="mt-3 text-sm text-red-700">{state.lastError}</p>}
       {state.awb && <div className="mt-3 text-sm">
@@ -104,11 +120,22 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
         <div className="mt-2 flex flex-wrap gap-2">
           <button type="button" className={button} disabled={busy} onClick={() => void run('label')}>Generate label</button>
           {state.labelUrl?.startsWith('https://') && <a className={button} href={state.labelUrl} target="_blank" rel="noopener noreferrer">Open shipping label</a>}
-          {unshipped && state.provider !== 'delhivery' && state.provider !== 'shadowfax' && <button type="button" className={button} disabled={blocked || state.pickupRequested}
+          {state.provider === 'dtdc' && state.labelPdf && <button type="button" className={button}
+            onClick={() => {
+              const labelPdf = state.labelPdf;
+              if (!labelPdf) return;
+              const bytes = Uint8Array.from(atob(labelPdf),character => character.charCodeAt(0));
+              const url = URL.createObjectURL(new Blob([bytes],{ type: 'application/pdf' }));
+              const link = document.createElement('a');
+              link.href = url; link.download = `${state.awb}-label.pdf`; link.click();
+              window.setTimeout(() => URL.revokeObjectURL(url),0);
+            }}>Download shipping label</button>}
+          {unshipped && state.provider !== 'delhivery' && state.provider !== 'shadowfax' && state.provider !== 'dtdc' && <button type="button" className={button} disabled={blocked || state.pickupRequested}
             onClick={() => void run('pickup')}>{state.pickupRequested ? 'Pickup requested' : 'Request pickup'}</button>}
           <button type="button" className={button} disabled={busy} onClick={() => void run('sync')}>Sync courier tracking</button>
         </div>
         {state.provider === 'shadowfax' && <p className="mt-2 text-xs">Manage pickup scheduling in Shadowfax; booking may initiate pickup.</p>}
+        {state.provider === 'dtdc' && <p className="mt-2 text-xs">Arrange pickup manually with DTDC; no pickup API is available.</p>}
         {state.provider === 'delhivery' && (unshipped || state.warehousePickup || state.warehousePickupError) && <div className="mt-3 rounded-lg border border-cocoa/20 p-3">
           <p className="text-sm font-semibold">Request pickup</p>
           <p className="mt-1 text-xs">Delhivery pickup covers the entire warehouse, not just this order. Check Delhivery One for requests created outside this panel.</p>
@@ -146,13 +173,31 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
       {unshipped && !state.shipmentId && !state.awb && <form className="mt-3" onSubmit={event => { event.preventDefault(); void run('quote'); }}>
         <label className="mb-3 block text-sm">Shipping partner
           <select value={provider} disabled={blocked} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
-            onChange={event => { setProvider(event.target.value === 'shadowfax' ? 'shadowfax' : event.target.value === 'delhivery' ? 'delhivery' : 'shiprocket');
+            onChange={event => { setProvider(event.target.value === 'shadowfax' ? 'shadowfax' : event.target.value === 'delhivery'
+              ? 'delhivery' : event.target.value === 'dtdc' ? 'dtdc' : 'shiprocket');
               setQuoteInvalid(true); setSelected(''); setReady(false); }}>
             <option value="shiprocket">Shiprocket</option>
             <option value="delhivery">Delhivery</option>
             <option value="shadowfax">Shadowfax</option>
+            <option value="dtdc">DTDC</option>
           </select>
         </label>
+        {provider === 'dtdc' && <label className="mb-3 block text-sm">DTDC transport mode
+          <select value={dtdcMode} disabled={blocked} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
+            onChange={event => { setDtdcMode(event.target.value === 'SURFACE' ? 'SURFACE' : 'AIR');
+              setQuoteInvalid(true); setSelected(''); setReady(false); }}>
+            <option value="AIR">Air</option><option value="SURFACE">Surface</option>
+          </select>
+        </label>}
+        {provider === 'dtdc' && <label className="mb-3 block text-sm">Shipment commodity
+          <select required value={commodityId} disabled={blocked}
+            className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
+            onChange={event => { setCommodityId(event.target.value); setQuoteInvalid(true); setSelected(''); setReady(false); }}>
+            <option value="">Select the closest matching commodity</option>
+            <option value="7">Others</option><option value="37">Toys</option><option value="38">Clothing</option>
+            <option value="42">Furniture</option><option value="155">Decorative items</option>
+          </select>
+        </label>}
         <fieldset disabled={blocked} className="grid grid-cols-2 gap-3">
           {([['weight','Packed weight (kg)'],['length','Length (cm)'],['breadth','Width (cm)'],['height','Height (cm)']] as const).map(([key,label]) =>
             <label key={key} className="text-sm">{label}<input type="number" required min={key === 'weight' ? 0.001 : 0.5}
@@ -179,6 +224,7 @@ export default function OrderShippingPanel({ orderId, fulfilment, items, onSaved
         </label>}
         <p className="mt-2 text-xs text-cocoa/70">Use the final packed parcel. Couriers may charge by volumetric weight. Rates expire after 15 minutes and do not change the customer's paid shipping charge.</p>
         {provider === 'shadowfax' && <p className="mt-2 text-xs text-cocoa/70">Shadowfax's estimate uses actual weight only; dimensions are not included in its rate API. Confirm final charges with Shadowfax. Booking may initiate pickup; scheduling is managed in Shadowfax.</p>}
+        {provider === 'dtdc' && <p className="mt-2 text-xs text-cocoa/70">DTDC rates use the paid order value as declared invoice value. Select the commodity matching the products; the selection is saved with the quote and used for booking.</p>}
         <button type="submit" className={`${button} mt-2`} disabled={blocked || (suggestedWeight && !weightConfirmed)}>Check available couriers</button>
         {!quoteInvalid && state.quotes.length > 0 && <div className="mt-3">
           <label className="text-sm">Approve courier

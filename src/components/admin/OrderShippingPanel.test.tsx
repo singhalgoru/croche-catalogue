@@ -1,8 +1,10 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import OrderShippingPanel from './OrderShippingPanel';
-import { requestOrderShipping, type ShippingState } from '../../services/orderShipping';
-vi.mock('../../services/orderShipping',() => ({ requestOrderShipping: vi.fn() }));
+import { requestOrderShipping, ShippingRequestError, type ShippingState } from '../../services/orderShipping';
+vi.mock('../../services/orderShipping',async importOriginal => ({
+  ...await importOriginal<typeof import('../../services/orderShipping')>(),requestOrderShipping: vi.fn(),
+}));
 const fulfilment = { status: 'confirmed' as const,courierName: '',trackingNumber: '',trackingUrl: '',updatedAt: null };
 const initial: ShippingState = { parcel: null,quotes: [],quotedAt: null,shipmentId: null,awb: null,courierName: null,
   labelUrl: null,pickupRequested: false,reviewRequired: false,busy: false,lastError: null,
@@ -93,6 +95,16 @@ it('blocks expired quotes and reconciliation states',async () => {
   expect((await screen.findByRole('alert')).textContent).toContain('reconciliation');
   expect(screen.getByRole('button',{ name: 'Check available couriers' }).hasAttribute('disabled')).toBe(true);
 });
+it('does not label a definitive DTDC rejection as an ambiguous shipment',async () => {
+  await open(quoted);
+  vi.mocked(requestOrderShipping).mockRejectedValueOnce(new ShippingRequestError('Insufficient Amount',false));
+  fireEvent.change(screen.getByLabelText('Approve courier'),{ target: { value: '10' } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  fireEvent.click(screen.getByRole('button',{ name: /Book Courier/ }));
+  expect(await screen.findAllByText('Insufficient Amount')).toHaveLength(2);
+  expect(screen.queryByText(/Shipment needs reconciliation/)).toBeNull();
+  expect(screen.queryByRole('button',{ name: /Book Courier/ })).toBeNull();
+});
 it('surfaces ambiguous booking errors and blocks local repeat clicks until status refresh',async () => {
   await open(quoted);
   fireEvent.change(screen.getByLabelText('Approve courier'),{ target: { value: '10' } });
@@ -169,4 +181,28 @@ it('blocks repeat Delhivery requests after an uncertain response until refreshed
   await screen.findByText('Timeout');
   expect(screen.getByRole('button',{ name: 'Request pickup' }).hasAttribute('disabled')).toBe(true);
   expect(screen.getByText(/Pickup status may have changed/)).toBeTruthy();
+});
+
+it('quotes and books DTDC only after explicit approval and leaves pickup as a manual step',async () => {
+  await open(quoted);
+  fireEvent.change(screen.getByLabelText('Shipping partner'),{ target: { value: 'dtdc' } });
+  fireEvent.change(screen.getByLabelText('DTDC transport mode'),{ target: { value: 'SURFACE' } });
+  fireEvent.change(screen.getByLabelText('Shipment commodity'),{ target: { value: '37' } });
+  const dtdcQuote = { ...quoted,provider: 'dtdc' as const,quotes: [{ id: 1,name: 'B2C PRIORITY',charge: 95,
+    days: 2,recommended: false,serviceCode: 'P7X',mode: 'SURFACE' as const,commodityId: '37' }] };
+  vi.mocked(requestOrderShipping).mockResolvedValueOnce(dtdcQuote);
+  fireEvent.click(screen.getByRole('button',{ name: 'Check available couriers' }));
+  await screen.findByRole('option',{ name: /B2C PRIORITY/ });
+  expect(requestOrderShipping).toHaveBeenLastCalledWith('order','quote',{
+    provider: 'dtdc',dtdcMode: 'SURFACE',commodityId: '37',parcel: { weight: 0.5,length: 20,breadth: 15,height: 10 },
+  });
+  fireEvent.change(screen.getByLabelText('Approve courier'),{ target: { value: '1' } });
+  fireEvent.click(screen.getByRole('checkbox'));
+  vi.mocked(requestOrderShipping).mockResolvedValueOnce({ ...dtdcQuote,shipmentId: null,awb: 'DT123456',
+    courierName: 'B2C PRIORITY' });
+  fireEvent.click(screen.getByRole('button',{ name: /Book B2C PRIORITY/ }));
+  await screen.findByText(/AWB: DT123456/);
+  expect(screen.getByText(/arrange pickup manually with DTDC/)).toBeTruthy();
+  expect(screen.queryByRole('button',{ name: 'Request pickup' })).toBeNull();
+  expect(screen.getByRole('status').textContent).toContain('DTDC shipment and AWB created');
 });

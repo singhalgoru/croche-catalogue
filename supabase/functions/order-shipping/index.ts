@@ -6,6 +6,8 @@ import { chargeableWeight, createDelhiveryClient, createdPickupId, createdWaybil
   pickupDetails, readDelhiveryConfig, serviceable, shippingCharge, tracking as delhiveryTracking, transitDays } from './delhivery.ts';
 import { createShadowfaxClient, shadowfaxConfig, shadowfaxPickup, shadowfaxServiceable, shadowfaxRate,
   shadowfaxPayload, shadowfaxCreated, shadowfaxLabel, shadowfaxTracking } from './shadowfax.ts';
+import { createDtdcClient, dtdcBookingPayload, dtdcBookingService, DtdcBookingRejectedError,
+  dtdcRates, isDtdcCommodityId, requestDtdcRates, type DtdcMode } from './dtdc.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -110,6 +112,7 @@ Deno.serve(async request => {
       } : null,status: order.fulfilment_status, courierName: order.courier_name,
         trackingNumber: order.tracking_number, trackingUrl: order.tracking_url, updatedAt: order.fulfilment_updated_at } };
   };
+  let reconciliationRequired = false;
   try {
     if (body.action === 'status') return json(await state(String(body.orderId)));
     const shiprocket = () => {
@@ -179,7 +182,7 @@ Deno.serve(async request => {
       const couriers = parseCouriers(await api(`/courier/serviceability/?${query}`));
       return json({ connected: true,availableCouriers: couriers.length,shipmentCreated: false });
     }
-    const sync = async (id: string, shipping: { provider?: string; shipment_id: number; awb?: string }) => {
+    const sync = async (id: string, shipping: { provider?: string; shipment_id: number | null; awb?: string }) => {
       try {
         let status: string;
         let expectedDate: string | null;
@@ -193,6 +196,10 @@ Deno.serve(async request => {
           if (config.environment !== 'production') throw new Error('Shadowfax staging cannot track live orders.');
           const result = shadowfaxTracking(await config.api(`/v4/clients/orders/${encodeURIComponent(shipping.awb)}/track/`),shipping.awb);
           status = result.status; expectedDate = result.expectedDate;
+        } else if (shipping.provider === 'dtdc') {
+          if (!shipping.awb) throw new Error('DTDC consignment reference missing.');
+          status = await dtdc().api.track(shipping.awb);
+          expectedDate = null;
         } else {
           const { api } = shiprocket();
           const result = await api(`/courier/track/shipment/${identifier(shipping.shipment_id)}`);
@@ -264,13 +271,74 @@ Deno.serve(async request => {
       }));
       return charge === null ? [] : [{ id: 1,name: environment === 'staging' ? 'Shadowfax (staging)' : 'Shadowfax',charge,days: null,recommended: false }];
     };
+    const dtdcRateConfig = () => {
+      if (Deno.env.get('DTDC_RATE_API_ENABLED') !== 'true') {
+        throw new Error('DTDC rate requests are disabled until DTDC production rate access is confirmed.');
+      }
+      const token = Deno.env.get('DTDC_RATE_API_TOKEN')?.trim();
+      const customerCode = Deno.env.get('DTDC_RATE_CUSTOMER_CODE')?.trim();
+      const pickupPin = Deno.env.get('DTDC_PICKUP_PINCODE')?.trim();
+      if (!token || !customerCode || !pickupPin || !/^[1-9]\d{5}$/.test(pickupPin)) {
+        throw new Error('DTDC is not configured. Set its rate API key, customer code and pickup pincode.');
+      }
+      return { token,customerCode,pickupPin };
+    };
+    const dtdc = () => {
+      const apiKey = Deno.env.get('DTDC_BOOKING_API_KEY')?.trim();
+      const trackingToken = Deno.env.get('DTDC_TRACKING_TOKEN')?.trim();
+      if (!apiKey) throw new Error('DTDC is not configured. Set its production booking API key.');
+      return { api: createDtdcClient(apiKey,trackingToken ?? '') };
+    };
+    const dtdcBookingConfig = () => {
+      if (Deno.env.get('DTDC_BOOKING_ENABLED') !== 'true') {
+        throw new Error('DTDC production booking is disabled. Confirm account readiness and explicitly enable it.');
+      }
+      const { customerCode,pickupPin } = dtdcRateConfig();
+      const pickup = {
+        name: Deno.env.get('DTDC_PICKUP_NAME')?.trim(),
+        phone: Deno.env.get('DTDC_PICKUP_PHONE')?.trim(),
+        address_line_1: Deno.env.get('DTDC_PICKUP_ADDRESS_LINE_1')?.trim(),
+        address_line_2: Deno.env.get('DTDC_PICKUP_ADDRESS_LINE_2')?.trim() ?? '',
+        pincode: pickupPin,
+        city: Deno.env.get('DTDC_PICKUP_CITY')?.trim(),
+        state: Deno.env.get('DTDC_PICKUP_STATE')?.trim(),
+      };
+      if ([pickup.name,pickup.phone,pickup.address_line_1,pickup.pincode,pickup.city,pickup.state].some(value => !value)) {
+        throw new Error('DTDC is not configured. Complete its registered pickup address.');
+      }
+      dtdc();
+      return { customerCode,pickup };
+    };
+    const dtdcCouriers = async (parcel: ReturnType<typeof parsePackage>, destination: string,
+      invoiceValue: number, mode: DtdcMode, commodityId?: string) => {
+      const { token,customerCode,pickupPin } = dtdcRateConfig();
+      if (!/^[1-9]\d{5}$/.test(destination) || !Number.isFinite(invoiceValue) || invoiceValue <= 0) {
+        throw new Error('DTDC requires valid destination pincode and declared invoice value.');
+      }
+      const parts = new Intl.DateTimeFormat('en-GB',{ timeZone: 'Asia/Kolkata',
+        year: 'numeric',month: '2-digit',day: 'numeric' }).formatToParts(new Date());
+      const part = (type: string) => parts.find(value => value.type === type)?.value ?? '';
+      const payload = {
+        originPincode: pickupPin,destPincode: destination,weight: parcel.weight,
+        expectedBookingDate: `${part('year')}-${part('month')}-${part('day')}`,
+        invoiceValue,mode,pieces: '1',documentType: 'N',insured: 'N',codAmount: '0',customerCode,
+      };
+      const quotes = dtdcRates(await requestDtdcRates(token,payload),mode);
+      return commodityId ? quotes.map(quote => ({ ...quote,commodityId })) : quotes;
+    };
     if (body.action === 'sample-rates') {
       const parcel = parsePackage(body.parcel);
-      if (typeof body.pincode !== 'string' || !/^[1-9][0-9]{5}$/.test(body.pincode)) throw new Error('Enter a valid delivery pincode.');
-      const requests = [couriers(parcel,body.pincode),delhiveryCouriers(parcel,body.pincode)];
-      if (body.includeShadowfax === true) requests.push(shadowfaxCouriers(parcel,body.pincode));
+      if (typeof body.pincode !== 'string' || !/^[1-9][0-9]{5}$/.test(body.pincode)
+        || typeof body.invoiceValue !== 'number' || !Number.isFinite(body.invoiceValue) || body.invoiceValue <= 0) {
+        throw new Error('Enter a valid delivery pincode and declared invoice value.');
+      }
+      const dtdcMode: DtdcMode = body.dtdcMode === 'SURFACE' ? 'SURFACE' : 'AIR';
+      if (body.dtdcMode !== undefined && !['AIR','SURFACE'].includes(String(body.dtdcMode))) throw new Error('Invalid DTDC transport mode.');
+      const requests: Promise<unknown>[] = [couriers(parcel,body.pincode),delhiveryCouriers(parcel,body.pincode)];
+      requests.push(body.includeShadowfax === true ? shadowfaxCouriers(parcel,body.pincode) : Promise.resolve([]));
+      requests.push(dtdcCouriers(parcel,body.pincode,body.invoiceValue,dtdcMode));
       const results = await Promise.allSettled(requests);
-      const providers = ['shiprocket','delhivery','shadowfax'];
+      const providers = ['shiprocket','delhivery','shadowfax','dtdc'];
       return json({ providers: results.map((result,index) => result.status === 'fulfilled'
         ? { provider: providers[index],quotes: result.value,error: null }
         : { provider: providers[index],quotes: [],error: message(result.reason) }) });
@@ -281,7 +349,16 @@ Deno.serve(async request => {
     if (body.action === 'quote') {
       const parcel = parsePackage(body.parcel);
       const provider = body.provider ?? 'shiprocket';
-      if (provider !== 'shiprocket' && provider !== 'delhivery' && provider !== 'shadowfax') throw new Error('Invalid shipping provider.');
+      if (provider !== 'shiprocket' && provider !== 'delhivery' && provider !== 'shadowfax' && provider !== 'dtdc') {
+        throw new Error('Invalid shipping provider.');
+      }
+      const dtdcMode: DtdcMode = body.dtdcMode === 'SURFACE' ? 'SURFACE' : 'AIR';
+      if (provider === 'dtdc' && body.dtdcMode !== undefined && !['AIR','SURFACE'].includes(String(body.dtdcMode))) {
+        throw new Error('Invalid DTDC transport mode.');
+      }
+      if (provider === 'dtdc' && !isDtdcCommodityId(body.commodityId)) {
+        throw new Error('Select a valid DTDC commodity before requesting rates.');
+      }
       const items = await (async () => {
         const { data,error } = await db.from('payment_order_items').select('*,seller_sales(quantity,gst_percent)').eq('order_id',id);
         if (error) throw new Error('Unable to read order items.');
@@ -293,11 +370,17 @@ Deno.serve(async request => {
         if (config.environment !== 'production') throw new Error('Shadowfax staging cannot be used with live orders.');
         if (config.supply !== 'regular') throw new Error('Shadowfax Surface booking is not supported. Use the Shadowfax portal.');
         shadowfaxPayload(order,items,parcel,shadowfaxPickup(key => Deno.env.get(key),config.pin));
+      } else if (provider === 'dtdc') {
+        dtdcRateConfig();
       } else createOrderPayload(order,items,parcel,shiprocket().pickupLocation);
       const quotes = provider === 'delhivery' ? await delhiveryCouriers(parcel,pin)
-        : provider === 'shadowfax' ? await shadowfaxCouriers(parcel,pin) : await couriers(parcel,pin);
+        : provider === 'shadowfax' ? await shadowfaxCouriers(parcel,pin)
+          : provider === 'dtdc' ? await dtdcCouriers(parcel,pin,
+            Math.max(0,(Number(order.subtotal_paise)-Number(order.discount_paise ?? 0))/100),dtdcMode,String(body.commodityId))
+            : await couriers(parcel,pin);
       await rpc(provider === 'delhivery' ? 'save_delhivery_shipping_quote'
-        : provider === 'shadowfax' ? 'save_shadowfax_shipping_quote' : 'save_order_shipping_quote',
+        : provider === 'shadowfax' ? 'save_shadowfax_shipping_quote'
+          : provider === 'dtdc' ? 'save_dtdc_shipping_quote' : 'save_order_shipping_quote',
         { p_order_id: id,p_package: parcel,p_quotes: quotes,p_actor: actor });
       return json(await state(id));
     }
@@ -317,6 +400,11 @@ Deno.serve(async request => {
         const config = shadowfax();
         if (config.environment !== 'production') throw new Error('Shadowfax staging cannot generate labels for live orders.');
         url = shadowfaxLabel(await config.api('/client/generate_label/',{ awb_number: shipping.awb,file_type: 'pdf' }));
+      } else if (shipping.provider === 'dtdc') {
+        const bytes = await dtdc().api.label(shipping.awb);
+        let binary = '';
+        for (let offset=0; offset<bytes.length; offset+=8192) binary += String.fromCharCode(...bytes.subarray(offset,offset+8192));
+        return json({ ...(await state(id)),labelPdf: btoa(binary) });
       } else {
         const { api } = shiprocket();
         const label = await api('/courier/generate/label',{ shipment_id: [shipping.shipment_id] });
@@ -363,6 +451,10 @@ Deno.serve(async request => {
     if (body.action === 'pickup' && shipping?.provider === 'shadowfax') {
       throw new Error('Manage Shadowfax pickup scheduling in the Shadowfax portal.');
     }
+    if (body.action === 'pickup' && shipping?.provider === 'dtdc') {
+      throw new Error('Arrange DTDC pickup manually with the account team; no pickup API is configured.');
+    }
+    if (body.action === 'book' && shipping?.provider === 'dtdc') dtdcBookingConfig();
     if (body.action === 'book' && shipping?.provider === 'shadowfax'
       && (Deno.env.get('SHADOWFAX_BOOKING_ENABLED') !== 'true' || shadowfax().environment !== 'production')) {
       throw new Error('Shadowfax booking is disabled until staging and account setup are verified.');
@@ -370,6 +462,7 @@ Deno.serve(async request => {
     if (body.action === 'book' || body.action === 'pickup') {
       if (shipping?.provider === 'delhivery') delhivery();
       else if (shipping?.provider === 'shadowfax') shadowfax();
+      else if (shipping?.provider === 'dtdc') dtdc();
       else shiprocket();
     }
     // Claim before any provider mutation. An interrupted or ambiguous operation stays blocked for reconciliation.
@@ -388,12 +481,27 @@ Deno.serve(async request => {
     try {
       if (body.action === 'book') {
         const parcel = parsePackage(claimed.package);
-        const provider = claimed.provider === 'delhivery' ? 'delhivery' : claimed.provider === 'shadowfax' ? 'shadowfax' : 'shiprocket';
+        const provider = claimed.provider === 'delhivery' ? 'delhivery'
+          : claimed.provider === 'shadowfax' ? 'shadowfax' : claimed.provider === 'dtdc' ? 'dtdc' : 'shiprocket';
+        const savedQuote = (claimed.quotes as { id: number; serviceCode?: string; mode?: DtdcMode; commodityId?: string }[])
+          .find(q => q.id === claimed.courier_id);
+        const savedCommodityId = savedQuote?.commodityId;
+        if (provider === 'dtdc' && !isDtdcCommodityId(savedCommodityId)) {
+          throw new Error('The saved DTDC commodity selection is invalid. Request rates again.');
+        }
         const current = (provider === 'delhivery' ? await delhiveryCouriers(parcel,pin,false)
-          : provider === 'shadowfax' ? await shadowfaxCouriers(parcel,pin) : await couriers(parcel,pin))
+          : provider === 'shadowfax' ? await shadowfaxCouriers(parcel,pin)
+            : provider === 'dtdc' ? await dtdcCouriers(parcel,pin,
+              Math.max(0,(Number(order.subtotal_paise)-Number(order.discount_paise ?? 0))/100),
+              savedQuote?.mode === 'SURFACE' ? 'SURFACE' : 'AIR',
+              savedCommodityId)
+              : await couriers(parcel,pin))
           .find(q => q.id === claimed.courier_id);
         if (!current || current.charge > Number(claimed.approved_charge)) {
           throw new Error('Courier availability or price changed. Check rates and approve again.');
+        }
+        if (provider === 'dtdc' && (savedQuote?.serviceCode !== current.serviceCode || savedQuote?.mode !== current.mode)) {
+          throw new Error('DTDC service selection changed. Request rates again.');
         }
         const { data: items,error } = await db.from('payment_order_items').select('*,seller_sales(quantity,gst_percent)').eq('order_id',id);
         if (error) throw new Error('Unable to read order items.');
@@ -412,6 +520,14 @@ Deno.serve(async request => {
           const created = await config.api('/v3/clients/orders/',payload);
           const awb = shadowfaxCreated(created,String(order.reference));
           await save({ awb,operation: null,last_error: null });
+        } else if (provider === 'dtdc') {
+          const config = dtdcBookingConfig();
+          const service = dtdcBookingService(savedQuote);
+          const payload = dtdcBookingPayload(order,items ?? [],parcel,config.customerCode,
+            savedCommodityId,service.name,config.pickup);
+          providerMutationStarted = true;
+          const awb = await dtdc().api.book(payload);
+          await save({ awb,shipment_id: null,operation: null,last_error: null });
         } else {
           const { api,pickupLocation } = shiprocket();
           const payload = createOrderPayload(order,items ?? [],parcel,pickupLocation);
@@ -438,15 +554,16 @@ Deno.serve(async request => {
         await save({ pickup_requested: true,operation: null,last_error: null });
       }
     } catch (failure) {
-      try { await save({ review_required: providerMutationStarted,operation: null,last_error: message(failure).slice(0,500) }); }
+      reconciliationRequired = providerMutationStarted && !(failure instanceof DtdcBookingRejectedError);
+      try { await save({ review_required: reconciliationRequired,operation: null,last_error: message(failure).slice(0,500) }); }
       catch (saveFailure) { console.error('Unable to record shipment reconciliation:',id,message(saveFailure)); }
-      throw new Error(`${message(failure)}${providerMutationStarted
+      throw new Error(`${message(failure)}${reconciliationRequired
         ? ' Booking is blocked until an operator reconciles this order with the shipping provider.' : ''}`);
     }
     return json(await state(id));
   } catch (failure) {
     console.error('Order shipping failed:',message(failure));
     const text = message(failure);
-    return json({ error: text },text.startsWith('Shipping is not configured.') || text.startsWith('Delhivery is not configured.') ? 503 : 400);
+    return json({ error: text,reviewRequired: reconciliationRequired },text.includes('is not configured.') ? 503 : 400);
   }
 });

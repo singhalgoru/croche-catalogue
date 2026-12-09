@@ -7,7 +7,8 @@ import { packagingSuggestion } from './packagingSuggestions';
 type SampleItem = { id: string; productName: string; quantity: string };
 
 export default function SampleShippingRates() {
-  const [values,setValues] = useState({ pincode: '',weight: '',length: '',breadth: '',height: '' });
+  const [values,setValues] = useState({ pincode: '',invoiceValue: '',dtdcMode: 'AIR' as 'AIR' | 'SURFACE',
+    weight: '',length: '',breadth: '',height: '' });
   const [products,setProducts] = useState<Pick<ManagedProduct,'id' | 'name'>[] | null>(null);
   const [loadingProducts,setLoadingProducts] = useState(false);
   const [productError,setProductError] = useState('');
@@ -39,7 +40,7 @@ export default function SampleShippingRates() {
     setBusy(true); setError(''); setResults(null);
     try {
       setResults(await compareSampleShippingRates(values.pincode,{ weight: Number(values.weight),length: Number(values.length),
-        breadth: Number(values.breadth),height: Number(values.height) }));
+        breadth: Number(values.breadth),height: Number(values.height) },Number(values.invoiceValue),values.dtdcMode));
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to compare rates.'); }
     finally { setBusy(false); }
   }
@@ -83,6 +84,14 @@ export default function SampleShippingRates() {
         <label className="text-sm">Delivery pincode<input required pattern="[1-9][0-9]{5}" inputMode="numeric"
           value={values.pincode} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 p-2"
           onChange={event => { setValues(current => ({ ...current,pincode: event.target.value })); setResults(null); }} /></label>
+        <label className="text-sm">Declared invoice value (₹)<input required type="number" min="0.01" step="0.01"
+          value={values.invoiceValue} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 p-2"
+          onChange={event => { setValues(current => ({ ...current,invoiceValue: event.target.value })); setResults(null); }} /></label>
+        <label className="text-sm">DTDC transport mode<select value={values.dtdcMode}
+          className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
+          onChange={event => { setValues(current => ({ ...current,dtdcMode: event.target.value as 'AIR' | 'SURFACE' })); setResults(null); }}>
+          <option value="AIR">Air</option><option value="SURFACE">Surface</option>
+        </select></label>
         {([['weight','Packed weight (kg)'],['length','Length (cm)'],['breadth','Width (cm)'],['height','Height (cm)']] as const).map(([key,label]) =>
           <label key={key} className="text-sm">{label}<input required type="number" min={key === 'weight' ? 0.001 : 0.5}
             max={key === 'weight' ? 50 : 200} step="0.001" value={values[key]}
@@ -108,7 +117,8 @@ export default function SampleShippingRates() {
     </form>
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
     {results?.map(result => <div key={result.provider} className="mt-3 text-sm">
-      <p className="font-semibold">{result.provider === 'shiprocket' ? 'Shiprocket' : result.provider === 'delhivery' ? 'Delhivery' : 'Shadowfax'}</p>
+      <p className="font-semibold">{result.provider === 'shiprocket' ? 'Shiprocket'
+        : result.provider === 'delhivery' ? 'Delhivery' : result.provider === 'shadowfax' ? 'Shadowfax' : 'DTDC'}</p>
       {result.error ? <p role="alert" className="text-red-700">Rates unavailable: {result.error}</p>
         : result.quotes.length ? <ul>{result.quotes.map(quote => <li key={quote.id}>
           {quote.name}: {formatINR(quote.charge)}{quote.days ? ` · ${quote.days} days` : ' · Transit estimate unavailable'}
