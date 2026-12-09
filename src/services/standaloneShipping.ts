@@ -2,6 +2,7 @@ import { invokeShipping, type ShippingPackage, type ShippingQuote } from './orde
 
 export type ShippingProvider = 'shiprocket' | 'delhivery' | 'shadowfax' | 'dtdc';
 export interface StandaloneDraft {
+  originPincode: string;
   address: { name: string; phone: string; email: string; addressLine1: string; addressLine2: string;
     city: string; state: string; pincode: string };
   items: { name: string; sku: string; quantity: number; unitPrice: number; gstPercent: number | null }[];
@@ -11,7 +12,7 @@ export interface StandaloneDraft {
   commodityId: string;
 }
 export interface StandaloneShipment {
-  id: string; reference: string; address: StandaloneDraft['address']; subtotal: number; parcel: ShippingPackage;
+  id: string; reference: string; address: StandaloneDraft['address']; originPincode: string | null; subtotal: number; parcel: ShippingPackage;
   items: { product_name: string; variant_id: string; quantity: number; unit_price_paise: number;
     line_total_paise: number; seller_sales: { quantity: number; gst_percent: number }[] }[];
   provider: ShippingProvider; dtdcMode: 'AIR' | 'SURFACE' | null; commodityId: string | null;
@@ -35,7 +36,9 @@ function validShipment(value: unknown): value is StandaloneShipment {
   if (!object(value) || !address(value.address) || !object(value.parcel) || !Array.isArray(value.quotes)
     || !Array.isArray(value.items)) return false;
   const parcel = value.parcel;
-  return typeof value.id === 'string' && typeof value.reference === 'string' && positive(value.subtotal)
+  return typeof value.id === 'string' && typeof value.reference === 'string'
+    && (value.originPincode === null || (typeof value.originPincode === 'string' && /^[1-9]\d{5}$/.test(value.originPincode)))
+    && positive(value.subtotal)
     && ['weight','length','breadth','height'].every(key => positive(parcel[key]))
     && provider(value.provider) && (value.dtdcMode === null || value.dtdcMode === 'AIR' || value.dtdcMode === 'SURFACE')
     && ['commodityId','quotedAt','courierName','awb','labelUrl','lastError'].every(key => nullableString(value[key]))

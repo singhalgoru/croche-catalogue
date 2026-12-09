@@ -10,6 +10,8 @@ function text(value: unknown, field: string, maximum: number, optional = false):
 
 export function standaloneDraft(value: unknown) {
   const body = record(value);
+  const originPincode = body.originPincode === undefined ? null : text(body.originPincode,'origin pincode',6);
+  if (originPincode !== null && !/^[1-9]\d{5}$/.test(originPincode)) throw new Error('Enter a valid origin pincode.');
   const input = record(body.address);
   const address = {
     name: text(input.name,'recipient name',100),
@@ -62,5 +64,5 @@ export function standaloneDraft(value: unknown) {
     mode = body.dtdcMode;
     commodity = body.commodityId;
   }
-  return { address,items,subtotal,parcel: parsePackage(body.parcel),provider,mode,commodity };
+  return { address,originPincode,items,subtotal,parcel: parsePackage(body.parcel),provider,mode,commodity };
 }

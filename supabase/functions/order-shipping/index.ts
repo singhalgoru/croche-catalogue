@@ -120,6 +120,21 @@ Deno.serve(async request => {
   let reconciliationRequired = false;
   try {
     if (body.action === 'status') return json(await state(String(body.orderId)));
+    const pickupPin = (provider: string) => {
+      const keys: Record<string,string> = { shiprocket: 'SHIPROCKET_PICKUP_PINCODE',delhivery: 'DELHIVERY_PICKUP_PINCODE',
+        shadowfax: 'SHADOWFAX_PICKUP_PINCODE',dtdc: 'DTDC_PICKUP_PINCODE' };
+      const key = keys[provider];
+      const configured = key ? Deno.env.get(key)?.trim() : undefined;
+      if (!configured || !/^[1-9]\d{5}$/.test(configured)) throw new Error('The courier pickup pincode is not configured.');
+      return configured;
+    };
+    const checkOrigin = (provider: string, origin: string | null) => {
+      const configured = pickupPin(provider);
+      if (origin !== null && origin !== configured) {
+        throw new Error("Origin pincode does not match this courier's registered pickup location.");
+      }
+      return configured;
+    };
     const shiprocket = () => {
       const email = Deno.env.get('SHIPROCKET_EMAIL')?.trim();
       const password = Deno.env.get('SHIPROCKET_PASSWORD');
@@ -406,10 +421,21 @@ Deno.serve(async request => {
         throw new Error('Enter a valid delivery pincode and declared invoice value.');
       }
       const dtdcMode: DtdcMode = body.dtdcMode === 'SURFACE' ? 'SURFACE' : 'AIR';
+      const destination = body.pincode;
+      const invoiceValue = body.invoiceValue;
       if (body.dtdcMode !== undefined && !['AIR','SURFACE'].includes(String(body.dtdcMode))) throw new Error('Invalid DTDC transport mode.');
-      const requests: Promise<unknown>[] = [couriers(parcel,body.pincode),delhiveryCouriers(parcel,body.pincode)];
-      requests.push(body.includeShadowfax === true ? shadowfaxCouriers(parcel,body.pincode) : Promise.resolve([]));
-      requests.push(dtdcCouriers(parcel,body.pincode,body.invoiceValue,dtdcMode));
+      const origin = body.originPincode;
+      if (origin !== undefined && (typeof origin !== 'string' || !/^[1-9]\d{5}$/.test(origin))) {
+        throw new Error('Enter a valid origin pincode.');
+      }
+      const checked = <T>(provider: string, fetch: () => Promise<T>) => Promise.resolve().then(() => {
+        if (typeof origin === 'string') checkOrigin(provider,origin);
+        return fetch();
+      });
+      const requests: Promise<unknown>[] = [checked('shiprocket',() => couriers(parcel,destination)),
+        checked('delhivery',() => delhiveryCouriers(parcel,destination))];
+      requests.push(body.includeShadowfax === true ? checked('shadowfax',() => shadowfaxCouriers(parcel,destination)) : Promise.resolve([]));
+      requests.push(checked('dtdc',() => dtdcCouriers(parcel,destination,invoiceValue,dtdcMode)));
       const results = await Promise.allSettled(requests);
       const providers = ['shiprocket','delhivery','shadowfax','dtdc'];
       return json({ providers: results.map((result,index) => result.status === 'fulfilled'
@@ -431,7 +457,8 @@ Deno.serve(async request => {
       const shipmentId = String(body.shipmentId);
       if (body.action === 'standalone-create') {
         const draft = standaloneDraft(body);
-        await rpc('create_standalone_shipping',{ p_id: shipmentId,p_address: draft.address,p_items: draft.items,
+        const originPincode = checkOrigin(draft.provider,draft.originPincode);
+        await rpc('create_standalone_shipping',{ p_id: shipmentId,p_address: { ...draft.address,originPincode },p_items: draft.items,
           p_subtotal: draft.subtotal,p_package: draft.parcel,p_provider: draft.provider,p_mode: draft.mode,
           p_commodity: draft.commodity,p_actor: actor });
       }
@@ -442,7 +469,8 @@ Deno.serve(async request => {
       };
       const standaloneState = async () => {
         const row = await readStandalone();
-        return { id: row.id,reference: row.reference,address: row.delivery_details,items: row.items,
+        return { id: row.id,reference: row.reference,address: row.delivery_details,
+          originPincode: record(row.delivery_details).originPincode ?? null,items: row.items,
           subtotal: Number(row.subtotal_paise) / 100,parcel: row.package,provider: row.provider,
           dtdcMode: row.dtdc_mode,commodityId: row.commodity_id,quotes: row.quotes,quotedAt: row.quoted_at,
           courierName: row.courier_name,shipmentId: row.shipment_id,providerOrderId: row.provider_order_id,
@@ -474,6 +502,11 @@ Deno.serve(async request => {
       const items = Array.isArray(row.items) ? row.items.map(record) : [];
       const pin = String(record(row.delivery_details).pincode);
       const provider = String(row.provider);
+      const origin = record(row.delivery_details).originPincode;
+      if (origin !== undefined && (typeof origin !== 'string' || !/^[1-9]\d{5}$/.test(origin))) {
+        throw new Error('Saved origin pincode is invalid. Review the shipment before booking.');
+      }
+      checkOrigin(provider,typeof origin === 'string' ? origin : null);
       const mode: DtdcMode = row.dtdc_mode === 'SURFACE' ? 'SURFACE' : 'AIR';
       const commodity = typeof row.commodity_id === 'string' ? row.commodity_id : '';
       const getQuotes = (): Promise<CourierQuote[]> => provider === 'delhivery' ? delhiveryCouriers(parcel,pin,body.action === 'standalone-quote')

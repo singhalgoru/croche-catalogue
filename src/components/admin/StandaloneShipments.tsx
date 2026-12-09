@@ -4,8 +4,10 @@ import { listStandaloneShipments, requestStandaloneShipping, type ShippingProvid
   type StandaloneShipment, type StandaloneSummary } from '../../services/standaloneShipping';
 import { formatINRExact } from '../../utils/currency';
 import { downloadShippingPdf } from '../../utils/shippingLabel';
+import type { SampleBookingDetails } from './SampleShippingRates';
 
-type Selection = { provider: ShippingProvider; courierId: number; mode?: 'AIR' | 'SURFACE' };
+type Selection = { provider: ShippingProvider; courierId: number; mode?: 'AIR' | 'SURFACE';
+  courierName?: string; details?: SampleBookingDetails };
 type ItemForm = { name: string; sku: string; quantity: string; unitPrice: string; gstPercent: string };
 const emptyItem = (): ItemForm => ({ name: '',sku: '',quantity: '1',unitPrice: '',gstPercent: '' });
 const button = 'min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold disabled:opacity-50';
@@ -20,10 +22,11 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
   const [provider,setProvider] = useState<ShippingProvider>(initialSelection?.provider ?? 'shiprocket');
   const [mode,setMode] = useState<'AIR' | 'SURFACE'>(initialSelection?.mode ?? 'AIR');
   const [commodity,setCommodity] = useState('');
+  const [originPincode,setOriginPincode] = useState(initialSelection?.details?.originPincode ?? '');
   const [address,setAddress] = useState({ name: '',phone: '',email: '',addressLine1: '',addressLine2: '',
-    city: '',state: '',pincode: '' });
-  const [parcel,setParcel] = useState({ weight: '',length: '',breadth: '',height: '' });
-  const [items,setItems] = useState<ItemForm[]>([emptyItem()]);
+    city: '',state: '',pincode: initialSelection?.details?.destinationPincode ?? '' });
+  const [parcel,setParcel] = useState(initialSelection?.details?.parcel ?? { weight: '',length: '',breadth: '',height: '' });
+  const [items,setItems] = useState<ItemForm[]>(initialSelection?.details?.items.length ? initialSelection.details.items : [emptyItem()]);
   const [attempt,setAttempt] = useState<{ id: string; draft: StandaloneDraft } | null>(null);
   const [selected,setSelected] = useState('');
   const [ready,setReady] = useState(false);
@@ -58,7 +61,7 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const next = attempt ?? { id: crypto.randomUUID(),draft: {
-      address,provider,dtdcMode: mode,commodityId: commodity,
+      address,originPincode,provider,dtdcMode: mode,commodityId: commodity,
       parcel: { weight: Number(parcel.weight),length: Number(parcel.length),breadth: Number(parcel.breadth),height: Number(parcel.height) },
       items: items.map(item => ({ name: item.name,sku: item.sku,quantity: Number(item.quantity),
         unitPrice: Number(item.unitPrice),gstPercent: item.gstPercent === '' ? null : Number(item.gstPercent) })),
@@ -100,6 +103,8 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
   const total = items.reduce((sum,item) => sum + Number(item.quantity) * Number(item.unitPrice),0);
   return <div className="p-4">
     <p className="text-sm">Standalone prepaid shipments are separate from online orders. Save the recipient and item details, check fresh rates and explicitly approve before booking. Arrange pickup with the courier.</p>
+    {initialSelection?.courierName && <p className="mt-2 text-sm font-semibold">Selected courier: {initialSelection.courierName}. The sample rate must be checked again before booking.</p>}
+    {initialSelection?.details && <p className="mt-1 text-xs">Review the carried-over items and parcel. The declared value is recalculated from item prices and may differ from a manually adjusted sample value.</p>}
     <div className="mt-3 flex flex-wrap gap-2">
       <button type="button" className={button} disabled={busy} onClick={() => {
         setCreating(true); setState(null); setAttempt(null); setError('');
@@ -122,7 +127,8 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
     {creating && <form className="mt-4" onSubmit={event => void create(event)}>
       <p className="text-sm font-semibold">Recipient and parcel</p>
       <p className="mt-1 text-xs">Details are saved as a fixed draft. For corrections, create a new draft; no booking is made until you approve a fresh quote.</p>
-      <fieldset disabled={busy || Boolean(attempt)} className="mt-3 grid grid-cols-2 gap-3">
+      <p className="mt-1 text-xs">Pickup uses the selected courier's registered address. The origin pincode must match that location; contact the courier or update its configuration to change it.</p>
+      <fieldset disabled={busy || Boolean(attempt)} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="text-sm">Shipping partner<select className={input} value={provider} onChange={event => {
           const value = event.target.value;
           if (value === 'shiprocket' || value === 'delhivery' || value === 'shadowfax' || value === 'dtdc') setProvider(value);
@@ -136,6 +142,8 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
             <option value="">Select commodity</option><option value="7">Others</option><option value="37">Toys</option>
             <option value="38">Clothing</option><option value="42">Furniture</option><option value="155">Decorative items</option></select></label>
         </>}
+        <label className="text-sm">Origin pincode<input className={input} required inputMode="numeric"
+          pattern="[1-9][0-9]{5}" value={originPincode} onChange={event => setOriginPincode(event.target.value)} /></label>
         {([['name','Recipient name'],['phone','Recipient phone'],['email','Recipient email'],['addressLine1','Address line 1'],
           ['addressLine2','Address line 2 (optional)'],['city','City'],['state','State'],['pincode','Delivery pincode']] as const).map(([key,label]) =>
           <label key={key} className="text-sm">{label}<input className={input} required={key !== 'addressLine2'}
@@ -148,7 +156,7 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
       </fieldset>
       <fieldset disabled={busy || Boolean(attempt)} className="mt-4">
         <legend className="font-semibold">Shipment items</legend>
-        {items.map((item,index) => <div key={index} className="mt-3 grid grid-cols-2 gap-3 rounded-lg border border-cocoa/20 p-3">
+        {items.map((item,index) => <div key={index} className="mt-3 grid grid-cols-1 gap-3 rounded-lg border border-cocoa/20 p-3 sm:grid-cols-2">
           {([['name','Product name'],['sku','SKU'],['quantity','Quantity'],['unitPrice','Unit price (₹)'],['gstPercent','GST (%)']] as const).map(([key,label]) =>
             <label key={key} className="text-sm">{label} {key === 'gstPercent' && provider !== 'shadowfax' ? '(optional)' : ''}
               <input aria-label={`${label} for item ${index+1}`} className={input} required={key !== 'gstPercent' || provider === 'shadowfax'}
@@ -175,6 +183,7 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
     {!creating && state && <section className="mt-4 rounded-lg border border-cocoa/20 p-3" aria-label="Standalone shipment">
       <p className="font-semibold">{state.reference} · {state.address.name}</p>
       <p className="text-sm">{state.provider} · Declared value {formatINRExact(state.subtotal)} · {state.address.pincode}</p>
+      <p className="text-sm">Origin: {state.originPincode ?? 'Registered courier pickup (older draft)'}</p>
       <p className="text-sm">{[state.address.addressLine1,state.address.addressLine2,state.address.city,state.address.state,state.address.pincode].filter(Boolean).join(', ')}</p>
       <p className="text-sm">{state.address.phone} · {state.address.email}</p>
       <ul className="mt-2 text-sm">{state.items.map((item,index) => <li key={index}>

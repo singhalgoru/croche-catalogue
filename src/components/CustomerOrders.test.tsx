@@ -52,15 +52,15 @@ it('hands a sample courier to an eligible paid order without booking the sample 
       { ...order,id: 'shipped',reference: 'SHIPPED',fulfilment: { ...fulfilment,status: 'shipped' } },
     ]);
     render(<CustomerOrders loadOrders={load} admin />);
-    fireEvent.click(screen.getByRole('button',{ name: 'Online orders' }));
-    await screen.findByRole('article',{ name: 'Order LUV-ORDER1' });
+    await waitFor(() => expect(load).toHaveBeenCalled());
+    const shippingTools = within(screen.getByRole('region',{ name: 'Courier shipping' }));
     fireEvent.click(screen.getByText('Compare sample shipping rates'));
-    for (const [label,value] of [['Delivery pincode','110001'],['Declared invoice value (₹)','1000'],
+    for (const [label,value] of [['Origin pincode','110001'],['Delivery pincode','110001'],['Declared invoice value (₹)','1000'],
       ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10']]) {
-      fireEvent.change(screen.getByLabelText(label),{ target: { value } });
+      fireEvent.change(shippingTools.getByLabelText(label),{ target: { value } });
     }
     fireEvent.click(screen.getByRole('button',{ name: 'Compare rates' }));
-    fireEvent.click(await screen.findByRole('button',{ name: 'Book SMART EXPRESS via dtdc' }));
+    fireEvent.click(await screen.findByRole('button',{ name: 'Book SMART EXPRESS for online order via dtdc' }));
     const dialog = screen.getByRole('dialog',{ name: 'Book SMART EXPRESS' });
     const select = within(dialog).getByLabelText('Paid online order');
     expect(within(select).getByRole('option',{ name: /LUV-ORDER1/ })).toBeTruthy();

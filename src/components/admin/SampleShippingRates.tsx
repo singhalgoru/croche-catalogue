@@ -7,6 +7,11 @@ import { packagingSuggestion } from './packagingSuggestions';
 
 type SampleProduct = ManagedProduct;
 type SampleItem = { product: SampleProduct; variantId: string; quantity: string };
+export type SampleBookingDetails = {
+  originPincode: string; destinationPincode: string;
+  parcel: { weight: string; length: string; breadth: string; height: string };
+  items: { name: string; sku: string; quantity: string; unitPrice: string; gstPercent: string }[];
+};
 
 function itemPrice(item: SampleItem) {
   const variant = item.product.variants.find(candidate => candidate.id === item.variantId);
@@ -28,10 +33,11 @@ function invoiceValue(items: SampleItem[]): string {
   return String(totalPaise / 100);
 }
 
-export default function SampleShippingRates({ onBook }: {
-  onBook?: (provider: SampleRateResult['provider'],quote: ShippingQuote) => void;
+export default function SampleShippingRates({ onBook,onBookOrder }: {
+  onBook?: (provider: SampleRateResult['provider'],quote: ShippingQuote,details: SampleBookingDetails) => void;
+  onBookOrder?: (provider: SampleRateResult['provider'],quote: ShippingQuote) => void;
 }) {
-  const [values,setValues] = useState({ pincode: '',invoiceValue: '',dtdcMode: 'AIR' as 'AIR' | 'SURFACE',
+  const [values,setValues] = useState({ originPincode: '',pincode: '',invoiceValue: '',dtdcMode: 'AIR' as 'AIR' | 'SURFACE',
     weight: '',length: '',breadth: '',height: '' });
   const [products,setProducts] = useState<SampleProduct[] | null>(null);
   const [loadingProducts,setLoadingProducts] = useState(false);
@@ -67,11 +73,11 @@ export default function SampleShippingRates({ onBook }: {
     setBusy(true); setError(''); setResults(null);
     try {
       setResults(await compareSampleShippingRates(values.pincode,{ weight: Number(values.weight),length: Number(values.length),
-        breadth: Number(values.breadth),height: Number(values.height) },Number(values.invoiceValue),values.dtdcMode));
+        breadth: Number(values.breadth),height: Number(values.height) },Number(values.invoiceValue),values.dtdcMode,values.originPincode));
     } catch (failure) { setError(failure instanceof Error ? failure.message : 'Unable to compare rates.'); }
     finally { setBusy(false); }
   }
-  return <details className="my-3 rounded-xl border border-cocoa/20 bg-white p-3"
+  return <details aria-label="Shipping rate comparison" className="rounded-xl border border-cocoa/20 bg-white p-3"
     onToggle={event => { if (event.currentTarget.open && !products && !loadingProducts && !productError) void loadProducts(); }}>
     <summary className="cursor-pointer font-semibold">Compare sample shipping rates</summary>
     <p className="mt-2 text-xs">Compare prepaid estimates for a sample parcel. No order, shipment or pickup is created; actual charges can change. Transit times are estimates after courier pickup.</p>
@@ -95,23 +101,25 @@ export default function SampleShippingRates({ onBook }: {
         {productError && <p role="alert" className="mt-2 text-sm text-red-700">{productError}{' '}
           <button type="button" className="underline" onClick={() => void loadProducts()}>Retry</button></p>}
         {products && !products.length && <p className="mt-2 text-sm">No products available. Enter parcel details manually.</p>}
-        {items.map(item => <div key={item.product.id} className="mt-2 flex flex-wrap items-end gap-2">
-          <span className="mr-auto text-sm">{item.product.name}</span>
-          {item.product.variants.length > 1 && <label className="text-sm">Option for {item.product.name}
-            <select value={item.variantId} className="mt-1 block min-h-11 rounded-lg border border-cocoa/25 bg-white p-2"
+        {items.map(item => <div key={item.product.id} className="mt-2 grid gap-3 rounded-xl border border-cocoa/15 p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-end">
+          <span className="min-w-0 break-words text-sm font-semibold">{item.product.name}</span>
+          <div className="flex flex-wrap items-end gap-2">
+          {item.product.variants.length > 1 && <label className="min-w-0 flex-1 text-sm">Option
+            <select aria-label={`Option for ${item.product.name}`} value={item.variantId} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
               onChange={event => updateItems(items.map(current => current.product.id === item.product.id
                 ? { ...current,variantId: event.target.value } : current),false)}>
               {item.product.variants.map(variant => <option key={variant.id} value={variant.id}>{variant.name}</option>)}
             </select>
           </label>}
-          <label className="text-sm">Quantity for {item.product.name}
-            <input type="number" min="1" step="1" required value={item.quantity}
+          <label className="text-sm">Quantity
+            <input aria-label={`Quantity for ${item.product.name}`} type="number" min="1" step="1" required value={item.quantity}
               className="mt-1 block min-h-11 w-24 rounded-lg border border-cocoa/25 p-2"
               onChange={event => updateItems(items.map(current => current.product.id === item.product.id
                 ? { ...current,quantity: event.target.value } : current))} />
           </label>
-          <button type="button" className="min-h-11 rounded-full border border-cocoa/25 px-4 text-sm"
-            onClick={() => updateItems(items.filter(current => current.product.id !== item.product.id))}>Remove {item.product.name}</button>
+          <button type="button" aria-label={`Remove ${item.product.name}`} className="min-h-11 rounded-full border border-cocoa/25 px-4 text-sm"
+            onClick={() => updateItems(items.filter(current => current.product.id !== item.product.id))}>Remove</button>
+          </div>
         </div>)}
       </fieldset>
       {items.length > 0 && <p className="mt-2 text-xs text-cocoa/70">
@@ -119,7 +127,10 @@ export default function SampleShippingRates({ onBook }: {
           : !invoiceValue(items) ? 'Unable to calculate the invoice value from these prices and quantities; enter it manually.'
             : 'Invoice value is calculated from selected product options and quantities. You can adjust it; changing items recalculates it.'}
       </p>}
-      <fieldset disabled={busy} className="grid grid-cols-2 gap-3">
+      <fieldset disabled={busy} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
+        <label className="text-sm">Origin pincode<input required pattern="[1-9][0-9]{5}" inputMode="numeric"
+          value={values.originPincode} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 p-2"
+          onChange={event => { setValues(current => ({ ...current,originPincode: event.target.value })); setResults(null); }} /></label>
         <label className="text-sm">Delivery pincode<input required pattern="[1-9][0-9]{5}" inputMode="numeric"
           value={values.pincode} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 p-2"
           onChange={event => { setValues(current => ({ ...current,pincode: event.target.value })); setResults(null); }} /></label>
@@ -140,10 +151,11 @@ export default function SampleShippingRates({ onBook }: {
               if (key === 'weight') { setSuggestedWeight(false); setWeightConfirmed(false); }
               setResults(null); }} /></label>)}
       </fieldset>
+      <p className="mt-2 text-xs text-cocoa/70">Origin must match the pickup location registered with each courier. Couriers with a different configured origin cannot be compared for this parcel.</p>
       <datalist id="sample-shipping-weights"><option value="0.5" /><option value="1" /><option value="1.5" /><option value="2" /></datalist>
       {items.length > 0 && <p className="mt-2 text-xs text-cocoa/70">
         {suggestion ? 'Suggested outer-box dimensions use the largest listed dimension on each side plus 2 cm.'
-          : 'No complete packaging suggestion is available for these products; enter the dimensions manually.'}
+          : 'No complete packaging suggestion is available for these products; enter the measured packed dimensions manually.'}
         {suggestion && !suggestion.height ? ' A product has only a pouch or sleeve size in the guide; enter the packed height.' : ''}
         {' '}Multiple items may need a larger box. Changing products or quantities resets the parcel fields. Measure the final packed parcel and weight for a reliable estimate.
       </p>}
@@ -164,7 +176,20 @@ export default function SampleShippingRates({ onBook }: {
           {quote.recommended ? ' · Shiprocket recommended' : ''}
           {onBook && <button type="button" className="ml-2 min-h-11 rounded-full border border-cocoa/25 px-4 text-sm font-semibold"
             aria-label={`Book ${quote.name} via ${result.provider}`}
-            onClick={() => onBook(result.provider,quote)}>Book now</button>}
+            onClick={() => onBook(result.provider,quote,{
+              originPincode: values.originPincode,destinationPincode: values.pincode,
+              parcel: { weight: values.weight,length: values.length,breadth: values.breadth,height: values.height },
+              items: items.map(item => {
+                const variant = item.product.variants.find(candidate => candidate.id === item.variantId);
+                const price = itemPrice(item);
+                return { name: item.product.variants.length > 1 && variant ? `${item.product.name} (${variant.name})` : item.product.name,
+                  sku: item.product.sku ?? '',quantity: item.quantity,unitPrice: price === null ? '' : String(price),
+                  gstPercent: item.product.gstPercent == null ? '' : String(item.product.gstPercent) };
+              }),
+            })}>Book now</button>}
+          {onBookOrder && <button type="button" className="ml-2 min-h-11 rounded-full border border-cocoa/25 px-4 text-sm"
+            aria-label={`Book ${quote.name} for online order via ${result.provider}`}
+            onClick={() => onBookOrder(result.provider,quote)}>Book for online order</button>}
         </li>)}</ul> : <p>No available couriers for this parcel and pincode.</p>}
     </div>)}
   </details>;

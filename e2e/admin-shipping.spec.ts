@@ -14,8 +14,9 @@ test('admin books a standalone prepaid parcel and downloads its waybill',async (
     if (body.action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
     if (body.action === 'standalone-create') {
       expect(body.provider).toBe('dtdc');
+      expect(body.originPincode).toBe('110001');
       expect(body.items).toEqual([{ name: 'Toy',sku: 'TOY-1',quantity: 2,unitPrice: 125.25,gstPercent: 5 }]);
-      shipment = { id: body.shipmentId,reference: 'LUV-S-TEST',address: body.address,provider: 'dtdc',
+      shipment = { id: body.shipmentId,reference: 'LUV-S-TEST',address: body.address,originPincode: body.originPincode,provider: 'dtdc',
         dtdcMode: 'AIR',commodityId: '37',parcel: body.parcel,subtotal: 250.5,
         items: [{ product_name: 'Toy',variant_id: 'TOY-1',quantity: 2,unit_price_paise: 12525,line_total_paise: 25050,
           seller_sales: [{ quantity: 2,gst_percent: 5 }] }],quotes: [],quotedAt: null,courierName: null,
@@ -37,16 +38,15 @@ test('admin books a standalone prepaid parcel and downloads its waybill',async (
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
   await goToAdminSection(page,'Orders');
-  const panel = page.getByRole('region',{ name: 'Online orders',exact: true });
-  await panel.getByRole('button',{ name: 'Online orders',exact: true }).click();
-  await panel.getByRole('button',{ name: 'Standalone prepaid shipments' }).click();
+  const panel = page.getByRole('region',{ name: 'Courier shipping',exact: true });
+  await panel.getByRole('button',{ name: 'Manage standalone prepaid shipments' }).click();
   const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
   await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
   await dialog.getByLabel('Shipping partner').selectOption('dtdc');
   await dialog.getByLabel('Shipment commodity').selectOption('37');
   for (const [label,value] of [
     ['Recipient name','Buyer'],['Recipient phone','9876543210'],['Recipient email','buyer@example.test'],
-    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Delivery pincode','110001'],
+    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Origin pincode','110001'],['Delivery pincode','110001'],
     ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10'],
     ['Product name for item 1','Toy'],['SKU for item 1','TOY-1'],['Quantity for item 1','2'],
     ['Unit price (₹) for item 1','125.25'],['GST (%) for item 1','5'],
@@ -235,8 +235,9 @@ test('admin compares a sample parcel without creating an order',async ({ page })
   catalogue.products[0].name = 'Bunny Toy';
   await page.route('**/rest/v1/rpc/get_admin_live_orders',route => route.fulfill({ json: [] }));
   await page.route('**/functions/v1/order-shipping',async route => {
+    if (route.request().postDataJSON().action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
     expect(route.request().postDataJSON()).toEqual({ action: 'sample-rates',pincode: '110001',includeShadowfax: true,
-      invoiceValue: 349,dtdcMode: 'AIR',
+      originPincode: '110001',invoiceValue: 349,dtdcMode: 'AIR',
       parcel: { weight: 1,length: 27,breadth: 20,height: 14 } });
     await route.fulfill({ json: { providers: [
       { provider: 'shiprocket',quotes: [
@@ -253,15 +254,17 @@ test('admin compares a sample parcel without creating an order',async ({ page })
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
   await goToAdminSection(page,'Orders');
-  const panel = page.getByRole('region',{ name: 'Online orders',exact: true });
-  await panel.getByRole('button',{ name: 'Online orders',exact: true }).click();
+  const panel = page.getByRole('region',{ name: 'Courier shipping',exact: true });
   await panel.getByText('Compare sample shipping rates').click();
   await panel.getByLabel('Sample product').selectOption({ label: 'Bunny Toy' });
   await panel.getByRole('button',{ name: 'Add product' }).click();
+  await expect(panel.getByLabel('Declared invoice value (₹)')).toHaveValue('349');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await expect(panel.getByLabel('Length (cm)')).toHaveValue('27');
   await expect(panel.getByLabel('Width (cm)')).toHaveValue('20');
   await expect(panel.getByLabel('Height (cm)')).toHaveValue('14');
   await expect(panel.getByRole('button',{ name: 'Compare rates' })).toBeDisabled();
+  await panel.getByLabel('Origin pincode').fill('110001');
   await panel.getByLabel('Delivery pincode').fill('110001');
   await panel.getByLabel('Packed weight (kg)').fill('1');
   await panel.getByRole('button',{ name: 'Compare rates' }).click();
@@ -269,4 +272,12 @@ test('admin compares a sample parcel without creating an order',async ({ page })
   await expect(panel.getByText(/Courier B: ₹100/)).toBeVisible();
   await expect(panel.getByText(/Delhivery Surface: ₹90.*5 days/)).toBeVisible();
   await expect(panel.getByText(/Shadowfax: ₹81/)).toBeVisible();
+  await panel.getByRole('button',{ name: 'Book Courier A via shiprocket' }).click();
+  const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
+  await expect(dialog.getByText(/Selected courier: Courier A/)).toBeVisible();
+  await expect(dialog.getByLabel('Origin pincode')).toHaveValue('110001');
+  await expect(dialog.getByLabel('Delivery pincode')).toHaveValue('110001');
+  await expect(dialog.getByLabel('Length (cm)')).toHaveValue('27');
+  await expect(dialog.getByLabel('Product name for item 1')).toHaveValue('Bunny Toy (Rose Pink)');
+  await expect(dialog.getByLabel('Unit price (₹) for item 1')).toHaveValue('349');
 });

@@ -107,9 +107,9 @@ export async function invokeShipping(body: Record<string, unknown>): Promise<unk
   return data;
 }
 export async function compareSampleShippingRates(pincode: string, parcel: ShippingPackage,
-  invoiceValue: number, dtdcMode: 'AIR' | 'SURFACE'): Promise<SampleRateResult[]> {
+  invoiceValue: number, dtdcMode: 'AIR' | 'SURFACE', originPincode: string): Promise<SampleRateResult[]> {
   const data = await invokeShipping({
-    action: 'sample-rates',pincode,parcel,invoiceValue,dtdcMode,includeShadowfax: true,
+    action: 'sample-rates',pincode,originPincode,parcel,invoiceValue,dtdcMode,includeShadowfax: true,
   });
   if (!object(data) || !Array.isArray(data.providers) || data.providers.length !== 4
     || !data.providers.every((item: unknown, index: number) => object(item)

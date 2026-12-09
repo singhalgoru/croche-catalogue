@@ -8,7 +8,7 @@ vi.mock('../../services/standaloneShipping',() => ({ listStandaloneShipments: vi
 const state: StandaloneShipment = {
   id: 'shipment',reference: 'LUV-S-123',address: { name: 'Buyer',phone: '9876543210',email: 'buyer@example.test',
     addressLine1: '12 Test Street',addressLine2: '',city: 'Delhi',state: 'Delhi',pincode: '110001' },
-  subtotal: 250.5,parcel: { weight: 0.5,length: 20,breadth: 15,height: 10 },provider: 'dtdc',
+  originPincode: '110001',subtotal: 250.5,parcel: { weight: 0.5,length: 20,breadth: 15,height: 10 },provider: 'dtdc',
   items: [{ product_name: 'Toy',variant_id: 'TOY-1',quantity: 2,unit_price_paise: 12525,line_total_paise: 25050,
     seller_sales: [{ quantity: 2,gst_percent: 5 }] }],
   dtdcMode: 'AIR',commodityId: '37',quotes: [],quotedAt: null,courierName: null,shipmentId: null,
@@ -25,7 +25,7 @@ afterEach(cleanup);
 function fillDraft() {
   for (const [label,value] of [
     ['Shipment commodity','37'],['Recipient name','Buyer'],['Recipient phone','9876543210'],['Recipient email','buyer@example.test'],
-    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Delivery pincode','110001'],
+    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Origin pincode','110001'],['Delivery pincode','110001'],
     ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10'],
     ['Product name for item 1','Toy'],['SKU for item 1','TOY-1'],['Quantity for item 1','2'],
     ['Unit price (₹) for item 1','125.25'],['GST (%) for item 1','5'],
@@ -42,7 +42,7 @@ it('saves a standalone draft, requotes the chosen courier and requires approval 
   await screen.findByText(/LUV-S-123/);
   expect(screen.getByText(/Toy · SKU TOY-1 · 2 × ₹125.25/)).toBeTruthy();
   expect(requestStandaloneShipping).toHaveBeenNthCalledWith(1,'create',expect.any(String),expect.objectContaining({
-    provider: 'dtdc',commodityId: '37',items: [{ name: 'Toy',sku: 'TOY-1',quantity: 2,unitPrice: 125.25,gstPercent: 5 }],
+    provider: 'dtdc',originPincode: '110001',commodityId: '37',items: [{ name: 'Toy',sku: 'TOY-1',quantity: 2,unitPrice: 125.25,gstPercent: 5 }],
   }));
   fireEvent.click(screen.getByRole('button',{ name: 'Check available couriers' }));
   await screen.findByRole('option',{ name: /SMART EXPRESS · ₹166\.38/ });

@@ -16,12 +16,12 @@ it('validates and returns all sample-rate result sets',async () => {
   ];
   invoke.mockResolvedValueOnce({ data: { providers },error: null });
   const parcel = { weight: 0.5,length: 20,breadth: 15,height: 10 };
-  await expect(compareSampleShippingRates('110001',parcel,1000,'AIR')).resolves.toEqual(providers);
+  await expect(compareSampleShippingRates('110001',parcel,1000,'AIR','122001')).resolves.toEqual(providers);
   expect(invoke).toHaveBeenCalledWith('order-shipping',{ body: {
-    action: 'sample-rates',pincode: '110001',parcel,invoiceValue: 1000,dtdcMode: 'AIR',includeShadowfax: true,
+    action: 'sample-rates',pincode: '110001',originPincode: '122001',parcel,invoiceValue: 1000,dtdcMode: 'AIR',includeShadowfax: true,
   } });
   invoke.mockResolvedValueOnce({ data: { providers: [providers[0]] },error: null });
-  await expect(compareSampleShippingRates('110001',parcel,1000,'AIR')).rejects.toThrow('Invalid sample shipping rates response');
+  await expect(compareSampleShippingRates('110001',parcel,1000,'AIR','122001')).rejects.toThrow('Invalid sample shipping rates response');
 });
 it('routes admin shipping requests through the authenticated function',async () => {
   await expect(requestOrderShipping('order','book',{ courierId: 10,quotedAt: 'timestamp',readyToShip: true })).resolves.toEqual(state);

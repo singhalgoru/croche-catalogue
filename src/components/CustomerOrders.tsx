@@ -5,7 +5,7 @@ import { formatINR } from '../utils/currency';
 import { deliveryAddressText, fulfilmentLabels } from '../utils/customer';
 import OrderFulfilmentForm from './admin/OrderFulfilmentForm';
 import OrderShippingPanel from './admin/OrderShippingPanel';
-import SampleShippingRates from './admin/SampleShippingRates';
+import SampleShippingRates, { type SampleBookingDetails } from './admin/SampleShippingRates';
 import StandaloneShipments from './admin/StandaloneShipments';
 import AdminDialog from './admin/AdminDialog';
 import DtdcSandbox from './admin/DtdcSandbox';
@@ -47,6 +47,7 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
   const [standaloneOpen, setStandaloneOpen] = useState(false);
   const [standaloneSelection, setStandaloneSelection] = useState<{
     provider: SampleRateResult['provider']; courierId: number; mode?: 'AIR' | 'SURFACE';
+    courierName?: string; details?: SampleBookingDetails;
   }>();
   const rank = (order: CustomerOrder) => order.hidden ? 3 : order.status === 'paid' && order.fulfilment?.status !== 'delivered'
     ? 0 : ['creating_link', 'link_created', 'review_required'].includes(order.status) ? 1 : 2;
@@ -69,7 +70,7 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
     setShowHidden(hidden); setLoading(true); setError(''); setOrders([]);
     setPage(previous => ({ offset: 0, refresh: previous.refresh + 1 }));
   };
-  return (
+  return (<>
     <section aria-label={admin ? 'Online orders' : 'Your orders'} className={admin
       ? 'mb-8 rounded-2xl border border-mustard/40 bg-white p-5 shadow-sm'
       : 'mt-4 border-t border-cocoa/20 pt-4'}>
@@ -109,43 +110,6 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
       <p className={admin ? 'mb-3 mt-4 text-sm text-cocoa/65' : 'mb-3 text-xs text-cocoa/70'}>{admin
         ? 'Awaiting payment starts when secure checkout is created. Unpaid checkout expires after 30 minutes; changing the cart cancels the old checkout only after provider checks. Fulfil only Payment received orders. Removing a cancelled or expired entry hides it from this list, not from payment records.'
         : 'Track your order status and delivery progress here. WhatsApp/email enquiries are not confirmed orders. Refresh orders for the latest updates.'}</p>
-      {admin && <SampleShippingRates onBook={(provider,quote) => { setBookingOrderId(''); setBookingChoice({ provider,quote }); }} />}
-      {admin && <button type="button" className="mb-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold"
-        onClick={() => { setStandaloneSelection(undefined); setStandaloneOpen(true); }}>Standalone prepaid shipments</button>}
-      {admin && bookingChoice && <AdminDialog title={`Book ${bookingChoice.quote.name}`} onClose={() => setBookingChoice(null)}>
-        <div className="p-4">
-          <p className="text-sm">The sample rate is an estimate, not an approved booking quote. Select a paid online order or create a standalone shipment and check its actual rates before booking.</p>
-          <button type="button" className="mt-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold"
-            onClick={() => {
-              setStandaloneSelection({ provider: bookingChoice.provider,courierId: bookingChoice.quote.id,mode: bookingChoice.quote.mode });
-              setBookingChoice(null); setStandaloneOpen(true);
-            }}>Create standalone shipment</button>
-          <label className="mt-3 block text-sm">Paid online order
-            <select value={bookingOrderId} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
-              onChange={event => setBookingOrderId(event.target.value)}>
-              <option value="">Select a loaded paid order</option>
-              {orders.filter(order => order.status === 'paid' && order.fulfilment
-                && ['confirmed','processing'].includes(order.fulfilment.status)).map(order =>
-                <option key={order.id} value={order.id}>{order.reference} · {order.customerName}</option>)}
-            </select>
-          </label>
-          {hasMore && <p className="mt-2 text-xs">Close this dialog and load more orders if the order is not listed.</p>}
-          {orders.filter(order => order.id === bookingOrderId && order.status === 'paid' && order.fulfilment
-            && ['confirmed','processing'].includes(order.fulfilment.status)).map(order => order.fulfilment && <div key={order.id}>
-              <p className="mt-3 text-sm">Recipient: {order.customerName}{order.deliveryDetails ? ` · ${deliveryAddressText(order.deliveryDetails)}` : ''}</p>
-              <OrderShippingPanel key={`${order.id}-${bookingChoice.provider}-${bookingChoice.quote.id}`}
-                orderId={order.id} fulfilment={order.fulfilment} items={order.items}
-                initialSelection={{ provider: bookingChoice.provider,courierId: bookingChoice.quote.id,mode: bookingChoice.quote.mode }}
-                onSaved={(fulfilment,message) => {
-                  setOrders(current => current.map(value => value.id === order.id ? { ...value,fulfilment } : value));
-                  setActionMessage(message);
-                }} />
-            </div>)}
-        </div>
-      </AdminDialog>}
-      {admin && standaloneOpen && <AdminDialog title="Standalone prepaid shipments" onClose={() => setStandaloneOpen(false)}>
-        <StandaloneShipments initialSelection={standaloneSelection} />
-      </AdminDialog>}
       {admin && <DtdcSandbox />}
       {loading && <p role="status">Loading your orders...</p>}
       {!loading && !error && displayedOrders.length === 0 && <p>{showHidden ? 'No hidden orders loaded.' : orders.length ? 'No visible orders loaded.' : 'No orders yet.'}</p>}
@@ -285,5 +249,53 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
       </button>}
       </div>
     </section>
-  );
+    {admin && <>
+      <section aria-label="Courier shipping" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 shadow-sm">
+        <h2 className="font-heading text-2xl font-bold text-cocoa">Courier shipping</h2>
+        <p className="mt-1 text-sm text-cocoa/65">Compare rates and book prepaid shipments, or manage saved standalone shipments.</p>
+        <div className="mt-3"><SampleShippingRates
+          onBook={(provider,quote,details) => {
+            setStandaloneSelection({ provider,courierId: quote.id,mode: quote.mode,courierName: quote.name,details });
+            setStandaloneOpen(true);
+          }}
+          onBookOrder={(provider,quote) => { setBookingOrderId(''); setBookingChoice({ provider,quote }); }} /></div>
+        <button type="button" className="mt-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold"
+          onClick={() => { setStandaloneSelection(undefined); setStandaloneOpen(true); }}>Manage standalone prepaid shipments</button>
+      </section>
+      {bookingChoice && <AdminDialog title={`Book ${bookingChoice.quote.name}`} onClose={() => setBookingChoice(null)}>
+        <div className="p-4">
+          <p className="text-sm">The sample rate is an estimate, not an approved booking quote. Select a paid online order or create a standalone shipment and check its actual rates before booking.</p>
+          <button type="button" className="mt-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold"
+            onClick={() => {
+              setStandaloneSelection({ provider: bookingChoice.provider,courierId: bookingChoice.quote.id,mode: bookingChoice.quote.mode });
+              setBookingChoice(null); setStandaloneOpen(true);
+            }}>Create standalone shipment</button>
+          <label className="mt-3 block text-sm">Paid online order
+            <select value={bookingOrderId} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
+              onChange={event => setBookingOrderId(event.target.value)}>
+              <option value="">Select a loaded paid order</option>
+              {orders.filter(order => order.status === 'paid' && order.fulfilment
+                && ['confirmed','processing'].includes(order.fulfilment.status)).map(order =>
+                <option key={order.id} value={order.id}>{order.reference} · {order.customerName}</option>)}
+            </select>
+          </label>
+          {hasMore && <p className="mt-2 text-xs">Close this dialog and load more orders if the order is not listed.</p>}
+          {orders.filter(order => order.id === bookingOrderId && order.status === 'paid' && order.fulfilment
+            && ['confirmed','processing'].includes(order.fulfilment.status)).map(order => order.fulfilment && <div key={order.id}>
+              <p className="mt-3 text-sm">Recipient: {order.customerName}{order.deliveryDetails ? ` · ${deliveryAddressText(order.deliveryDetails)}` : ''}</p>
+              <OrderShippingPanel key={`${order.id}-${bookingChoice.provider}-${bookingChoice.quote.id}`}
+                orderId={order.id} fulfilment={order.fulfilment} items={order.items}
+                initialSelection={{ provider: bookingChoice.provider,courierId: bookingChoice.quote.id,mode: bookingChoice.quote.mode }}
+                onSaved={(fulfilment,message) => {
+                  setOrders(current => current.map(value => value.id === order.id ? { ...value,fulfilment } : value));
+                  setActionMessage(message);
+                }} />
+            </div>)}
+        </div>
+      </AdminDialog>}
+      {standaloneOpen && <AdminDialog title="Standalone prepaid shipments" onClose={() => setStandaloneOpen(false)}>
+        <StandaloneShipments initialSelection={standaloneSelection} />
+      </AdminDialog>}
+    </>}
+  </>);
 }

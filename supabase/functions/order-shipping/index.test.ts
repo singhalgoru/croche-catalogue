@@ -171,7 +171,29 @@ it('requires verified admin MFA and rejects unauthorized worker calls',async () 
   expect(api).not.toHaveBeenCalled(); expect(from).not.toHaveBeenCalled();
 });
 const standaloneCreate = () => request({ action: 'standalone-create',shipmentId: id,provider: 'shiprocket',
-  address: order.delivery_details,parcel,items: [{ name: 'Rose',sku: 'ROSE-1',quantity: 2,unitPrice: 250,gstPercent: 5 }] });
+  originPincode: '110001',address: order.delivery_details,parcel,items: [{ name: 'Rose',sku: 'ROSE-1',quantity: 2,unitPrice: 250,gstPercent: 5 }] });
+it('rejects a mismatched origin before creating or booking a shipment',async () => {
+  const invalid = await handle(request({ action: 'standalone-create',shipmentId: id,provider: 'shiprocket',originPincode: '122001',
+    address: order.delivery_details,parcel,items: [{ name: 'Rose',sku: 'ROSE-1',quantity: 1,unitPrice: 250,gstPercent: null }] }));
+  expect(invalid.status).toBe(400);
+  expect((await invalid.json()).error).toMatch(/registered pickup location/);
+  expect(rpc).not.toHaveBeenCalledWith('create_standalone_shipping',expect.anything());
+  expect((await handle(standaloneCreate())).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  environment.SHIPROCKET_PICKUP_PINCODE = '122001';
+  const booking = await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 10,quotedAt,readyToShip: true }));
+  expect(booking.status).toBe(400);
+  expect((await booking.json()).error).toMatch(/registered pickup location/);
+  expect(api.mock.calls.some(([path]) => path === '/orders/create/adhoc')).toBe(false);
+});
+it('reports origin mismatches per provider in sample comparison',async () => {
+  const response = await handle(request({ action: 'sample-rates',originPincode: '122001',pincode: '110001',
+    parcel,invoiceValue: 500,dtdcMode: 'AIR' }));
+  expect(response.status).toBe(200);
+  const result = await response.json();
+  expect(result.providers[0].error).toMatch(/registered pickup location/);
+  expect(api).not.toHaveBeenCalled();
+});
 it('creates, requotes and books a separate prepaid shipment without accessing payment orders',async () => {
   expect((await handle(standaloneCreate())).status).toBe(200);
   expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);

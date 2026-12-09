@@ -32,16 +32,17 @@ it('compares all sample courier rates and surfaces an individual provider failur
   ]);
   render(<SampleShippingRates onBook={onBook} />);
   fireEvent.click(screen.getByText('Compare sample shipping rates'));
-  for (const [label,value] of [['Delivery pincode','110001'],['Declared invoice value (₹)','1000'],['Packed weight (kg)','0.5'],['Length (cm)','20'],
+  for (const [label,value] of [['Origin pincode','110001'],['Delivery pincode','110001'],['Declared invoice value (₹)','1000'],['Packed weight (kg)','0.5'],['Length (cm)','20'],
     ['Width (cm)','15'],['Height (cm)','10']]) fireEvent.change(screen.getByLabelText(label),{ target: { value } });
   fireEvent.click(screen.getByRole('button',{ name: 'Compare rates' }));
   await screen.findByRole('button',{ name: 'Book Courier A via shiprocket' });
   expect(screen.getByRole('button',{ name: 'Book Courier B via shiprocket' })).toBeTruthy();
   expect(screen.getByText(/Rates unavailable: Unavailable/)).toBeTruthy();
   expect(screen.getByText(/Shadowfax: ₹81/)).toBeTruthy();
-  expect(compareSampleShippingRates).toHaveBeenCalledWith('110001',{ weight: 0.5,length: 20,breadth: 15,height: 10 },1000,'AIR');
+  expect(compareSampleShippingRates).toHaveBeenCalledWith('110001',{ weight: 0.5,length: 20,breadth: 15,height: 10 },1000,'AIR','110001');
   fireEvent.click(screen.getByRole('button',{ name: 'Book B2C SMART EXPRESS via dtdc' }));
-  expect(onBook).toHaveBeenCalledWith('dtdc',expect.objectContaining({ id: 1,serviceCode: 'D71',mode: 'AIR' }));
+  expect(onBook).toHaveBeenCalledWith('dtdc',expect.objectContaining({ id: 1,serviceCode: 'D71',mode: 'AIR' }),
+    expect.objectContaining({ originPincode: '110001',destinationPincode: '110001' }));
   fireEvent.change(screen.getByLabelText('Delivery pincode'),{ target: { value: '110002' } });
   expect(screen.queryByRole('button',{ name: 'Book Courier A via shiprocket' })).toBeNull();
 });
@@ -73,11 +74,12 @@ it('prefills guided packaging for selected products and requires a verified weig
   expect((screen.getByLabelText('Declared invoice value (₹)') as HTMLInputElement).value).toBe('1000');
   expect(screen.getByText(/Multiple items may need a larger box/)).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Delivery pincode'),{ target: { value: '110001' } });
+  fireEvent.change(screen.getByLabelText('Origin pincode'),{ target: { value: '110001' } });
   fireEvent.change(screen.getByLabelText('Packed weight (kg)'),{ target: { value: '1.5' } });
   fireEvent.change(screen.getByLabelText('Declared invoice value (₹)'),{ target: { value: '500' } });
   fireEvent.change(screen.getByLabelText('DTDC transport mode'),{ target: { value: 'SURFACE' } });
   fireEvent.click(screen.getByRole('button',{ name: 'Compare rates' }));
-  expect(compareSampleShippingRates).toHaveBeenCalledWith('110001',{ weight: 1.5,length: 27,breadth: 22,height: 14 },500,'SURFACE');
+  expect(compareSampleShippingRates).toHaveBeenCalledWith('110001',{ weight: 1.5,length: 27,breadth: 22,height: 14 },500,'SURFACE','110001');
 
   fireEvent.change(screen.getByLabelText('Sample product'),{ target: { value: 'anklet' } });
   fireEvent.click(screen.getByRole('button',{ name: 'Add product' }));
@@ -91,6 +93,25 @@ it('prefills guided packaging for selected products and requires a verified weig
   expect(screen.getByText(/No complete packaging suggestion/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button',{ name: 'Remove Other product' }));
   expect((screen.getByLabelText('Declared invoice value (₹)') as HTMLInputElement).value).toBe('1100');
+});
+
+it('calculates the selected hat and muffler prices without guessing their packaging',async () => {
+  vi.mocked(fetchManagedProducts).mockResolvedValue([
+    product('hat','Handmade Yellow Crochet Hat',650),
+    product('muffler','Crochet Muffler',1199),
+  ]);
+  render(<SampleShippingRates />);
+  fireEvent.click(screen.getByText('Compare sample shipping rates'));
+  await screen.findByRole('option',{ name: 'Handmade Yellow Crochet Hat' });
+  for (const id of ['hat','muffler']) {
+    fireEvent.change(screen.getByLabelText('Sample product'),{ target: { value: id } });
+    fireEvent.click(screen.getByRole('button',{ name: 'Add product' }));
+  }
+  expect((screen.getByLabelText('Declared invoice value (₹)') as HTMLInputElement).value).toBe('1849');
+  expect((screen.getByLabelText('Length (cm)') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Width (cm)') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('Height (cm)') as HTMLInputElement).value).toBe('');
+  expect(screen.getByText(/enter the measured packed dimensions manually/)).toBeTruthy();
 });
 
 it('uses the selected variant price and preserves manually entered parcel dimensions',async () => {
