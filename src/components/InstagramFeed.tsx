@@ -181,22 +181,22 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
                 ? <svg viewBox="0 0 24 24" className="h-4 w-4 fill-current"><path d="M8 5.5v13l10-6.5z" /></svg>
                 : <svg viewBox="0 0 24 24" className="h-4 w-4 fill-none stroke-current" strokeWidth="1.8"><rect x="7" y="7" width="13" height="13" rx="2" /><path d="M16 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h2" /></svg>}
             </span>}
-            {(post.likesCount !== undefined || post.viewsCount !== undefined) && <span
-              className="absolute bottom-2 left-2 z-10 flex items-center gap-1.5 rounded-full bg-black/70 px-2.5 py-1.5 text-[11px] font-semibold leading-none text-white shadow backdrop-blur-sm"
+            {post.likesCount !== undefined && <span
+              className="absolute bottom-2 left-2 z-10 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1.5 text-[11px] font-semibold leading-none text-white shadow backdrop-blur-sm"
               aria-hidden="true">
-              {post.likesCount !== undefined && <span className="inline-flex items-center gap-1">
-                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current text-rose-400" aria-hidden="true">
-                  <path d="M12 21.35 10.55 20C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09A5.97 5.97 0 0 1 16.5 3C19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.51L12 21.35z" />
-                </svg>
-                {compactCount(post.likesCount)}
-              </span>}
-              {post.viewsCount !== undefined && <span className="inline-flex items-center gap-1">
-                <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-none stroke-current text-amber-100" strokeWidth="1.8" aria-hidden="true">
-                  <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
-                  <circle cx="12" cy="12" r="3" />
-                </svg>
-                {compactCount(post.viewsCount)}
-              </span>}
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-current text-rose-400" aria-hidden="true">
+                <path d="M12 21.35 10.55 20C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09A5.97 5.97 0 0 1 16.5 3C19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.51L12 21.35z" />
+              </svg>
+              {compactCount(post.likesCount)}
+            </span>}
+            {post.viewsCount !== undefined && <span
+              className="absolute bottom-2 right-2 z-10 inline-flex items-center gap-1 rounded-full bg-black/70 px-2.5 py-1.5 text-[11px] font-semibold leading-none text-white shadow backdrop-blur-sm"
+              aria-hidden="true">
+              <svg viewBox="0 0 24 24" className="h-3.5 w-3.5 fill-none stroke-current text-amber-100" strokeWidth="1.8" aria-hidden="true">
+                <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7Z" />
+                <circle cx="12" cy="12" r="3" />
+              </svg>
+              {compactCount(post.viewsCount)}
             </span>}
           </a>
           {presentation === 'gallery' && post.caption.trim()
@@ -248,12 +248,18 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
     className="inline-flex min-h-11 shrink-0 items-center gap-2 whitespace-nowrap rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream hover:bg-cocoa-dark">
     <InstagramIcon className="h-4 w-4 shrink-0" /> Follow Luvia
   </a>;
+  const accountDetails = <>
+    <p className="break-words text-xs text-cocoa sm:text-sm">@{feed?.username ?? 'luviacreations'}</p>
+    {feed?.followerCount !== undefined && <p className="text-xs font-semibold text-cocoa/75">
+      {compactCount(feed.followerCount)} followers
+    </p>}
+  </>;
 
   if (presentation === 'gallery') {
     return <section ref={gallerySection} aria-label="Instagram post gallery" className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="space-y-1">
-          <p className="font-semibold text-sm text-cocoa">@{feed?.username ?? 'luviacreations'}</p>
+          <div className="font-semibold text-sm text-cocoa">{accountDetails}</div>
           <p className="text-sm text-cocoa/75">Recent posts from the last 30 days</p>
           {status}
         </div>
@@ -275,7 +281,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
     label="Instagram post"
     itemCount={posts.length}
     description={<div className="space-y-1">
-      <p className="break-words text-xs text-cocoa sm:text-sm">@{feed?.username ?? 'luviacreations'}</p>
+      {accountDetails}
       {status}
     </div>}
     className="z-[51] mt-10 rounded-3xl border border-mustard/40 bg-white p-4 sm:z-auto sm:mt-14 sm:p-7"

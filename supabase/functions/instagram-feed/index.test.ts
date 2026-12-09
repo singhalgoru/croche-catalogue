@@ -48,7 +48,7 @@ beforeEach(() => {
   mocks.readOverrides.mockResolvedValue({ data: [], error: null });
   mocks.saveCache.mockResolvedValue({ error: null });
   mocks.loadMetaAccess.mockResolvedValue({ config: { accessToken: 'token-fixture', accountId: '123', graphApiVersion: 'v27.0' } });
-  mocks.fetchInstagramFeed.mockResolvedValue({ username: 'luvia', posts: [post] });
+  mocks.fetchInstagramFeed.mockResolvedValue({ username: 'luvia', followerCount: 12345, posts: [post] });
   env.META_PAGE_ID = '456';
 });
 
@@ -56,18 +56,20 @@ it('refreshes Meta data when the cache is empty and stores only public feed data
   const response = await handle(request());
   expect(response.status).toBe(200);
   const body = await response.json();
-  expect(body).toMatchObject({ username: 'luvia', posts: [processedPost], stale: false });
+  expect(body).toMatchObject({ username: 'luvia', followerCount: 12345, posts: [processedPost], stale: false });
   expect(JSON.stringify(body)).not.toContain('token-fixture');
   expect(mocks.fetchInstagramFeed).toHaveBeenCalledOnce();
-  expect(mocks.saveCache).toHaveBeenCalledWith(expect.objectContaining({ id: true, username: 'luvia', posts: [processedPost] }));
+  expect(mocks.saveCache).toHaveBeenCalledWith(expect.objectContaining({
+    id: true, username: 'luvia', follower_count: 12345, posts: [processedPost],
+  }));
 });
 
 it('serves a fresh cache without contacting Meta', async () => {
   mocks.readCache.mockResolvedValue({
-    data: { username: 'luvia', posts: [processedPost], fetched_at: new Date(now - 10 * 60 * 1000).toISOString() }, error: null,
+    data: { username: 'luvia', follower_count: 12345, posts: [processedPost], fetched_at: new Date(now - 10 * 60 * 1000).toISOString() }, error: null,
   });
   const response = await handle(request());
-  expect((await response.json()).posts).toEqual([processedPost]);
+  expect(await response.json()).toMatchObject({ followerCount: 12345, posts: [processedPost] });
   expect(mocks.fetchInstagramFeed).not.toHaveBeenCalled();
 });
 

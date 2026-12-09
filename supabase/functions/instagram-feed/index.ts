@@ -14,7 +14,7 @@ const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
 });
 const cacheDurationMs = 60 * 60 * 1000;
 const unavailable = 'Instagram posts are temporarily unavailable. Please try again later.';
-type CachedFeed = { username: string; posts: unknown; fetched_at: string };
+type CachedFeed = { username: string; follower_count: number | null; posts: unknown; fetched_at: string };
 
 async function matchFeedProducts(
   posts: ReturnType<typeof parseInstagramFeedResponse>['posts'],
@@ -65,7 +65,7 @@ export async function handler(request: Request) {
     }),
   });
   const { data, error } = await service.from('instagram_feed_cache')
-    .select('username,posts,fetched_at').eq('id', true).maybeSingle();
+    .select('username,follower_count,posts,fetched_at').eq('id', true).maybeSingle();
   if (error) {
     console.error('Unable to read the Instagram feed cache:', error.message);
     return json({ error: unavailable }, 503);
@@ -77,7 +77,8 @@ export async function handler(request: Request) {
     try {
       const row = data as CachedFeed;
       cached = parseInstagramFeedResponse({
-        username: row.username, posts: row.posts, fetchedAt: row.fetched_at, stale: false,
+        username: row.username, followerCount: row.follower_count ?? undefined,
+        posts: row.posts, fetchedAt: row.fetched_at, stale: false,
       }, now);
       const age = now - Date.parse(cached.fetchedAt);
       if (age >= 0 && age < cacheDurationMs && cached.posts.every(post => post.viewsChecked !== undefined)) {
@@ -85,7 +86,8 @@ export async function handler(request: Request) {
         const posts = await matchFeedProducts(cached.posts, service, env('GEMINI_API_KEY'));
         if (needsMatching && posts.every(post => post.productMatchStatus !== undefined)) {
           const { error: cacheError } = await service.from('instagram_feed_cache').upsert({
-            id: true, username: cached.username, posts, fetched_at: cached.fetchedAt,
+            id: true, username: cached.username, follower_count: cached.followerCount ?? null,
+            posts, fetched_at: cached.fetchedAt,
           });
           if (cacheError) console.error('Unable to save Instagram product matches:', cacheError.message);
         }
@@ -96,7 +98,7 @@ export async function handler(request: Request) {
     }
   }
 
-  let fresh: { username: string; posts: unknown[] };
+  let fresh: { username: string; followerCount?: number; posts: unknown[] };
   try {
     const pageId = env('META_PAGE_ID')?.trim() ?? '';
     const { config } = await loadMetaAccess(env);
@@ -119,7 +121,8 @@ export async function handler(request: Request) {
   );
   const feed = parseInstagramFeedResponse({ ...fresh, posts, fetchedAt, stale: false }, now);
   const { error: cacheError } = await service.from('instagram_feed_cache').upsert({
-    id: true, username: feed.username, posts: feed.posts, fetched_at: fetchedAt,
+    id: true, username: feed.username, follower_count: feed.followerCount ?? null,
+    posts: feed.posts, fetched_at: fetchedAt,
   });
   if (cacheError) {
     console.error('Unable to save the refreshed Instagram feed:', cacheError.message);

@@ -18,12 +18,13 @@ beforeEach(() => fetcher.mockReset());
 it('reads the selected Page and recent media without exposing credentials', async () => {
   fetcher.mockResolvedValueOnce(response({ data: grants.map(permission => ({ permission, status: 'granted' })) }))
     .mockResolvedValueOnce(response({ id: '456', name: 'Luvia', access_token: 'page-token-fixture' }))
-    .mockResolvedValueOnce(response({ id: '456', instagram_business_account: { id: '999', username: 'luvia' } }))
+    .mockResolvedValueOnce(response({ id: '456', instagram_business_account: { id: '999', username: 'luvia', followers_count: 12345 } }))
     .mockResolvedValueOnce(response({ data: [media] }))
     .mockResolvedValueOnce(response({ data: [{ name: 'views', values: [{ value: 1234 }] }] }));
   const result = await fetchInstagramFeed(config, '456', fetcher, now);
   expect(result).toEqual({
     username: 'luvia',
+    followerCount: 12345,
     posts: [{
       id: '789', permalink: 'https://www.instagram.com/reel/abc/', previewUrl: media.thumbnail_url,
       caption: media.caption, mediaType: 'VIDEO', timestamp: media.timestamp,

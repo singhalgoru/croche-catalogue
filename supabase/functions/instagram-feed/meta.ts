@@ -85,7 +85,7 @@ async function addViews(
 
 export async function fetchInstagramFeed(
   config: MetaConfig, pageId: string, fetcher: Fetcher = fetch, now = Date.now(),
-): Promise<{ username: string; posts: InstagramFeedPost[] }> {
+): Promise<{ username: string; followerCount?: number; posts: InstagramFeedPost[] }> {
   if (!/^\d{1,30}$/.test(pageId)) throw new Error('The Meta publishing Page is not configured.');
 
   const permissions = await graphGet(config, 'me/permissions', {}, fetcher);
@@ -98,18 +98,26 @@ export async function fetchInstagramFeed(
   }
   const pageConfig = { ...config, accessToken: page.access_token };
   const identity = await graphGet(pageConfig, pageId, {
-    fields: 'id,instagram_business_account{id,username}',
+    fields: 'id,instagram_business_account{id,username,followers_count}',
   }, fetcher);
   const account = identity.instagram_business_account;
   if (identity.id !== pageId || !isRecord(account) || typeof account.id !== 'string' || !/^\d{1,30}$/.test(account.id)
     || typeof account.username !== 'string' || !/^[a-zA-Z0-9._]{1,30}$/.test(account.username)) {
     throw new Error('No Instagram professional account is linked to the configured Facebook Page.');
   }
+  const followerCount = typeof account.followers_count === 'number'
+    && Number.isSafeInteger(account.followers_count) && account.followers_count >= 0
+    ? account.followers_count : undefined;
+  if (followerCount === undefined) console.warn('Instagram follower count is unavailable or invalid.');
 
   const media = await graphGet(pageConfig, `${account.id}/media`, {
     fields: 'id,caption,media_type,media_url,permalink,timestamp,thumbnail_url,like_count,children{media_type,media_url,thumbnail_url}',
     limit: '25',
   }, fetcher);
   const posts = normalizeInstagramMedia(media.data, now);
-  return { username: account.username, posts: await addViews(config, posts, hasInsightsPermission, fetcher) };
+  return {
+    username: account.username,
+    ...(followerCount !== undefined ? { followerCount } : {}),
+    posts: await addViews(config, posts, hasInsightsPermission, fetcher),
+  };
 }

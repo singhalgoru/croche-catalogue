@@ -122,7 +122,7 @@ it('offers the complete original caption from an expandable gallery preview', as
 
 it('shows recent video previews linked to Instagram and the connected account', async () => {
   mocks.fetchInstagramFeed.mockResolvedValue({
-    username: 'luvia', posts: [post], fetchedAt: new Date().toISOString(), stale: false,
+    username: 'luvia', followerCount: 12345, posts: [post], fetchedAt: new Date().toISOString(), stale: false,
   });
   render(<InstagramFeed />);
   const videoLink = await screen.findByRole('link', { name: /View video from @luvia on Instagram/ });
@@ -136,6 +136,7 @@ it('shows recent video previews linked to Instagram and the connected account', 
   expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/from-instagram/');
   expect(followLink.className).toContain('bg-cocoa');
   expect(screen.getByText('@luvia')).toBeTruthy();
+  expect(screen.getByText('12.3K followers')).toBeTruthy();
   const heading = screen.getByRole('heading', { name: 'From Instagram' });
   expect(heading.querySelector('svg')?.parentElement?.className).toContain('#feda75');
   const carouselTrack = screen.getByRole('group', { name: 'From Instagram' });
@@ -157,12 +158,13 @@ it('overlays likes and views on the image with high-contrast icons and counts', 
   });
   render(<InstagramFeed />);
   const postLink = await screen.findByRole('link', { name: /View video from @luvia on Instagram.*12,345 likes.*67,890 views/ });
-  const engagementOverlay = postLink.querySelector('[class*="bg-black/70"]');
-  expect(engagementOverlay?.className).toContain('bg-black/70');
-  expect(engagementOverlay?.textContent).toContain('12.3K');
-  expect(engagementOverlay?.textContent).toContain('67.9K');
-  expect(engagementOverlay?.querySelector('svg')?.getAttribute('class')).toContain('text-rose-400');
-  expect(engagementOverlay?.querySelectorAll('svg')[1]?.getAttribute('class')).toContain('text-amber-100');
+  const [likes, views] = postLink.querySelectorAll('[class*="bg-black/70"]');
+  expect(likes?.className).toContain('bottom-2 left-2');
+  expect(views?.className).toContain('bottom-2 right-2');
+  expect(likes?.textContent).toContain('12.3K');
+  expect(views?.textContent).toContain('67.9K');
+  expect(likes?.querySelector('svg')?.getAttribute('class')).toContain('text-rose-400');
+  expect(views?.querySelector('svg')?.getAttribute('class')).toContain('text-amber-100');
 });
 
 it('tracks feed visibility, post clicks, Follow clicks and Shop clicks', async () => {
@@ -360,12 +362,13 @@ it('labels stale cached posts clearly', async () => {
 it('shows all recent posts in the gallery and tracks its visibility', async () => {
   const posts = Array.from({ length: 8 }, (_, index) => ({ ...post, id: String(index + 1) }));
   mocks.fetchInstagramFeed.mockResolvedValue({
-    username: 'luvia', posts, fetchedAt: new Date().toISOString(), stale: false,
+    username: 'luvia', followerCount: 0, posts, fetchedAt: new Date().toISOString(), stale: false,
   });
   render(<InstagramFeed presentation="gallery" />);
   const gallery = await screen.findByRole('group', { name: 'Recent Instagram posts' });
   expect(gallery.querySelectorAll('a[href*="instagram.com/reel/"]')).toHaveLength(8);
   expect(gallery.className).toContain('grid-cols-2');
+  expect(screen.getByText('0 followers')).toBeTruthy();
   expect(screen.getAllByRole('link', { name: 'Follow Luvia' })).toHaveLength(2);
   await waitFor(() => expect(mocks.trackEvent).toHaveBeenCalledWith('instagram_feed_view', {
     post_count: 8, instagram_username: 'luvia', stale: false, location: 'instagram_page',

@@ -45,7 +45,7 @@ it('rejects malformed feed responses and removes cached posts that have aged out
 
 it('preserves valid engagement and automatic product match data from the cache', () => {
   const result = parseInstagramFeedResponse({
-    username: 'luvia',
+    username: 'luvia', followerCount: 12345,
     posts: [{
       id: '1', permalink: 'https://www.instagram.com/p/a/', previewUrl: 'https://scontent.cdninstagram.com/a.jpg',
       caption: '', mediaType: 'IMAGE', timestamp: new Date(now).toISOString(),
@@ -58,6 +58,10 @@ it('preserves valid engagement and automatic product match data from the cache',
     likesCount: 12, viewsCount: 120, viewsChecked: true,
     productId: 'product-1', productMatchStatus: 'matched',
   });
+  expect(result.followerCount).toBe(12345);
+  expect(() => parseInstagramFeedResponse({
+    username: 'luvia', followerCount: -1, posts: [], fetchedAt: new Date(now).toISOString(), stale: false,
+  }, now)).toThrow('invalid response');
   expect(() => parseInstagramFeedResponse({
     username: 'luvia',
     posts: [{

@@ -17,6 +17,7 @@ export interface InstagramFeedPost {
 
 export interface InstagramFeed {
   username: string;
+  followerCount?: number;
   posts: InstagramFeedPost[];
   fetchedAt: string;
   stale: boolean;
@@ -90,6 +91,7 @@ function parseFeedPost(value: unknown): InstagramFeedPost {
 
 export function parseInstagramFeedResponse(value: unknown, now = Date.now()): InstagramFeed {
   if (!isRecord(value) || typeof value.username !== 'string' || !/^[a-zA-Z0-9._]{1,30}$/.test(value.username)
+    || (value.followerCount !== undefined && (!Number.isSafeInteger(value.followerCount) || (value.followerCount as number) < 0))
     || !Array.isArray(value.posts) || value.posts.length > instagramFeedPostLimit
     || typeof value.fetchedAt !== 'string' || !Number.isFinite(Date.parse(value.fetchedAt))
     || typeof value.stale !== 'boolean') {
@@ -103,6 +105,7 @@ export function parseInstagramFeedResponse(value: unknown, now = Date.now()): In
     .sort((left, right) => Date.parse(right.timestamp) - Date.parse(left.timestamp));
   return {
     username: value.username,
+    ...(value.followerCount !== undefined ? { followerCount: value.followerCount as number } : {}),
     posts,
     fetchedAt: new Date(value.fetchedAt).toISOString(),
     stale: value.stale,
