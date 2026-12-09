@@ -133,7 +133,7 @@ export default function RotatingCarousel({ title, label, children, itemCount, na
         {headerLayout === 'stacked-mobile' && description && <div className="mt-1 text-sm text-cocoa/75">{description}</div>}
       </div>
       <div className={`flex items-center gap-3 ${headerLayout === 'stacked-mobile' ? 'justify-between sm:justify-start' : ''}`}>
-        {viewAll && <a href={viewAll} className={`text-sm font-semibold text-cocoa underline underline-offset-4 ${headerLayout === 'stacked-mobile' ? 'inline-flex min-h-11 shrink-0 items-center sm:min-h-0' : ''}`}>View all</a>}
+        {viewAll && <a href={viewAll} aria-label={`View all: ${title}`} className={`text-sm font-semibold text-cocoa underline underline-offset-4 ${headerLayout === 'stacked-mobile' ? 'inline-flex min-h-11 shrink-0 items-center sm:min-h-0' : ''}`}>View all</a>}
         {headerAction}
         <button type="button" aria-label={paused || reducedMotion ? `Resume ${label} rotation` : `Pause ${label} rotation`}
           disabled={reducedMotion} aria-pressed={paused || reducedMotion} onClick={() => setPaused(current => !current)}

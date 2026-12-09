@@ -20,17 +20,17 @@ export function HomepageCampaignTiles() {
   const tileClass = 'flex min-h-36 flex-col justify-end rounded-2xl border border-cocoa/15 p-5 text-cocoa transition-shadow hover:shadow-md focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa';
   return <section aria-label="Explore gifting and customisation" className="grid gap-3 sm:grid-cols-3">
     <a href={storeContent.giftGuide.path} className={`${tileClass} bg-[#f8dcd2]`}>
-      <span className="text-xs font-bold uppercase tracking-wider text-cocoa/70">Gifting</span>
+      <span className="text-xs font-bold uppercase tracking-wider text-cocoa">Gifting</span>
       <span className="font-heading text-xl font-bold">Festive &amp; wedding gifts</span>
       <span className="text-sm font-bold">Browse the gift guide &rarr;</span>
     </a>
     <a id="bulk-orders" href="/bulk-orders/" className={`${tileClass} scroll-mt-24 bg-[#f6e7b5]`}>
-      <span className="text-xs font-bold uppercase tracking-wider text-cocoa/70">Corporate</span>
+      <span className="text-xs font-bold uppercase tracking-wider text-cocoa">Corporate</span>
       <span className="font-heading text-xl font-bold">Bulk orders &amp; gifting</span>
       <span className="text-sm font-bold">Request a quote &rarr;</span>
     </a>
     <a href={getHomepageCustomisationWhatsAppLink()} target="_blank" rel="noopener noreferrer" className={`${tileClass} bg-[#dfe8d2]`}>
-      <span className="text-xs font-bold uppercase tracking-wider text-cocoa/70">Personal</span>
+      <span className="text-xs font-bold uppercase tracking-wider text-cocoa">Personal</span>
       <span className="font-heading text-xl font-bold">Make it your own</span>
       <span className="text-sm font-bold">Chat on WhatsApp &rarr;</span>
     </a>

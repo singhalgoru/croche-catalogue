@@ -250,7 +250,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
   </a>;
   const accountDetails = <>
     <p className="break-words text-xs text-cocoa sm:text-sm">@{feed?.username ?? 'luviacreations'}</p>
-    {feed?.followerCount !== undefined && <p className="text-xs font-semibold text-cocoa/75">
+    {feed?.followerCount !== undefined && <p className="text-sm font-semibold text-cocoa/75">
       {compactCount(feed.followerCount)} followers
     </p>}
   </>;

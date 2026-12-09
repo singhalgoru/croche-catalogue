@@ -16,6 +16,22 @@ async function contrastAgainst(element: Locator, background: [number, number, nu
   }, background);
 }
 
+test('homepage campaign labels and product variants have readable contrast', async ({ page }) => {
+  await installMockSupabase(page);
+  await page.goto('/');
+  const tiles = page.getByRole('region', { name: 'Explore gifting and customisation' });
+  for (const [label, background] of [
+    ['Gifting', [248, 220, 210]],
+    ['Corporate', [246, 231, 181]],
+    ['Personal', [223, 232, 210]],
+  ] as const) {
+    expect(await contrastAgainst(tiles.getByText(label, { exact: true }), [...background])).toBeGreaterThanOrEqual(4.5);
+  }
+  const product = page.getByRole('article', { name: 'Product: Rose Charm' });
+  await expect(product.getByText('Variant: Rose Pink')).toBeVisible();
+  expect(await contrastAgainst(product.getByText('Variant: Rose Pink'), [253, 237, 201])).toBeGreaterThanOrEqual(4.5);
+});
+
 test.describe('mobile collection loading', () => {
 test.use({ serviceWorkers: 'block' });
 
@@ -872,7 +888,7 @@ test('featured products sit below bestsellers and link to the dedicated pages', 
   await expect(featured.getByRole('button', { name: 'Resume featured product rotation' })).toBeDisabled();
   await expect(featured.getByRole('img').first()).toHaveCSS('object-fit', 'contain');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-  await featured.getByRole('link', { name: 'View all' }).click();
+  await featured.getByRole('link', { name: 'View all: Featured products' }).click();
   await expect(page).toHaveURL(/\/featured\/$/);
   await expect(page.getByRole('heading', { level: 1, name: 'Featured products' })).toBeVisible();
   await expect(page.getByRole('article')).toHaveCount(2);
@@ -1018,7 +1034,7 @@ test('homepage collections auto-rotate in a compact carousel above bestsellers a
   await expect.poll(() => collections.evaluate(element => element.scrollLeft)).toBeGreaterThan(0);
   await expect(collections.locator('img').first()).toHaveCSS('object-fit', 'contain');
   expect(await page.evaluate(() => document.documentElement.scrollWidth > document.documentElement.clientWidth)).toBe(false);
-  await page.getByRole('region', { name: 'Explore collections', exact: true }).getByRole('link', { name: 'View all', exact: true }).click();
+  await page.getByRole('region', { name: 'Explore collections', exact: true }).getByRole('link', { name: 'View all: Explore collections', exact: true }).click();
   await expect(page).toHaveURL(/\/collections\/$/);
 });
 

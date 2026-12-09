@@ -28,7 +28,7 @@ it('preserves server ranking, links to products and supports selection', async (
   render(<Bestsellers products={[product('a'), product('b')]} onSelect={onSelect} />);
   await screen.findByRole('heading', { name: 'Bestsellers' });
   const links = within(screen.getByRole('group', { name: 'Bestsellers' })).getAllByRole('link');
-  expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/bestsellers/');
+  expect(screen.getByRole('link', { name: 'View all: Bestsellers' }).getAttribute('href')).toBe('/bestsellers/');
   expect(links[0].textContent).toContain('Product b');
   expect(links[0].getAttribute('href')).toContain('/p/');
   fireEvent.click(links[0], { ctrlKey: true });

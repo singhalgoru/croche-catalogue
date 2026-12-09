@@ -336,7 +336,7 @@ export default function ProductCard({
               </p>
             )}
             {product.variants.length > 1 && (previewedVariant ?? cartVariant) && (
-              <p className="text-xs text-cocoa/70">Variant: {(previewedVariant ?? cartVariant)?.name}</p>
+              <p className="text-xs text-cocoa">Variant: {(previewedVariant ?? cartVariant)?.name}</p>
             )}
             {minimumOrderQuantity > 1 && (
               <p className="mt-1 text-xs font-semibold text-cocoa/70">

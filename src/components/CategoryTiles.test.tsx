@@ -76,7 +76,7 @@ it('provides manual scrolling, edge controls, reduced-motion support and a view-
   expect(next).toHaveProperty('disabled', true);
   fireEvent.click(previous);
   expect(scrollBy).toHaveBeenLastCalledWith({ left: -400, behavior: 'instant' });
-  expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/collections/');
+  expect(screen.getByRole('link', { name: 'View all: Explore collections' }).getAttribute('href')).toBe('/collections/');
 });
 
 it('glides continuously at 26px per second, loops seamlessly and pauses safely', () => {

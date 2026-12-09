@@ -133,7 +133,7 @@ it('shows recent video previews linked to Instagram and the connected account', 
   expect(videoLink.querySelector('img')?.className).toContain('object-cover');
   const followLink = screen.getByRole('link', { name: 'Follow Luvia' });
   expect(followLink.getAttribute('href')).toBe('https://www.instagram.com/luvia/');
-  expect(screen.getByRole('link', { name: 'View all' }).getAttribute('href')).toBe('/from-instagram/');
+  expect(screen.getByRole('link', { name: 'View all: From Instagram' }).getAttribute('href')).toBe('/from-instagram/');
   expect(followLink.className).toContain('bg-cocoa');
   expect(screen.getByText('@luvia')).toBeTruthy();
   expect(screen.getByText('12.3K followers')).toBeTruthy();
