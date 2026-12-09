@@ -1,6 +1,7 @@
 export { createShiprocketClient } from '../_shared/shiprocket.ts';
 export interface PackageDetails { weight: number; length: number; breadth: number; height: number }
-export interface CourierQuote { id: number; name: string; charge: number; days: number | null; recommended: boolean }
+export interface CourierQuote { id: number; name: string; charge: number; days: number | null; recommended: boolean;
+  serviceCode?: string; mode?: 'AIR' | 'SURFACE'; commodityId?: string }
 export const record = (value: unknown): Record<string, unknown> => {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid Shiprocket response.');
   return value as Record<string, unknown>;

@@ -1,10 +1,24 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import CustomerOrders from './CustomerOrders';
 import { fetchCustomerOrders, hideCancelledLiveOrder, updateOrderFulfilment, setCustomerOrderHidden } from '../services/customer';
 import type { CustomerOrder } from '../types/customer';
+import { compareSampleShippingRates, requestOrderShipping, type ShippingState } from '../services/orderShipping';
+import { fetchManagedProducts } from '../services/products';
+import { mockNativeDialog } from './admin/dialogTestSupport';
+import { listStandaloneShipments } from '../services/standaloneShipping';
 
 vi.mock('../services/customer', () => ({ fetchCustomerOrders: vi.fn(), hideCancelledLiveOrder: vi.fn(), updateOrderFulfilment: vi.fn(), setCustomerOrderHidden: vi.fn() }));
+vi.mock('../services/orderShipping',async importOriginal => ({
+  ...await importOriginal<typeof import('../services/orderShipping')>(),
+  compareSampleShippingRates: vi.fn(),requestOrderShipping: vi.fn(),
+}));
+vi.mock('../services/products',async importOriginal => ({
+  ...await importOriginal<typeof import('../services/products')>(),fetchManagedProducts: vi.fn(),
+}));
+vi.mock('../services/standaloneShipping',async importOriginal => ({
+  ...await importOriginal<typeof import('../services/standaloneShipping')>(),listStandaloneShipments: vi.fn(),
+}));
 const order: CustomerOrder = {
   id: 'order-1', reference: 'LUV-ORDER1', status: 'paid', createdAt: '2026-10-10T12:00:00Z',
   paidAt: '2026-10-10T12:10:00Z', customerName: 'Buyer', deliveryPincode: '110001',
@@ -16,6 +30,54 @@ beforeEach(() => {
   vi.mocked(hideCancelledLiveOrder).mockReset().mockResolvedValue();
   vi.mocked(updateOrderFulfilment).mockReset();
   vi.mocked(setCustomerOrderHidden).mockReset().mockResolvedValue();
+  vi.mocked(fetchManagedProducts).mockReset().mockResolvedValue([]);
+  vi.mocked(compareSampleShippingRates).mockReset();
+  vi.mocked(requestOrderShipping).mockReset();
+  vi.mocked(listStandaloneShipments).mockReset().mockResolvedValue([]);
+});
+it('hands a sample courier to an eligible paid order without booking the sample rate',async () => {
+  const restoreDialog = mockNativeDialog();
+  try {
+    const fulfilment = { status: 'confirmed' as const,courierName: '',trackingNumber: '',trackingUrl: '',updatedAt: null };
+    const state: ShippingState = { parcel: null,quotes: [],quotedAt: null,shipmentId: null,awb: null,courierName: null,
+      labelUrl: null,pickupRequested: false,reviewRequired: false,busy: false,lastError: null,
+      trackingStatus: null,syncedAt: null,fulfilment };
+    vi.mocked(requestOrderShipping).mockResolvedValue(state);
+    vi.mocked(compareSampleShippingRates).mockResolvedValue([
+      { provider: 'dtdc',quotes: [{ id: 1,name: 'SMART EXPRESS',charge: 99,days: null,recommended: false,mode: 'AIR' }],error: null },
+    ]);
+    const load = vi.fn().mockResolvedValue([
+      { ...order,fulfilment },
+      { ...order,id: 'unpaid',reference: 'UNPAID',status: 'link_created',fulfilment },
+      { ...order,id: 'shipped',reference: 'SHIPPED',fulfilment: { ...fulfilment,status: 'shipped' } },
+    ]);
+    render(<CustomerOrders loadOrders={load} admin />);
+    fireEvent.click(screen.getByRole('button',{ name: 'Online orders' }));
+    await screen.findByRole('article',{ name: 'Order LUV-ORDER1' });
+    fireEvent.click(screen.getByText('Compare sample shipping rates'));
+    for (const [label,value] of [['Delivery pincode','110001'],['Declared invoice value (₹)','1000'],
+      ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10']]) {
+      fireEvent.change(screen.getByLabelText(label),{ target: { value } });
+    }
+    fireEvent.click(screen.getByRole('button',{ name: 'Compare rates' }));
+    fireEvent.click(await screen.findByRole('button',{ name: 'Book SMART EXPRESS via dtdc' }));
+    const dialog = screen.getByRole('dialog',{ name: 'Book SMART EXPRESS' });
+    const select = within(dialog).getByLabelText('Paid online order');
+    expect(within(select).getByRole('option',{ name: /LUV-ORDER1/ })).toBeTruthy();
+    expect(within(select).queryByRole('option',{ name: /UNPAID|SHIPPED/ })).toBeNull();
+    expect(requestOrderShipping).not.toHaveBeenCalled();
+    fireEvent.change(select,{ target: { value: 'order-1' } });
+    fireEvent.click(within(dialog).getByRole('button',{ name: 'Manage courier shipping' }));
+    await within(dialog).findByLabelText('Shipment commodity');
+    expect(requestOrderShipping).toHaveBeenCalledOnce();
+    expect(requestOrderShipping).toHaveBeenCalledWith('order-1','status',{});
+    expect((within(dialog).getByLabelText('Shipping partner') as HTMLSelectElement).value).toBe('dtdc');
+    expect(within(dialog).queryByRole('button',{ name: /^Book SMART EXPRESS/ })).toBeNull();
+    fireEvent.click(within(dialog).getByRole('button',{ name: 'Create standalone shipment' }));
+    const standalone = await screen.findByRole('dialog',{ name: 'Standalone prepaid shipments' });
+    expect((within(standalone).getByLabelText('Shipping partner') as HTMLSelectElement).value).toBe('dtdc');
+    expect(requestOrderShipping).toHaveBeenCalledOnce();
+  } finally { cleanup(); restoreDialog(); }
 });
 it('shows DTDC sandbox controls only in admin orders', async () => {
   const { unmount } = render(<CustomerOrders />);

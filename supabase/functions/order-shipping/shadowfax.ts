@@ -5,7 +5,8 @@ const object = (value: unknown): Record<string, unknown> => {
   return value as Record<string, unknown>;
 };
 
-export function shadowfaxConfig(env: (key: string) => string | undefined, stagingCheck = false) {
+export function shadowfaxConfig(env: (key: string) => string | undefined, stagingCheck = false):
+  { token: string; pin: string; supply: 'regular' | 'surface'; environment: 'staging' | 'production' } {
   const token = env(stagingCheck ? 'SHADOWFAX_STAGING_API_TOKEN' : 'SHADOWFAX_API_TOKEN')?.trim();
   if (stagingCheck && !token) throw new Error('Set SHADOWFAX_STAGING_API_TOKEN before checking Shadowfax staging.');
   const pin = env('SHADOWFAX_PICKUP_PINCODE')?.trim();

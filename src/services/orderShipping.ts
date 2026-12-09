@@ -88,29 +88,10 @@ function validState(value: unknown): value is ShippingState {
 export interface SampleRateResult {
   provider: 'shiprocket' | 'delhivery' | 'shadowfax' | 'dtdc'; quotes: ShippingQuote[]; error: string | null;
 }
-export async function compareSampleShippingRates(pincode: string, parcel: ShippingPackage,
-  invoiceValue: number, dtdcMode: 'AIR' | 'SURFACE'): Promise<SampleRateResult[]> {
+export async function invokeShipping(body: Record<string, unknown>): Promise<unknown> {
   const db = await loadSupabase();
   if (!db) throw new Error('Shipping requires an online connection.');
-  const { data,error } = await db.functions.invoke('order-shipping',{ body: {
-    action: 'sample-rates',pincode,parcel,invoiceValue,dtdcMode,includeShadowfax: true,
-  } });
-  if (error) throw new Error(await getImageStorageErrorMessage(error));
-  if (object(data) && typeof data.error === 'string') throw new Error(data.error);
-  if (!object(data) || !Array.isArray(data.providers) || data.providers.length !== 4
-    || !data.providers.every((item: unknown, index: number) => object(item)
-      && item.provider === ['shiprocket','delhivery','shadowfax','dtdc'][index]
-      && validQuotes(item.quotes) && nullableString(item.error))) throw new Error('Invalid sample shipping rates response.');
-  return data.providers;
-}
-export async function requestOrderShipping(orderId: string, action: 'status' | 'quote' | 'book' | 'label' | 'pickup' | 'pickup-resolve' | 'sync',
-  options: { parcel?: ShippingPackage; courierId?: number; quotedAt?: string; readyToShip?: boolean; commodityId?: string;
-    provider?: 'shiprocket' | 'delhivery' | 'shadowfax' | 'dtdc'; dtdcMode?: 'AIR' | 'SURFACE';
-    pickupDate?: string; pickupTime?: string; packageCount?: number;
-    pickupId?: string; confirmed?: boolean } = {}): Promise<ShippingState> {
-  const db = await loadSupabase();
-  if (!db) throw new Error('Shipping requires an online connection.');
-  const { data,error } = await db.functions.invoke('order-shipping',{ body: { orderId,action,...options } });
+  const { data,error } = await db.functions.invoke('order-shipping',{ body });
   if (error) {
     const text = await getImageStorageErrorMessage(error);
     let reviewRequired: boolean | undefined;
@@ -123,6 +104,25 @@ export async function requestOrderShipping(orderId: string, action: 'status' | '
     throw new ShippingRequestError(text,reviewRequired);
   }
   if (object(data) && typeof data.error === 'string') throw new Error(data.error);
+  return data;
+}
+export async function compareSampleShippingRates(pincode: string, parcel: ShippingPackage,
+  invoiceValue: number, dtdcMode: 'AIR' | 'SURFACE'): Promise<SampleRateResult[]> {
+  const data = await invokeShipping({
+    action: 'sample-rates',pincode,parcel,invoiceValue,dtdcMode,includeShadowfax: true,
+  });
+  if (!object(data) || !Array.isArray(data.providers) || data.providers.length !== 4
+    || !data.providers.every((item: unknown, index: number) => object(item)
+      && item.provider === ['shiprocket','delhivery','shadowfax','dtdc'][index]
+      && validQuotes(item.quotes) && nullableString(item.error))) throw new Error('Invalid sample shipping rates response.');
+  return data.providers;
+}
+export async function requestOrderShipping(orderId: string, action: 'status' | 'quote' | 'book' | 'label' | 'pickup' | 'pickup-resolve' | 'sync',
+  options: { parcel?: ShippingPackage; courierId?: number; quotedAt?: string; readyToShip?: boolean; commodityId?: string;
+    provider?: 'shiprocket' | 'delhivery' | 'shadowfax' | 'dtdc'; dtdcMode?: 'AIR' | 'SURFACE';
+    pickupDate?: string; pickupTime?: string; packageCount?: number;
+    pickupId?: string; confirmed?: boolean } = {}): Promise<ShippingState> {
+  const data = await invokeShipping({ orderId,action,...options });
   if (!validState(data)) throw new Error('Invalid shipping response. Refresh shipping status before retrying.');
   return data;
 }

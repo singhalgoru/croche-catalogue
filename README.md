@@ -14,7 +14,7 @@ an India-based handmade crochet brand.
 - Manage live payment availability and offer WhatsApp ordering when online payments are unavailable.
 - Review verified payment references and verification times in admin online orders.
 - Test CCAvenue, PhonePe, Cashfree and Easebuzz hosted checkouts separately in admin sandboxes when configured.
-- Compare DTDC shipping rates and explicitly approve eligible shipments in admin; pickup is arranged with DTDC.
+- Compare courier rates and explicitly approve prepaid online-order or standalone shipments in admin; print courier labels for booked parcels.
 - Choose a homepage spotlight product and wording, or show the latest available product automatically.
 - Reuse saved material and supplier names when recording purchases.
 - Discover Luvia products on Pinterest.

@@ -4,6 +4,70 @@ import { goToAdminSection } from './adminNavigation';
 import type { CustomerOrder } from '../src/types/customer';
 import type { ShippingState } from '../src/services/orderShipping';
 
+test('admin books a standalone prepaid parcel and downloads its waybill',async ({ page }) => {
+  await installMockSupabase(page);
+  const actions: string[] = [];
+  let shipment: Record<string, unknown> | null = null;
+  await page.route('**/functions/v1/order-shipping',async route => {
+    const body = route.request().postDataJSON();
+    actions.push(body.action);
+    if (body.action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
+    if (body.action === 'standalone-create') {
+      expect(body.provider).toBe('dtdc');
+      expect(body.items).toEqual([{ name: 'Toy',sku: 'TOY-1',quantity: 2,unitPrice: 125.25,gstPercent: 5 }]);
+      shipment = { id: body.shipmentId,reference: 'LUV-S-TEST',address: body.address,provider: 'dtdc',
+        dtdcMode: 'AIR',commodityId: '37',parcel: body.parcel,subtotal: 250.5,
+        items: [{ product_name: 'Toy',variant_id: 'TOY-1',quantity: 2,unit_price_paise: 12525,line_total_paise: 25050,
+          seller_sales: [{ quantity: 2,gst_percent: 5 }] }],quotes: [],quotedAt: null,courierName: null,
+        shipmentId: null,providerOrderId: null,awb: null,labelUrl: null,busy: false,reviewRequired: false,
+        lastError: null,createdAt: new Date().toISOString() };
+    } else if (body.action === 'standalone-quote') {
+      shipment = { ...shipment,quotedAt: new Date().toISOString(),
+        quotes: [{ id: 1,name: 'SMART EXPRESS',charge: 166.38,days: null,recommended: false }] };
+    } else if (body.action === 'standalone-book') {
+      expect(body).toMatchObject({ courierId: 1,readyToShip: true,quotedAt: shipment?.quotedAt });
+      shipment = { ...shipment,awb: 'AWB123',courierName: 'SMART EXPRESS' };
+    } else if (body.action === 'standalone-label') {
+      shipment = { ...shipment,labelPdf: Buffer.from('%PDF-test').toString('base64') };
+    } else throw new Error(`Unexpected shipping action: ${body.action}`);
+    return route.fulfill({ json: shipment });
+  });
+  await page.goto('./#admin');
+  await page.getByLabel('Email',{ exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
+  await goToAdminSection(page,'Orders');
+  const panel = page.getByRole('region',{ name: 'Online orders',exact: true });
+  await panel.getByRole('button',{ name: 'Online orders',exact: true }).click();
+  await panel.getByRole('button',{ name: 'Standalone prepaid shipments' }).click();
+  const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
+  await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
+  await dialog.getByLabel('Shipping partner').selectOption('dtdc');
+  await dialog.getByLabel('Shipment commodity').selectOption('37');
+  for (const [label,value] of [
+    ['Recipient name','Buyer'],['Recipient phone','9876543210'],['Recipient email','buyer@example.test'],
+    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Delivery pincode','110001'],
+    ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10'],
+    ['Product name for item 1','Toy'],['SKU for item 1','TOY-1'],['Quantity for item 1','2'],
+    ['Unit price (₹) for item 1','125.25'],['GST (%) for item 1','5'],
+  ]) await dialog.getByLabel(label,{ exact: true }).fill(value);
+  await expect(dialog.getByText('Declared invoice value: ₹250.50')).toBeVisible();
+  await dialog.getByRole('button',{ name: 'Save draft' }).click();
+  await expect(dialog.getByText(/LUV-S-TEST/)).toBeVisible();
+  await dialog.getByRole('button',{ name: 'Check available couriers' }).click();
+  await dialog.getByLabel('Approve courier').selectOption('1');
+  const book = dialog.getByRole('button',{ name: /Book SMART EXPRESS · ₹166\.38/ });
+  await expect(book).toBeDisabled();
+  await dialog.getByRole('checkbox',{ name: /I approve this courier/ }).check();
+  await book.click();
+  await expect(dialog.getByText(/AWB: AWB123/)).toBeVisible();
+  await dialog.getByRole('button',{ name: 'Generate waybill' }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await dialog.getByRole('button',{ name: 'Download waybill PDF' }).click();
+  expect((await downloadPromise).suggestedFilename()).toBe('AWB123-label.pdf');
+  expect(actions.filter(action => action === 'standalone-book')).toHaveLength(1);
+});
+
 test('admin approves a packed parcel before booking, then generates a label, requests pickup and syncs tracking',async ({ page }) => {
   await installMockSupabase(page);
   const fulfilment = { status: 'confirmed' as const,courierName: '',trackingNumber: '',trackingUrl: '',updatedAt: null };
@@ -172,6 +236,7 @@ test('admin compares a sample parcel without creating an order',async ({ page })
   await page.route('**/rest/v1/rpc/get_admin_live_orders',route => route.fulfill({ json: [] }));
   await page.route('**/functions/v1/order-shipping',async route => {
     expect(route.request().postDataJSON()).toEqual({ action: 'sample-rates',pincode: '110001',includeShadowfax: true,
+      invoiceValue: 349,dtdcMode: 'AIR',
       parcel: { weight: 1,length: 27,breadth: 20,height: 14 } });
     await route.fulfill({ json: { providers: [
       { provider: 'shiprocket',quotes: [
@@ -180,6 +245,7 @@ test('admin compares a sample parcel without creating an order',async ({ page })
       ],error: null },
       { provider: 'delhivery',quotes: [{ id: 1,name: 'Delhivery Surface',charge: 90,days: 5,recommended: false }],error: null },
       { provider: 'shadowfax',quotes: [{ id: 1,name: 'Shadowfax',charge: 81.42,days: null,recommended: false }],error: null },
+      { provider: 'dtdc',quotes: [],error: null },
     ] } });
   });
   await page.goto('./#admin');

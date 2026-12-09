@@ -37,6 +37,7 @@ type Result = { data: unknown; error: { message: string } | null };
 let shipping: Record<string, unknown> | null;
 let warehousePickup: Record<string, unknown> | null;
 let currentOrder: typeof order;
+let standalone: Record<string, unknown> | null;
 let updates: Record<string, unknown>[];
 let failSave: boolean;
 let claimError: boolean;
@@ -48,6 +49,7 @@ class Query {
   select() { return this; } eq() { return this; } is() { return this; } not() { return this; } neq() { return this; }
   gt() { return this; } or() { return this; } order() { return this; }
   limit() { this.many=true; return this; }
+  range() { this.many=true; return this; }
   update(changes: Record<string, unknown>) { this.changes=changes; return this; }
   async result(): Promise<Result> {
     if (this.changes) {
@@ -57,10 +59,15 @@ class Query {
         warehousePickup = { ...warehousePickup,...this.changes };
         return { data: { id: warehousePickup.id },error: null };
       }
+      if (this.table === 'standalone_shipments') {
+        standalone = { ...standalone,...this.changes };
+        return { data: { id },error: null };
+      }
       shipping = { ...shipping,...this.changes };
       return { data: { order_id: id },error: null };
     }
-    return { data: this.table === 'payment_orders' ? currentOrder
+    return { data: this.table === 'standalone_shipments' ? (this.many ? standalone ? [standalone] : [] : standalone)
+      : this.table === 'payment_orders' ? currentOrder
       : this.table === 'seller_orders' ? { packaging_cost: 10 }
       : this.table === 'payment_order_items' ? [{ product_name: 'Rose',variant_name: 'Pink',variant_id: 'variant',quantity: 1,unit_price_paise: 50000,
         line_total_paise: 50000,seller_sales: [{ quantity: 1,gst_percent: 5,material_cost: 100,labour_cost: 50,
@@ -78,7 +85,7 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
-  vi.clearAllMocks(); currentOrder={ ...order }; updates=[]; failSave=false; claimError=false; jobs=[]; warehousePickup=null;
+  vi.clearAllMocks(); currentOrder={ ...order }; updates=[]; failSave=false; claimError=false; jobs=[]; warehousePickup=null; standalone=null;
   environment = { SUPABASE_URL: 'https://example.test',SUPABASE_ANON_KEY: 'anon',SUPABASE_SERVICE_ROLE_KEY: 'service',
     DTDC_RATE_API_ENABLED: 'true',
     SHIPROCKET_EMAIL: 'api@example.test',SHIPROCKET_PASSWORD: 'fixture',SHIPROCKET_PICKUP_PINCODE: '110001',
@@ -92,6 +99,23 @@ beforeEach(() => {
   from.mockImplementation((table: string) => new Query(table));
   shadowfaxClient.mockReturnValue(shadowfaxApi);
   rpc.mockImplementation(async (name: string,args: Record<string, unknown>) => {
+    if (name === 'create_standalone_shipping') {
+      standalone = { id: args.p_id,reference: 'LUV-S-TEST',created_at: quotedAt,delivery_details: args.p_address,
+        items: args.p_items,subtotal_paise: args.p_subtotal,package: args.p_package,provider: args.p_provider,
+        dtdc_mode: args.p_mode,commodity_id: args.p_commodity,quotes: [],quoted_at: null };
+    }
+    if (name === 'save_standalone_shipping_quote' && standalone) {
+      standalone = { ...standalone,quotes: args.p_quotes,quoted_at: quotedAt };
+    }
+    if (name === 'claim_standalone_shipping') {
+      if (!standalone || standalone.operation || standalone.review_required || standalone.awb || standalone.shipment_id) {
+        return { data: null,error: { message: 'Shipment already exists or needs reconciliation.' } };
+      }
+      const quote = (standalone.quotes as { id: number; name: string; charge: number }[]).find(q => q.id === args.p_courier_id);
+      if (!quote || args.p_quoted_at !== standalone.quoted_at) return { data: null,error: { message: 'Invalid quote.' } };
+      standalone = { ...standalone,operation: args.p_operation,courier_id: quote.id,courier_name: quote.name,approved_charge: quote.charge };
+      return { data: standalone,error: null };
+    }
     if (name === 'claim_delhivery_pickup') {
       if (warehousePickup) return { data: null,error: { message: 'This warehouse already has an open pickup request.' } };
       warehousePickup = { id: args.p_id,pickup_date: args.p_date,pickup_time: args.p_time,package_count: args.p_count,
@@ -145,6 +169,116 @@ it('requires verified admin MFA and rejects unauthorized worker calls',async () 
   expect((await handle(book())).status).toBe(403);
   expect((await handle(request({ action: 'sync-due' }))).status).toBe(401);
   expect(api).not.toHaveBeenCalled(); expect(from).not.toHaveBeenCalled();
+});
+const standaloneCreate = () => request({ action: 'standalone-create',shipmentId: id,provider: 'shiprocket',
+  address: order.delivery_details,parcel,items: [{ name: 'Rose',sku: 'ROSE-1',quantity: 2,unitPrice: 250,gstPercent: 5 }] });
+it('creates, requotes and books a separate prepaid shipment without accessing payment orders',async () => {
+  expect((await handle(standaloneCreate())).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  const response = await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 10,quotedAt,readyToShip: true }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toMatchObject({ reference: 'LUV-S-TEST',awb: 'AWB123',subtotal: 500 });
+  expect(from.mock.calls.some(([table]) => table === 'payment_orders')).toBe(false);
+  expect(api).toHaveBeenCalledWith('/orders/create/adhoc',expect.objectContaining({
+    order_id: 'LUV-S-TEST',payment_method: 'Prepaid',sub_total: 500,
+    order_items: [expect.objectContaining({ sku: 'ROSE-1',units: 2,selling_price: 250 })],
+  }));
+  expect((await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 10,quotedAt,readyToShip: true }))).status).toBe(400);
+  expect(api.mock.calls.filter(([path]) => path === '/orders/create/adhoc')).toHaveLength(1);
+});
+it('does not book a standalone shipment when the approved rate rises',async () => {
+  await handle(standaloneCreate());
+  await handle(request({ action: 'standalone-quote',shipmentId: id }));
+  api.mockResolvedValueOnce({ data: { recommended_courier_company_id: 10,available_courier_companies: [
+    { courier_company_id: 10,courier_name: 'Courier',rate: 100,estimated_delivery_days: '3' },
+  ] } });
+  const response = await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 10,quotedAt,readyToShip: true }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toMatch(/price changed/);
+  expect(api.mock.calls.some(([path]) => path === '/orders/create/adhoc')).toBe(false);
+});
+it('blocks repeat standalone booking after ambiguous provider creation',async () => {
+  await handle(standaloneCreate());
+  await handle(request({ action: 'standalone-quote',shipmentId: id }));
+  api.mockImplementation(async (path: string) => {
+    if (path.startsWith('/courier/serviceability')) return { data: { available_courier_companies: [
+      { courier_company_id: 10,courier_name: 'Courier',rate: 85,estimated_delivery_days: '3' },
+    ] } };
+    if (path === '/orders/create/adhoc') return { order_id: 111,shipment_id: 222 };
+    throw new Error('Provider timed out');
+  });
+  const body = { action: 'standalone-book',shipmentId: id,courierId: 10,quotedAt,readyToShip: true };
+  const response = await handle(request(body));
+  expect(response.status).toBe(400);
+  expect(await response.json()).toMatchObject({ reviewRequired: true });
+  expect(standalone).toMatchObject({ provider_order_id: 111,shipment_id: 222,review_required: true });
+  expect((await handle(request(body))).status).toBe(400);
+  expect(api.mock.calls.filter(([path]) => path === '/orders/create/adhoc')).toHaveLength(1);
+});
+it('books DTDC standalone shipments with the selected commodity and returns a PDF waybill',async () => {
+  configureDtdc();
+  environment.DTDC_BOOKING_ENABLED = 'true';
+  const create = { action: 'standalone-create',shipmentId: id,provider: 'dtdc',dtdcMode: 'SURFACE',commodityId: '37',
+    address: order.delivery_details,parcel,items: [{ name: 'Toy',sku: 'TOY-1',quantity: 2,unitPrice: 125.25,gstPercent: null }] };
+  expect((await handle(request(create))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  const response = await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 1,quotedAt,readyToShip: true }));
+  expect(response.status).toBe(200);
+  expect(dtdcBook).toHaveBeenCalledWith({ consignments: [expect.objectContaining({
+    customer_reference_number: 'LUV-S-TEST',commodity_id: '37',service_type_id: 'B2C SMART EXPRESS',
+    declared_value: '250.5',cod_amount: '0',
+  })] });
+  const label = await handle(request({ action: 'standalone-label',shipmentId: id }));
+  expect(label.status).toBe(200);
+  expect(await label.json()).toMatchObject({ awb: 'DT123456',labelPdf: btoa('%PDF-test') });
+});
+it('books a standalone Delhivery shipment and generates its waybill link',async () => {
+  delhiveryApi.mockImplementation(async (path: string) => {
+    if (path.startsWith('/c/api/pin-codes')) return { delivery_codes: [{ postal_code: { pin: 110001,pre_paid: 'Y' } }] };
+    if (path.startsWith('/api/kinko')) return [{ total_amount: 85 }];
+    if (path.startsWith('/api/dc/expected_tat')) return { success: true,data: { tat: 4 } };
+    if (path === '/api/cmu/create.json') return { success: true,packages: [
+      { status: 'Success',serviceable: true,refnum: 'LUV-S-TEST',waybill: '1234567890' },
+    ] };
+    if (path.startsWith('/api/p/packing_slip')) return { packages: [{ wbn: '1234567890',pdf_download_link: 'https://labels.example/waybill.pdf' }] };
+    throw new Error('Unexpected Delhivery endpoint');
+  });
+  const create = { action: 'standalone-create',shipmentId: id,provider: 'delhivery',address: order.delivery_details,
+    parcel,items: [{ name: 'Toy',sku: 'TOY-1',quantity: 1,unitPrice: 500,gstPercent: null }] };
+  await handle(request(create));
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 1,quotedAt,readyToShip: true }))).status).toBe(200);
+  const label = await handle(request({ action: 'standalone-label',shipmentId: id }));
+  expect(await label.json()).toMatchObject({ awb: '1234567890',labelUrl: 'https://labels.example/waybill.pdf' });
+});
+it('uses actual standalone item GST and SKU for a Shadowfax prepaid booking',async () => {
+  Object.assign(environment,{ SHADOWFAX_API_TOKEN: 'fixture',SHADOWFAX_PICKUP_PINCODE: '110001',
+    SHADOWFAX_SUPPLY_CHAIN: 'regular',SHADOWFAX_ENVIRONMENT: 'production',SHADOWFAX_BOOKING_ENABLED: 'true',
+    SHADOWFAX_PICKUP_NAME: 'Shop',SHADOWFAX_PICKUP_PHONE: '9876543210',SHADOWFAX_PICKUP_ADDRESS: 'Pickup Road',
+    SHADOWFAX_PICKUP_CITY: 'Delhi' });
+  shadowfaxApi.mockImplementation(async (path: string) => {
+    if (path.includes('service=seller_pickup')) return [{ code: 110001,services: ['Marketplace'] }];
+    if (path.includes('service=seller_delivery')) return [{ code: 110001,services: ['RTS'] }];
+    if (path.includes('service=customer_delivery')) return [{ code: 110001,services: ['Regular'] }];
+    if (path.includes('rate_calculator')) return { message: 'Success',zone: 'A',shipping_rate: '70.00',gst: '12.60' };
+    if (path === '/v3/clients/orders/') return { message: 'Success',data: { client_order_id: 'LUV-S-TEST',awb_number: 'SF123' } };
+    throw new Error('Unexpected Shadowfax endpoint');
+  });
+  const create = { action: 'standalone-create',shipmentId: id,provider: 'shadowfax',address: order.delivery_details,
+    parcel,items: [{ name: 'Toy',sku: 'TOY-1',quantity: 2,unitPrice: 105,gstPercent: 5 }] };
+  await handle(request(create));
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 1,quotedAt,readyToShip: true }))).status).toBe(200);
+  expect(shadowfaxApi).toHaveBeenCalledWith('/v3/clients/orders/',expect.objectContaining({
+    order_details: expect.objectContaining({ client_order_id: 'LUV-S-TEST',product_value: 200,payment_mode: 'prepaid',cod_amount: 0 }),
+    product_details: [expect.objectContaining({ sku_id: 'TOY-1',price: 105,additional_details: { quantity: 2 } })],
+  }));
+});
+it('requires admin MFA before accessing standalone shipments',async () => {
+  permission.mockResolvedValueOnce({ data: false,error: null });
+  expect((await handle(standaloneCreate())).status).toBe(403);
+  expect(rpc).not.toHaveBeenCalled();
+  expect(from).not.toHaveBeenCalled();
 });
 it('rejects malformed and unsupported requests',async () => {
   expect((await handle(request({ action: 'book',orderId: 'bad' }))).status).toBe(400);

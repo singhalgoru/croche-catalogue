@@ -25,6 +25,23 @@ it('loads on demand and never books immediately after payment',() => {
   expect(requestOrderShipping).not.toHaveBeenCalled();
   expect(screen.queryByLabelText('Packed weight (kg)')).toBeNull();
 });
+it('rechecks the selected sample courier for the paid order before permitting approval',async () => {
+  const liveQuote: ShippingState = { ...quoted,provider: 'dtdc',quotes: [
+    { id: 1,name: 'B2C SMART EXPRESS',charge: 120,days: null,recommended: false,serviceCode: 'D71',mode: 'AIR',commodityId: '37' },
+  ] };
+  vi.mocked(requestOrderShipping).mockResolvedValueOnce(initial).mockResolvedValueOnce(liveQuote);
+  render(<OrderShippingPanel orderId="order" fulfilment={fulfilment} items={[]} onSaved={saved}
+    initialSelection={{ provider: 'dtdc',courierId: 1,mode: 'AIR' }} />);
+  fireEvent.click(screen.getByRole('button',{ name: 'Manage courier shipping' }));
+  await screen.findByLabelText('Shipment commodity');
+  for (const [label,value] of [['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10'],
+    ['Shipment commodity','37']]) fireEvent.change(screen.getByLabelText(label),{ target: { value } });
+  fireEvent.click(screen.getByRole('button',{ name: 'Check available couriers' }));
+  await screen.findByRole('option',{ name: /B2C SMART EXPRESS/ });
+  expect(requestOrderShipping).toHaveBeenLastCalledWith('order','quote',expect.objectContaining({ provider: 'dtdc',commodityId: '37' }));
+  expect((screen.getByLabelText('Approve courier') as HTMLSelectElement).value).toBe('1');
+  expect(screen.getByRole('button',{ name: /Book B2C SMART EXPRESS/ }).hasAttribute('disabled')).toBe(true);
+});
 it('prefills editable package suggestions but requires confirmation of the guessed weight',async () => {
   vi.mocked(requestOrderShipping).mockResolvedValueOnce(initial);
   render(<OrderShippingPanel orderId="order" fulfilment={fulfilment} items={[
@@ -128,6 +145,37 @@ it('supports label, pickup and tracking without marking AWB creation as shipped'
   } });
   fireEvent.click(screen.getByRole('button',{ name: 'Sync courier tracking' }));
   await waitFor(() => expect(saved).toHaveBeenCalledWith(expect.objectContaining({ status: 'shipped' }),expect.any(String)));
+});
+it('generates and downloads a DTDC waybill PDF for a confirmed booking',async () => {
+  const booked: ShippingState = { ...quoted,provider: 'dtdc',awb: 'D76504485',courierName: 'DTDC' };
+  await open(booked);
+  expect(screen.queryByRole('button',{ name: 'Download shipping label' })).toBeNull();
+  vi.mocked(requestOrderShipping).mockResolvedValueOnce({ ...booked,labelPdf: btoa('%PDF-test') });
+  fireEvent.click(screen.getByRole('button',{ name: 'Generate label' }));
+  const download = await screen.findByRole('button',{ name: 'Download shipping label' });
+  expect(requestOrderShipping).toHaveBeenLastCalledWith('order','label',{});
+  const createObjectURL = vi.fn((_blob: Blob) => 'blob:waybill');
+  const revokeObjectURL = vi.fn((_url: string) => {});
+  const click = vi.spyOn(HTMLAnchorElement.prototype,'click').mockImplementation(function (this: HTMLAnchorElement) {
+    expect(this.href).toBe('blob:waybill');
+    expect(this.download).toBe('D76504485-label.pdf');
+  });
+  vi.stubGlobal('URL',class extends URL {
+    static createObjectURL = createObjectURL;
+    static revokeObjectURL = revokeObjectURL;
+  });
+  try {
+    fireEvent.click(download);
+    expect(click).toHaveBeenCalledOnce();
+    expect(createObjectURL).toHaveBeenCalledOnce();
+    const pdf = createObjectURL.mock.calls[0][0] as Blob;
+    expect(pdf.type).toBe('application/pdf');
+    expect(pdf.size).toBe(9);
+    await waitFor(() => expect(revokeObjectURL).toHaveBeenCalledWith('blob:waybill'));
+  } finally {
+    click.mockRestore();
+    vi.unstubAllGlobals();
+  }
 });
 it('switches providers only after a new quote and schedules warehouse pickups in the same panel',async () => {
   await open(quoted);

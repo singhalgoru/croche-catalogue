@@ -1,15 +1,39 @@
 import { useState } from 'react';
-import { compareSampleShippingRates, type SampleRateResult } from '../../services/orderShipping';
+import { compareSampleShippingRates, type SampleRateResult, type ShippingQuote } from '../../services/orderShipping';
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
-import { formatINR } from '../../utils/currency';
+import { formatINRExact } from '../../utils/currency';
+import { getVariantPrice } from '../../utils/productPrice';
 import { packagingSuggestion } from './packagingSuggestions';
 
-type SampleItem = { id: string; productName: string; quantity: string };
+type SampleProduct = ManagedProduct;
+type SampleItem = { product: SampleProduct; variantId: string; quantity: string };
 
-export default function SampleShippingRates() {
+function itemPrice(item: SampleItem) {
+  const variant = item.product.variants.find(candidate => candidate.id === item.variantId);
+  return getVariantPrice(item.product,variant);
+}
+
+function invoiceValue(items: SampleItem[]): string {
+  if (!items.length) return '';
+  let totalPaise = 0;
+  for (const item of items) {
+    const price = itemPrice(item);
+    const quantity = Number(item.quantity);
+    if (!/^[1-9]\d*$/.test(item.quantity) || !Number.isSafeInteger(quantity)
+      || price === null || !Number.isFinite(price) || price <= 0) return '';
+    const pricePaise = Math.round(price * 100);
+    totalPaise += pricePaise * quantity;
+    if (!Number.isSafeInteger(pricePaise) || !Number.isSafeInteger(totalPaise)) return '';
+  }
+  return String(totalPaise / 100);
+}
+
+export default function SampleShippingRates({ onBook }: {
+  onBook?: (provider: SampleRateResult['provider'],quote: ShippingQuote) => void;
+}) {
   const [values,setValues] = useState({ pincode: '',invoiceValue: '',dtdcMode: 'AIR' as 'AIR' | 'SURFACE',
     weight: '',length: '',breadth: '',height: '' });
-  const [products,setProducts] = useState<Pick<ManagedProduct,'id' | 'name'>[] | null>(null);
+  const [products,setProducts] = useState<SampleProduct[] | null>(null);
   const [loadingProducts,setLoadingProducts] = useState(false);
   const [productError,setProductError] = useState('');
   const [productId,setProductId] = useState('');
@@ -21,7 +45,7 @@ export default function SampleShippingRates() {
   const [error,setError] = useState('');
   const validItems = items.every(item => /^[1-9]\d*$/.test(item.quantity) && Number.isSafeInteger(Number(item.quantity)));
   const suggestion = validItems ? packagingSuggestion(items.map(item => ({
-    productName: item.productName,quantity: Number(item.quantity),
+    productName: item.product.name,quantity: Number(item.quantity),
   }))) : null;
   async function loadProducts() {
     setLoadingProducts(true); setProductError('');
@@ -29,12 +53,15 @@ export default function SampleShippingRates() {
     catch (failure) { setProductError(failure instanceof Error ? failure.message : 'Unable to load products.'); }
     finally { setLoadingProducts(false); }
   }
-  function updateItems(next: SampleItem[]) {
-    const dimensions = packagingSuggestion(next.map(item => ({ productName: item.productName,quantity: Number(item.quantity) })));
+  function updateItems(next: SampleItem[],updateParcel = true) {
+    const dimensions = packagingSuggestion(next.map(item => ({ productName: item.product.name,quantity: Number(item.quantity) })));
     setItems(next);
-    setValues(current => ({ ...current,weight: dimensions ? '0.5' : '',length: dimensions ? String(dimensions.length) : '',
-      breadth: dimensions ? String(dimensions.breadth) : '',height: dimensions?.height ? String(dimensions.height) : '' }));
-    setSuggestedWeight(Boolean(dimensions)); setWeightConfirmed(false); setResults(null); setError('');
+    setValues(current => ({ ...current,invoiceValue: invoiceValue(next),...(updateParcel ? {
+      weight: dimensions ? '0.5' : '',length: dimensions ? String(dimensions.length) : '',
+      breadth: dimensions ? String(dimensions.breadth) : '',height: dimensions?.height ? String(dimensions.height) : '',
+    } : {}) }));
+    if (updateParcel) { setSuggestedWeight(Boolean(dimensions)); setWeightConfirmed(false); }
+    setResults(null); setError('');
   }
   async function compare() {
     setBusy(true); setError(''); setResults(null);
@@ -56,30 +83,42 @@ export default function SampleShippingRates() {
             className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 bg-white p-2"
             onChange={event => setProductId(event.target.value)}>
             <option value="">{loadingProducts ? 'Loading products...' : 'Select a product (optional)'}</option>
-            {products?.filter(product => !items.some(item => item.id === product.id)).map(product =>
+            {products?.filter(product => !items.some(item => item.product.id === product.id)).map(product =>
               <option key={product.id} value={product.id}>{product.name}</option>)}
           </select>
         </label>
         <button type="button" disabled={!productId} className="mt-2 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold disabled:opacity-50"
           onClick={() => {
             const product = products?.find(candidate => candidate.id === productId);
-            if (product) { updateItems([...items,{ id: product.id,productName: product.name,quantity: '1' }]); setProductId(''); }
+            if (product) { updateItems([...items,{ product,variantId: product.variants[0]?.id ?? '',quantity: '1' }]); setProductId(''); }
           }}>Add product</button>
         {productError && <p role="alert" className="mt-2 text-sm text-red-700">{productError}{' '}
           <button type="button" className="underline" onClick={() => void loadProducts()}>Retry</button></p>}
         {products && !products.length && <p className="mt-2 text-sm">No products available. Enter parcel details manually.</p>}
-        {items.map(item => <div key={item.id} className="mt-2 flex flex-wrap items-end gap-2">
-          <span className="mr-auto text-sm">{item.productName}</span>
-          <label className="text-sm">Quantity for {item.productName}
+        {items.map(item => <div key={item.product.id} className="mt-2 flex flex-wrap items-end gap-2">
+          <span className="mr-auto text-sm">{item.product.name}</span>
+          {item.product.variants.length > 1 && <label className="text-sm">Option for {item.product.name}
+            <select value={item.variantId} className="mt-1 block min-h-11 rounded-lg border border-cocoa/25 bg-white p-2"
+              onChange={event => updateItems(items.map(current => current.product.id === item.product.id
+                ? { ...current,variantId: event.target.value } : current),false)}>
+              {item.product.variants.map(variant => <option key={variant.id} value={variant.id}>{variant.name}</option>)}
+            </select>
+          </label>}
+          <label className="text-sm">Quantity for {item.product.name}
             <input type="number" min="1" step="1" required value={item.quantity}
               className="mt-1 block min-h-11 w-24 rounded-lg border border-cocoa/25 p-2"
-              onChange={event => updateItems(items.map(current => current.id === item.id
+              onChange={event => updateItems(items.map(current => current.product.id === item.product.id
                 ? { ...current,quantity: event.target.value } : current))} />
           </label>
           <button type="button" className="min-h-11 rounded-full border border-cocoa/25 px-4 text-sm"
-            onClick={() => updateItems(items.filter(current => current.id !== item.id))}>Remove {item.productName}</button>
+            onClick={() => updateItems(items.filter(current => current.product.id !== item.product.id))}>Remove {item.product.name}</button>
         </div>)}
       </fieldset>
+      {items.length > 0 && <p className="mt-2 text-xs text-cocoa/70">
+        {!validItems ? 'Enter a valid quantity for each product to calculate the invoice value.'
+          : !invoiceValue(items) ? 'Unable to calculate the invoice value from these prices and quantities; enter it manually.'
+            : 'Invoice value is calculated from selected product options and quantities. You can adjust it; changing items recalculates it.'}
+      </p>}
       <fieldset disabled={busy} className="grid grid-cols-2 gap-3">
         <label className="text-sm">Delivery pincode<input required pattern="[1-9][0-9]{5}" inputMode="numeric"
           value={values.pincode} className="mt-1 block min-h-11 w-full rounded-lg border border-cocoa/25 p-2"
@@ -121,8 +160,11 @@ export default function SampleShippingRates() {
         : result.provider === 'delhivery' ? 'Delhivery' : result.provider === 'shadowfax' ? 'Shadowfax' : 'DTDC'}</p>
       {result.error ? <p role="alert" className="text-red-700">Rates unavailable: {result.error}</p>
         : result.quotes.length ? <ul>{result.quotes.map(quote => <li key={quote.id}>
-          {quote.name}: {formatINR(quote.charge)}{quote.days ? ` · ${quote.days} days` : ' · Transit estimate unavailable'}
+          {quote.name}: {formatINRExact(quote.charge)}{quote.days ? ` · ${quote.days} days` : ' · Transit estimate unavailable'}
           {quote.recommended ? ' · Shiprocket recommended' : ''}
+          {onBook && <button type="button" className="ml-2 min-h-11 rounded-full border border-cocoa/25 px-4 text-sm font-semibold"
+            aria-label={`Book ${quote.name} via ${result.provider}`}
+            onClick={() => onBook(result.provider,quote)}>Book now</button>}
         </li>)}</ul> : <p>No available couriers for this parcel and pincode.</p>}
     </div>)}
   </details>;
