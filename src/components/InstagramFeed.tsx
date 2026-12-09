@@ -214,9 +214,9 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
             </time>
             <button type="button" aria-label="Share this Instagram post" title="Share this Instagram post"
               disabled={sharingPostId === post.id} onClick={event => void sharePost(event.currentTarget, event.detail > 0)}
-              className={`group flex h-11 w-11 shrink-0 items-center justify-center disabled:opacity-50 ${presentation === 'carousel' ? 'sm:absolute sm:left-2 sm:top-2 sm:z-20' : 'absolute left-2 top-2 z-20'}`}>
-              <span className={`flex h-9 w-9 items-center justify-center rounded-full border transition-colors sm:h-11 sm:w-11 ${presentation === 'carousel' ? 'border-cocoa/40 bg-cream text-cocoa group-hover:bg-cream-dark sm:border-white/70 sm:bg-cocoa/95 sm:text-white sm:shadow-lg sm:backdrop-blur-md sm:group-hover:bg-cocoa-dark' : 'border-white/70 bg-cocoa/95 text-white shadow-lg backdrop-blur-md group-hover:bg-cocoa-dark'}`}>
-                <ShareIcon className="h-5 w-5" />
+              className={`group flex h-11 w-11 shrink-0 items-center justify-center disabled:opacity-50 ${presentation === 'carousel' ? 'sm:absolute sm:left-0 sm:top-0 sm:z-20' : 'absolute left-0 top-0 z-20'}`}>
+              <span className={`flex items-center justify-center rounded-full border transition-colors ${presentation === 'carousel' ? 'h-9 w-9 border-cocoa/40 bg-cream text-cocoa group-hover:bg-cream-dark sm:h-7 sm:w-7 sm:border-white/70 sm:bg-cocoa/95 sm:text-white sm:shadow-lg sm:backdrop-blur-md sm:group-hover:bg-cocoa-dark' : 'h-7 w-7 border-white/70 bg-cocoa/95 text-white shadow-lg backdrop-blur-md group-hover:bg-cocoa-dark'}`}>
+                <ShareIcon className={presentation === 'carousel' ? 'h-5 w-5 sm:h-4 sm:w-4' : 'h-4 w-4'} />
               </span>
             </button>
           </div>

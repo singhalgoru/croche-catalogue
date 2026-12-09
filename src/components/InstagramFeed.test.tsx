@@ -369,6 +369,9 @@ it('shows all recent posts in the gallery and tracks its visibility', async () =
   expect(gallery.querySelectorAll('a[href*="instagram.com/reel/"]')).toHaveLength(8);
   expect(gallery.className).toContain('grid-cols-2');
   expect(screen.getByText('0 followers')).toBeTruthy();
+  const share = screen.getAllByRole('button', { name: 'Share this Instagram post' })[0];
+  expect(share.className).toContain('absolute left-0 top-0');
+  expect(share.firstElementChild?.className).toContain('h-7 w-7');
   expect(screen.getAllByRole('link', { name: 'Follow Luvia' })).toHaveLength(2);
   await waitFor(() => expect(mocks.trackEvent).toHaveBeenCalledWith('instagram_feed_view', {
     post_count: 8, instagram_username: 'luvia', stale: false, location: 'instagram_page',
