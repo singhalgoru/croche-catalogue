@@ -86,7 +86,9 @@ The current published products, categories, prices in INR and availability are l
 - [sitemap.xml](https://luviacreations.com/sitemap.xml)
 - [Merchant feed](https://luviacreations.com/merchant-feed.xml)
 
-## Official social profile
+## Official social profiles and reviews
 
 - [Luvia on Instagram](https://www.instagram.com/luvia.craftedwithlove/): Official social profile and product updates.
 - [Luvia on Facebook](https://www.facebook.com/profile.php?id=61596614701476): Official social profile.
+- [Luvia on Pinterest](https://in.pinterest.com/luviacreations/): Official social profile and crochet inspiration.
+- [Review Luvia on Google](https://g.page/r/CX1zdj6bLPIAEAE/review): Share a review on Google.

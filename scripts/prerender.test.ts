@@ -37,6 +37,7 @@ import { toProductReference } from '../src/utils/productLink';
 import { getProductMetaDescription } from '../src/utils/productMetaDescription';
 import storeContent from '../src/content/storeContent.json';
 import styleGuide from '../src/content/styleGuide.json';
+import googleReviews from '../src/content/googleReviews.json';
 
 const row = {
   id: 'AAAA1111-2222-3333-4444-555566667777',
@@ -699,6 +700,12 @@ describe('injectShell', () => {
 
 describe('renderLlms', () => {
   const template = readFileSync(path.resolve('public', 'llms.txt'), 'utf8');
+
+  it('preserves the official Pinterest and Google review links in generated discovery text', () => {
+    const text = renderLlms(template, [product]);
+    expect(text).toContain('[Luvia on Pinterest](https://in.pinterest.com/luviacreations/)');
+    expect(text).toContain(`[Review Luvia on Google](${googleReviews.writeReviewUrl})`);
+  });
 
   it('uses the current India shipping and dispatch terms in both fallback and generated guidance', () => {
     expect(template).toContain(storeContent.shipping);
