@@ -32,6 +32,19 @@ it('initiates through the sandbox endpoint and rejects an untrusted callback', a
   expect(fetchMock).toHaveBeenCalledTimes(1);
 });
 
+it('uses the live endpoint only with a live callback', async () => {
+  const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ status: 1, data: 'access-key' })));
+  vi.stubGlobal('fetch', fetchMock);
+  const liveCredentials = { ...credentials, environment: 'prod' as const };
+  const liveCallback = 'https://project.supabase.co/functions/v1/easebuzz-live-return';
+  const livePayment = { ...payment, surl: liveCallback, furl: liveCallback };
+  await expect(initiateEasebuzzPayment(liveCredentials, payment)).rejects.toThrow('callback');
+  await expect(initiateEasebuzzPayment(credentials, livePayment)).rejects.toThrow('callback');
+  expect(await initiateEasebuzzPayment(liveCredentials, livePayment)).toEqual({ accessKey: 'access-key' });
+  expect(fetchMock).toHaveBeenCalledTimes(1);
+  expect(fetchMock.mock.calls[0][0]).toBe('https://pay.easebuzz.in/payment/initiateLink');
+});
+
 it('requires a matching transaction and payment details from the provider', async () => {
   const fetchMock = vi.fn();
   vi.stubGlobal('fetch', fetchMock);
@@ -42,7 +55,8 @@ it('requires a matching transaction and payment details from the provider', asyn
   });
   expect(fetchMock.mock.calls[0][0]).toBe('https://testdashboard.easebuzz.in/transaction/v2.1/retrieve');
   for (const bad of [{ ...transaction, txnid: 'other' }, { ...transaction, amount: '' },
-    { ...transaction, key: 'other' }, { ...transaction, easepayid: null }, { status: 1 }]) {
+    { ...transaction, amount: '10.001' }, { ...transaction, key: 'other' },
+    { ...transaction, easepayid: null }, { ...transaction, easepayid: 'invalid id' }, { status: 1 }]) {
     fetchMock.mockResolvedValueOnce(new Response(JSON.stringify({ status: true, msg: [bad] })));
     await expect(retrieveEasebuzzTransaction(credentials, 'tx123')).rejects.toThrow('Invalid Easebuzz transaction');
   }

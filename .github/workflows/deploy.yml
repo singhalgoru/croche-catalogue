@@ -91,6 +91,12 @@ jobs:
         env:
           VITE_ENABLE_CASHFREE_LIVE_CHECKOUT: "true"
 
+      - name: Easebuzz checkout browser tests (desktop and mobile)
+        if: steps.verified.outputs.cache-hit != 'true'
+        run: npx playwright test easebuzz-live-checkout.spec.ts
+        env:
+          VITE_ENABLE_EASEBUZZ_LIVE_CHECKOUT: "true"
+
       - name: Upload browser test report
         if: failure()
         uses: actions/upload-artifact@v4
@@ -160,6 +166,7 @@ jobs:
           VITE_ENABLE_CASHFREE_TEST_CHECKOUT: ${{ vars.VITE_ENABLE_CASHFREE_TEST_CHECKOUT }}
           VITE_ENABLE_CASHFREE_LIVE_CHECKOUT: ${{ vars.VITE_ENABLE_CASHFREE_LIVE_CHECKOUT }}
           VITE_ENABLE_EASEBUZZ_TEST_CHECKOUT: ${{ vars.VITE_ENABLE_EASEBUZZ_TEST_CHECKOUT }}
+          VITE_ENABLE_EASEBUZZ_LIVE_CHECKOUT: ${{ vars.VITE_ENABLE_EASEBUZZ_LIVE_CHECKOUT }}
 
       - name: Record the entry script name
         id: entry

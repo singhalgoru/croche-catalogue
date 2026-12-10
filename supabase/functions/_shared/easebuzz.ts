@@ -58,11 +58,14 @@ export async function initiateEasebuzzPayment(
 ): Promise<{ accessKey: string }> {
   if (!/^[A-Za-z0-9]{1,25}$/.test(fields.txnid)) throw new Error('Invalid Easebuzz transaction ID.');
   if (!Number.isFinite(fields.amount) || fields.amount < 1) throw new Error('Invalid Easebuzz amount.');
+  const callbackPath = credentials.environment === 'prod'
+    ? '/functions/v1/easebuzz-live-return'
+    : '/functions/v1/easebuzz-test-return';
   for (const value of [fields.surl, fields.furl]) {
     const url = new URL(value);
     if (url.protocol !== 'https:' || !/^[a-z0-9-]+\.supabase\.co$/.test(url.hostname)
       || url.username || url.password || url.port || url.search || url.hash
-      || url.pathname !== '/functions/v1/easebuzz-test-return') throw new Error('Invalid Easebuzz callback URL.');
+      || url.pathname !== callbackPath) throw new Error('Invalid Easebuzz callback URL.');
   }
   const params: Record<string, string> = {
     key: credentials.merchantKey, txnid: fields.txnid, amount: fields.amount.toFixed(2),
@@ -94,10 +97,11 @@ export async function retrieveEasebuzzTransaction(
   }
   const record: Record<string, unknown> = response.msg[0];
   const status = typeof record.status === 'string' ? record.status : '';
-  const easebuzzId = typeof record.easepayid === 'string' && record.easepayid
+  const easebuzzId = typeof record.easepayid === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(record.easepayid)
     ? record.easepayid : null;
-  const amount = typeof record.amount === 'string' ? Number(record.amount)
-    : typeof record.amount === 'number' ? record.amount : Number.NaN;
+  const amountText = typeof record.amount === 'string' ? record.amount
+    : typeof record.amount === 'number' ? String(record.amount) : '';
+  const amount = /^(?:0|[1-9]\d*)(?:\.\d{1,2})?$/.test(amountText) ? Number(amountText) : Number.NaN;
   if (!status || record.txnid !== txnid || record.key !== credentials.merchantKey || !Number.isFinite(amount) || amount < 1
     || (status.toLowerCase() === 'success' && !easebuzzId)) {
     throw new Error('Invalid Easebuzz transaction details.');

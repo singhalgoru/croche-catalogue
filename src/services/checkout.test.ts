@@ -1,13 +1,28 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCheckoutOrder, verifyCheckoutPayment, readCheckoutRecovery, saveCheckoutRecovery, fetchLiveCheckoutRecovery,
-  createCashfreeLiveCheckout, checkCashfreeLiveCheckout } from './checkout';
-const { invoke, rpc } = vi.hoisted(() => ({ invoke: vi.fn(), rpc: vi.fn() }));
-vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: async () => ({ functions: { invoke }, rpc }) }));
+  createCashfreeLiveCheckout, checkCashfreeLiveCheckout, fetchGatewayLiveAvailability, saveGatewayLiveAvailability } from './checkout';
+const { invoke, rpc, single } = vi.hoisted(() => ({ invoke: vi.fn(), rpc: vi.fn(), single: vi.fn() }));
+vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: async () => ({
+  functions: { invoke }, rpc, from: () => ({ select: () => ({ eq: () => ({ single }) }) }),
+}) }));
 const valid = { order_id: 'order_test', amount: 100, currency: 'INR',
   key_id: 'rzp_test_fixture', test_mode: true, reference: 'TEST-123' };
 const body = { cartId: 'cart', requestKey: 'key', customerName: 'Buyer', customerPhone: '9999999999' };
 beforeEach(() => { vi.clearAllMocks(); sessionStorage.clear(); });
 afterEach(() => vi.restoreAllMocks());
+it('validates gateway locks and saves them through the admin RPC', async () => {
+  const availability = { razorpay: true, cashfree: false, easebuzz: false, payu: false, ccavenue: false, phonepe: false };
+  single.mockResolvedValueOnce({ data: { gateway_live_availability: availability }, error: null });
+  expect(await fetchGatewayLiveAvailability()).toEqual(availability);
+  single.mockResolvedValueOnce({ data: { gateway_live_availability: { ...availability, cashfree: 'false' } }, error: null });
+  await expect(fetchGatewayLiveAvailability()).rejects.toThrow('Invalid gateway availability');
+  rpc.mockResolvedValueOnce({ data: true, error: null });
+  await saveGatewayLiveAvailability('cashfree', false);
+  expect(rpc).toHaveBeenLastCalledWith('update_gateway_live_availability', { p_provider: 'cashfree', p_available: false });
+  rpc.mockResolvedValueOnce({ data: false, error: null });
+  await expect(saveGatewayLiveAvailability('cashfree', true)).rejects.toThrow('Invalid gateway availability save confirmation');
+});
+
 it('accepts minimum 100 paise and rejects malformed, live or below-minimum responses', async () => {
   invoke.mockResolvedValue({ data: valid, error: null });
   expect(await createCheckoutOrder(body)).toEqual(valid);

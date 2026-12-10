@@ -4,6 +4,7 @@ import { fetchLiveCheckoutRecovery, fetchLiveCheckoutStatus, type LiveCheckoutRe
   type LiveGatewaySettings, type LivePaymentProvider } from '../services/checkout';
 import RazorpayCheckout from './RazorpayCheckout';
 import CashfreeCheckout from './CashfreeCheckout';
+import EasebuzzCheckout from './EasebuzzCheckout';
 import { getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
 
 interface Props {
@@ -17,7 +18,7 @@ interface Props {
 }
 
 export default function LiveGatewayCheckout({ cart, settings, disabled, confirmationOnly, confirmationRequest, stickyActions, onConfirmed }: Props) {
-  const [provider, setProvider] = useState<LivePaymentProvider>(settings.razorpay ? 'razorpay' : 'cashfree');
+  const [provider, setProvider] = useState<LivePaymentProvider>(settings.razorpay ? 'razorpay' : settings.cashfree ? 'cashfree' : 'easebuzz');
   const [recovery, setRecovery] = useState<LiveCheckoutRecoveryStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
@@ -67,25 +68,29 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
     <a href={getCheckoutSupportWhatsAppLink(cart)} target="_blank" rel="noopener noreferrer"
       className="mt-2 block text-sm underline">Get payment help on WhatsApp</a>
   </div>;
-  if (!locked && !confirmationOnly && !settings.razorpay && !settings.cashfree) return null;
+  const options = (['razorpay', 'cashfree', 'easebuzz'] as const).filter(option => settings[option]);
+  if (!locked && !confirmationOnly && options.length === 0) return null;
   const activeProvider = !locked && !confirmationOnly && !settings[provider]
-    ? settings.razorpay ? 'razorpay' : 'cashfree'
+    ? options[0] ?? provider
     : provider;
   const lockProvider = () => { setProvider(activeProvider); setLocked(true); };
   return <>
-    {!locked && !confirmationOnly && settings.razorpay && settings.cashfree && <fieldset className="mt-3 rounded-xl border border-mustard/40 p-3">
+    {!locked && !confirmationOnly && options.length > 1 && <fieldset className="mt-3 rounded-xl border border-mustard/40 p-3">
       <legend className="px-1 text-sm font-semibold">Choose a payment gateway</legend>
-      {(['razorpay', 'cashfree'] as const).map(option => <label key={option} className="mr-4 inline-flex min-h-11 items-center gap-2 text-sm">
+      {options.map(option => <label key={option} className="mr-4 inline-flex min-h-11 items-center gap-2 text-sm">
         <input type="radio" name="payment-gateway" value={option} checked={activeProvider === option} onChange={() => setProvider(option)} />
-        {option === 'razorpay' ? 'Razorpay' : 'Cashfree'}
+        {option === 'razorpay' ? 'Razorpay' : option === 'cashfree' ? 'Cashfree' : 'Easebuzz'}
       </label>)}
     </fieldset>}
     {activeProvider === 'razorpay' ? <RazorpayCheckout cart={cart} disabled={disabled} live allowNewPayments={settings.razorpay}
       confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest} stickyActions={stickyActions}
       onAttempt={lockProvider} onConfirmed={onConfirmed} />
-      : <CashfreeCheckout cart={cart} disabled={disabled} allowNewPayments={settings.cashfree} recovery={recovery}
+      : activeProvider === 'cashfree' ? <CashfreeCheckout cart={cart} disabled={disabled} allowNewPayments={settings.cashfree} recovery={recovery}
         confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
         stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed}
-        onReleased={() => { setLocked(false); setRecovery(null); setAttempt(value => value + 1); }} />}
+        onReleased={() => { setLocked(false); setRecovery(null); setAttempt(value => value + 1); }} />
+      : <EasebuzzCheckout cart={cart} disabled={disabled} allowNewPayments={settings.easebuzz} recovery={recovery}
+        confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
+        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed} />}
   </>;
 }
