@@ -8,6 +8,41 @@ grant select on easebuzz_fixture to authenticated, service_role;
 insert into auth.users(id,email,email_confirmed_at,is_anonymous)
 select owner_id,'easebuzz-'||owner_id||'@example.invalid',now(),false from easebuzz_fixture
 union all select other_id,'easebuzz-'||other_id||'@example.invalid',now(),false from easebuzz_fixture;
+create temporary table easebuzz_admin_session as select gen_random_uuid() factor_id, gen_random_uuid() session_id;
+grant select on easebuzz_admin_session to authenticated;
+insert into public.catalogue_admins(user_id) select other_id from easebuzz_fixture;
+insert into auth.mfa_factors(id,user_id,factor_type,status,created_at,updated_at,secret)
+select factor_id,other_id,'totp','verified',now(),now(),'fixture' from easebuzz_admin_session, easebuzz_fixture;
+insert into auth.sessions(id,user_id,factor_id,aal,created_at,updated_at)
+select session_id,other_id,factor_id,'aal2',now(),now() from easebuzz_admin_session, easebuzz_fixture;
+select set_config('request.jwt.claims',(select jsonb_build_object('sub',other_id,'role','authenticated','aal','aal2',
+  'session_id',session_id,'amr',jsonb_build_array(jsonb_build_object('method','totp',
+  'timestamp',floor(extract(epoch from now())))))::text from easebuzz_admin_session, easebuzz_fixture),true);
+set local role authenticated;
+do $$
+declare rejected boolean; razorpay_before boolean; cashfree_before boolean;
+begin
+  select live_enabled,cashfree_live_enabled into razorpay_before,cashfree_before from public.checkout_settings where id;
+  perform public.update_gateway_live_availability('easebuzz',false);
+  rejected:=false;
+  begin perform public.update_live_gateway_settings_v2(razorpay_before,null,true);
+  exception when check_violation then rejected:=true; end;
+  if not rejected then raise exception 'FAIL: locked Easebuzz was enabled.'; end if;
+  perform public.update_gateway_live_availability('easebuzz',true);
+  if (select easebuzz_live_enabled from public.checkout_settings where id) then
+    raise exception 'FAIL: unlocking Easebuzz enabled it.';
+  end if;
+  perform public.update_live_gateway_settings_v2(razorpay_before,null,true);
+  if (select not easebuzz_live_enabled or cashfree_live_enabled is distinct from cashfree_before from public.checkout_settings where id) then
+    raise exception 'FAIL: combined settings did not preserve Cashfree.';
+  end if;
+  perform public.update_gateway_live_availability('easebuzz',false);
+  if (select easebuzz_live_enabled from public.checkout_settings where id) then
+    raise exception 'FAIL: locking Easebuzz did not disable it.';
+  end if;
+end $$;
+reset role;
+select set_config('request.jwt.claims','{"role":"service_role"}',true);
 insert into public.carts(id,user_id,delivery_pin_code)
 select cart_id,owner_id,'110001' from easebuzz_fixture
 union all select other_cart_id,other_id,'110001' from easebuzz_fixture;

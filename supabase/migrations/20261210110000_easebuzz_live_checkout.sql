@@ -44,6 +44,24 @@ $$;
 revoke all on function public.update_easebuzz_live_enabled(boolean) from public, anon;
 grant execute on function public.update_easebuzz_live_enabled(boolean) to authenticated;
 
+create function public.update_live_gateway_settings_v2(p_razorpay boolean, p_cashfree boolean, p_easebuzz boolean)
+returns boolean language plpgsql security definer set search_path = ''
+as $$
+begin
+  if not coalesce(public.is_catalogue_admin(), false) then
+    raise exception 'Verified catalogue admin access is required.' using errcode = '42501';
+  end if;
+  if p_razorpay is null then raise exception 'Razorpay availability is required.' using errcode = '22023'; end if;
+  update public.checkout_settings set live_enabled = p_razorpay,
+    cashfree_live_enabled = coalesce(p_cashfree, cashfree_live_enabled),
+    easebuzz_live_enabled = coalesce(p_easebuzz, easebuzz_live_enabled) where id;
+  if not found then raise exception 'Checkout settings are not initialized.'; end if;
+  return true;
+end;
+$$;
+revoke all on function public.update_live_gateway_settings_v2(boolean,boolean,boolean) from public, anon;
+grant execute on function public.update_live_gateway_settings_v2(boolean,boolean,boolean) to authenticated;
+
 create or replace function public.update_gateway_live_availability(p_provider text, p_available boolean)
 returns boolean language plpgsql security definer set search_path = ''
 as $$
@@ -165,7 +183,9 @@ begin
     end if;
     details.details:=jsonb_set(details.details,'{email}',to_jsonb(verified_email));
   end if;
-  if p_provider='easebuzz' and coalesce(details.details->>'email','') !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$' then
+  if p_provider='easebuzz' and (coalesce(details.details->>'email','') !~ '^[^[:space:]@]+@[^[:space:]@]+[.][^[:space:]@]+$'
+    or position('|' in coalesce(details.details->>'email',''))>0
+    or position('|' in coalesce(details.details->>'name',''))>0) then
     raise exception 'An email address is required for Easebuzz payment.';
   end if;
   insert into public.payment_orders(reference,request_key,cart_id,created_by,customer_name,customer_contact,
