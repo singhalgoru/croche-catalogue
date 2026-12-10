@@ -55,16 +55,34 @@ it('keeps the feed available and omits views when Insights permission is not gra
   expect(fetcher).toHaveBeenCalledTimes(4);
 });
 
-it('does not request view insights for carousel posts', async () => {
+it('requests and returns views for the carousel album itself', async () => {
   const album = { ...media, media_type: 'CAROUSEL_ALBUM' };
   fetcher.mockResolvedValueOnce(response({ data: grants.map(permission => ({ permission, status: 'granted' })) }))
     .mockResolvedValueOnce(response({ id: '456', name: 'Luvia', access_token: 'page-token-fixture' }))
     .mockResolvedValueOnce(response({ id: '456', instagram_business_account: { id: '999', username: 'luvia' } }))
-    .mockResolvedValueOnce(response({ data: [album] }));
+    .mockResolvedValueOnce(response({ data: [album] }))
+    .mockResolvedValueOnce(response({ data: [{ name: 'views', values: [{ value: 42 }] }] }));
+  const result = await fetchInstagramFeed(config, '456', fetcher, now);
+  expect(result.posts[0]).toMatchObject({ likesCount: 24, viewsCount: 42, viewsChecked: true });
+  const insightsUrl = new URL(String(fetcher.mock.calls[4][0]));
+  expect(insightsUrl.pathname).toBe('/v27.0/789/insights');
+  expect(insightsUrl.searchParams.get('metric')).toBe('views');
+  expect(fetcher).toHaveBeenCalledTimes(5);
+});
+
+it.each([
+  response({ data: [] }),
+  response({ error: { code: 10, message: 'Insights unavailable' } }, 400),
+])('omits carousel views when Meta has no available count', async insightsResponse => {
+  const album = { ...media, media_type: 'CAROUSEL_ALBUM' };
+  fetcher.mockResolvedValueOnce(response({ data: grants.map(permission => ({ permission, status: 'granted' })) }))
+    .mockResolvedValueOnce(response({ id: '456', name: 'Luvia', access_token: 'page-token-fixture' }))
+    .mockResolvedValueOnce(response({ id: '456', instagram_business_account: { id: '999', username: 'luvia' } }))
+    .mockResolvedValueOnce(response({ data: [album] }))
+    .mockResolvedValueOnce(insightsResponse);
   const result = await fetchInstagramFeed(config, '456', fetcher, now);
   expect(result.posts[0]).toMatchObject({ likesCount: 24, viewsChecked: true });
   expect(result.posts[0].viewsCount).toBeUndefined();
-  expect(fetcher).toHaveBeenCalledTimes(4);
 });
 
 it('keeps post previews available when an individual Insights request fails', async () => {

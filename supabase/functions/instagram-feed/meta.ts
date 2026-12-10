@@ -71,7 +71,6 @@ async function addViews(
     return posts.map(post => ({ ...post, viewsChecked: true }));
   }
   return Promise.all(posts.map(async post => {
-    if (post.mediaType === 'CAROUSEL_ALBUM') return { ...post, viewsChecked: true };
     try {
       const insights = await graphGet(config, `${post.id}/insights`, { metric: 'views' }, fetcher);
       const count = viewsCount(insights);

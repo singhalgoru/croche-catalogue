@@ -167,6 +167,16 @@ it('overlays likes and views on the image with high-contrast icons and counts', 
   expect(views?.querySelector('svg')?.getAttribute('class')).toContain('text-amber-100');
 });
 
+it.each(['carousel', 'gallery'] as const)('shows album views in the %s when available', async presentation => {
+  mocks.fetchInstagramFeed.mockResolvedValue({
+    username: 'luvia', posts: [{ ...post, mediaType: 'CAROUSEL_ALBUM', likesCount: 3, viewsCount: 42 }],
+    fetchedAt: new Date().toISOString(), stale: false,
+  });
+  render(<InstagramFeed presentation={presentation} />);
+  const link = await screen.findByRole('link', { name: /photo carousel.*3 likes.*42 views/ });
+  expect(link.querySelector('[class*="bottom-2 right-2"]')?.textContent).toBe('42');
+});
+
 it('tracks feed visibility, post clicks, Follow clicks and Shop clicks', async () => {
   const product = { ...products[0], id: 'instagram-product', name: 'Bunny Toy', price: 2100 };
   mocks.fetchInstagramFeed.mockResolvedValue({
