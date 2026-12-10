@@ -16,6 +16,19 @@ it('offers five destinations, current collection and working cart, account and m
   expect(account).toHaveBeenCalledWith('signin');
   expect(more).toHaveBeenCalledOnce();
 });
+it('shows a sign-in action when signed out and account after signing in', () => {
+  const account = vi.fn();
+  const props = { cartItemCount: 0, onOpenAccount: account, onOpenMore: vi.fn(), moreOpen: false, moreControls: 'menu' };
+  const view = render(<MobileNavigation {...props} />);
+  const signIn = screen.getByRole('button', { name: 'Sign in or create account' });
+  expect(signIn.textContent).toBe('Sign in');
+  fireEvent.click(signIn);
+  expect(account).toHaveBeenCalledWith('signin');
+  view.rerender(<MobileNavigation {...props} accountName="Asha" />);
+  expect(screen.getByRole('button', { name: 'My account, signed in as Asha' }).textContent).toBe('AAccount');
+  view.rerender(<MobileNavigation {...props} accountName={null} />);
+  expect(screen.getByRole('button', { name: 'Sign in or create account' }).textContent).toBe('Sign in');
+});
 it.each(['delivery', 'review', 'confirmation'])('keeps %s checkout free of bottom navigation', step => {
   window.history.replaceState(null, '', `/?checkout=${step}`);
   render(<MobileNavigation cartItemCount={0} onOpenMore={vi.fn()} moreOpen={false} moreControls="menu" />);

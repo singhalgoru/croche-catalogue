@@ -15,6 +15,16 @@ test.beforeEach(async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Shop the Collection' })).toBeVisible();
 });
 
+test('signed-out customers can see and open sign in', async ({ page, isMobile }) => {
+  const signIn = isMobile
+    ? page.getByRole('button', { name: 'Sign in or create account' })
+    : page.getByRole('button', { name: 'Sign in to your account' });
+  await expect(signIn).toBeVisible();
+  await expect(signIn).toHaveText('Sign in');
+  await signIn.click();
+  await expect(page.getByRole('dialog', { name: 'Sign in to Luvia' })).toBeVisible();
+});
+
 test('public settings start loading while the app bundle is still downloading', async ({ browser }) => {
   const context = await browser.newContext({ serviceWorkers: 'block' });
   try {

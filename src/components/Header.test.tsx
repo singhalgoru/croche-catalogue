@@ -178,10 +178,14 @@ describe('Header', () => {
     expect(screen.getByRole('button', { name: 'My account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Sign out' }).hasAttribute('disabled')).toBe(false);
   });
-  it('keeps sign in and create account in the menu without a separate header icon', () => {
+  it('offers sign in in the header and keeps account options in the menu', () => {
     const onOpenAccount = vi.fn();
     render(<Header showInstallPrompt={false} onOpenCart={vi.fn()} onOpenAccount={onOpenAccount} />);
-    expect(screen.queryByRole('button', { name: 'Sign in or create account' })).toBeNull();
+    const signIn = screen.getByRole('button', { name: 'Sign in to your account' });
+    expect(signIn.textContent).toBe('Sign in');
+    expect(signIn.className).toContain('sm:inline-flex');
+    fireEvent.click(signIn);
+    expect(onOpenAccount).toHaveBeenLastCalledWith('signin');
     fireEvent.click(screen.getByRole('button', { name: 'Open navigation' }));
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }));
     expect(onOpenAccount).toHaveBeenLastCalledWith('signin');
@@ -205,16 +209,19 @@ describe('Header', () => {
   });
   it('keeps account controls opt-in', () => {
     render(<Header showInstallPrompt={false} />);
-    expect(screen.queryByRole('button', { name: 'Sign in or create account' })).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Sign in to your account' })).toBeNull();
   });
   it('adds an initial badge after login and removes it after logout in compact headers', () => {
     const props = { compact: true, showInstallPrompt: false, onOpenAccount: vi.fn() };
     const view = render(<Header {...props} accountName={null} />);
+    expect(screen.getByRole('button', { name: 'Sign in to your account' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: /My account, signed in as/ })).toBeNull();
     view.rerender(<Header {...props} accountName="Tanushree" />);
+    expect(screen.queryByRole('button', { name: 'Sign in to your account' })).toBeNull();
     const menu = screen.getByRole('button', { name: 'Open navigation', description: 'Signed in as Tanushree' });
     expect(menu.querySelector('span[aria-hidden="true"]')?.textContent).toBe('T');
     view.rerender(<Header {...props} accountName={null} />);
+    expect(screen.getByRole('button', { name: 'Sign in to your account' })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'Open navigation' }).getAttribute('aria-describedby')).toBeNull();
     expect(screen.getByRole('button', { name: 'Open navigation' }).querySelector('span')).toBeNull();
     expect(screen.queryByRole('button', { name: /My account, signed in as/ })).toBeNull();

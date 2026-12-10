@@ -53,7 +53,7 @@ export default function MobileNavigation({ cartItemCount, accountName, onOpenCar
       </button>
       <button type="button" onClick={() => onOpenAccount?.('signin')} disabled={!onOpenAccount}
         aria-label={accountName ? `My account, signed in as ${accountName}` : 'Sign in or create account'} className={itemClass}>
-        {accountName ? <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-mustard text-xs uppercase">{accountName.trim().charAt(0)}</span> : icon('M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c0-9 16-9 16 0')}Account
+        {accountName ? <span aria-hidden="true" className="flex h-5 w-5 items-center justify-center rounded-full bg-mustard text-xs uppercase">{accountName.trim().charAt(0)}</span> : icon('M16 7a4 4 0 1 1-8 0 4 4 0 0 1 8 0M4 21c0-9 16-9 16 0')}{onOpenAccount && !accountName ? 'Sign in' : 'Account'}
       </button>
       <button type="button" aria-label={moreOpen ? 'Close navigation' : 'Open navigation'} aria-expanded={moreOpen} aria-controls={moreControls} onClick={onOpenMore}
         className={`${itemClass} ${moreOpen ? 'bg-cocoa text-cream' : 'hover:bg-mustard/20'}`}>

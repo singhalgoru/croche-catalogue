@@ -201,6 +201,13 @@ export default function Header({
           }`}>
           <span className="truncate">Hello, {accountName}</span>
         </p>}
+        {onOpenAccount && !accountName && <button type="button" aria-label="Sign in to your account"
+          onClick={() => onOpenAccount('signin')}
+          className={`absolute top-3 hidden h-12 items-center rounded-xl px-2 text-sm font-semibold text-cocoa underline underline-offset-4 hover:bg-mustard/15 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa sm:inline-flex ${
+            onOpenCart ? 'right-36' : 'right-20'
+          } ${showSocialLinks ? (onOpenCart ? 'lg:right-[19.5rem]' : 'lg:right-[15.5rem]') : ''}`}>
+          Sign in
+        </button>}
         {showSocialLinks && <div className={`absolute top-3 hidden h-12 items-center border-r border-cocoa/25 pr-3 lg:flex ${onOpenCart ? 'right-36' : 'right-20'}`}>
           <SocialFollowLinks variant="header" />
         </div>}
