@@ -10,6 +10,8 @@ test('admin saves a Shadowfax pickup address and uses it for a standalone draft'
   await page.route('**/functions/v1/order-shipping',async route => {
     const body = route.request().postDataJSON();
     if (body.action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
+    if (body.action === 'courier-origins-list') return route.fulfill({ json: { origins: [] } });
+    if (body.action === 'courier-registrations-list') return route.fulfill({ json: { registrations: [] } });
     if (body.action === 'shadowfax-origins-list') return route.fulfill({ json: { origins: savedOrigin ? [savedOrigin] : [] } });
     if (body.action === 'shadowfax-origins-create') {
       savedOrigin = { id: body.originId,...body.origin };
@@ -53,17 +55,79 @@ test('admin saves a Shadowfax pickup address and uses it for a standalone draft'
   await expect(dialog.getByText(/Pickup and return: Seller/)).toBeVisible();
 });
 
+for (const provider of ['shiprocket','delhivery'] as const) {
+  test(`admin registers a ${provider} pickup and uses it in a standalone draft`,async ({ page }) => {
+    await installMockSupabase(page);
+    let origin: Record<string, unknown> | null = null;
+    await page.route('**/functions/v1/order-shipping',async route => {
+      const body = route.request().postDataJSON();
+      if (body.action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
+      if (body.action === 'courier-registrations-list') return route.fulfill({ json: { registrations: [] } });
+      if (body.action === 'courier-origins-list') return route.fulfill({ json: { origins: origin && body.provider === provider ? [origin] : [] } });
+      if (body.action === 'courier-register') {
+        expect(body.registration).toMatchObject({ provider,nickname: 'Workshop',pincode: '122001',
+          address_line_1: 'Test Road',city: 'Gurgaon' });
+        origin = { id: provider === 'shiprocket' ? '501' : body.registration.id,provider,nickname: 'Workshop',
+          pincode: '122001',details: provider === 'shiprocket' ? { warehouse: 'Workshop',name: 'Seller',
+            phone: '9876543210',address_line_1: 'Test Road',address_line_2: '',city: 'Gurgaon',state: 'Haryana' }
+            : { warehouse: 'Workshop' } };
+        return route.fulfill({ json: { registered: true } });
+      }
+      if (body.action === 'standalone-create') {
+        expect(body).toMatchObject({ provider,originPincode: '122001',courierOriginId: origin?.id });
+        return route.fulfill({ json: { id: body.shipmentId,reference: 'LUV-S-TEST',address: body.address,
+          originPincode: body.originPincode,courierPickup: origin,provider,dtdcMode: null,commodityId: null,
+          parcel: body.parcel,subtotal: 125,items: [{ product_name: 'Toy',variant_id: 'TOY-1',quantity: 1,
+            unit_price_paise: 12500,line_total_paise: 12500,seller_sales: [] }],
+          quotes: [],quotedAt: null,courierName: null,shipmentId: null,providerOrderId: null,awb: null,
+          labelUrl: null,busy: false,reviewRequired: false,lastError: null,createdAt: new Date().toISOString() } });
+      }
+      throw new Error(`Unexpected shipping action: ${body.action}`);
+    });
+    await page.goto('./#admin');
+    await page.getByLabel('Email',{ exact: true }).fill('admin@luvia.test');
+    await page.getByLabel('Password').fill('test-password');
+    await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
+    await goToAdminSection(page,'Orders');
+    await page.getByRole('region',{ name: 'Courier shipping' }).getByRole('button',{ name: 'Manage standalone prepaid shipments' }).click();
+    const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
+    await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
+    await dialog.getByLabel('Shipping partner').selectOption(provider);
+    await dialog.getByRole('button',{ name: 'Add pickup address' }).click();
+    const labels = [[provider === 'delhivery' ? 'Warehouse name' : 'Pickup nickname','Workshop'],
+      ['Pickup pincode','122001'],['Pickup contact name','Seller'],['Pickup phone','9876543210'],
+      ['Pickup email','seller@example.test'],['Pickup address','Test Road'],['Pickup city','Gurgaon'],['Pickup state','Haryana']];
+    for (const [label,value] of labels) await dialog.getByLabel(label,{ exact: true }).and(dialog.locator('input')).fill(value);
+    await dialog.getByRole('button',{ name: 'Register pickup address' }).click();
+    await expect(dialog.getByLabel('Origin pincode')).toHaveValue('122001');
+    for (const [label,value] of [['Recipient name','Buyer'],['Recipient phone','9876543210'],['Recipient email','buyer@example.test'],
+      ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Delivery pincode','110001'],
+      ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10'],
+      ['Product name for item 1','Toy'],['SKU for item 1','TOY-1'],['Unit price (₹) for item 1','125']]) {
+      await dialog.getByLabel(label,{ exact: true }).fill(value);
+    }
+    await dialog.getByRole('button',{ name: 'Save draft' }).click();
+    await expect(dialog.getByText(provider === 'shiprocket'
+      ? 'Pickup: Workshop · 122001 · Test Road' : 'Pickup: Workshop · 122001')).toBeVisible();
+  });
+}
+
 test('admin books a standalone prepaid parcel and downloads its waybill',async ({ page }) => {
   await installMockSupabase(page);
   const actions: string[] = [];
   let shipment: Record<string, unknown> | null = null;
+  let origin: Record<string, unknown> | null = null;
   await page.route('**/functions/v1/order-shipping',async route => {
     const body = route.request().postDataJSON();
     actions.push(body.action);
     if (body.action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
+    if (body.action === 'courier-origins-list') return route.fulfill({ json: { origins: origin && body.provider === 'dtdc' ? [origin] : [] } });
+    if (body.action === 'courier-registrations-list') return route.fulfill({ json: { registrations: [] } });
+    if (body.action === 'courier-origins-create') { origin = body.origin; return route.fulfill({ json: { origin } }); }
     if (body.action === 'standalone-create') {
       expect(body.provider).toBe('dtdc');
-      expect(body.originPincode).toBe('110001');
+      expect(body.originPincode).toBe('122001');
+      expect(body.courierOriginId).toBe(origin?.id);
       expect(body.items).toEqual([{ name: 'Toy',sku: 'TOY-1',quantity: 2,unitPrice: 125.25,gstPercent: 5 }]);
       shipment = { id: body.shipmentId,reference: 'LUV-S-TEST',address: body.address,originPincode: body.originPincode,provider: 'dtdc',
         dtdcMode: 'AIR',commodityId: '37',parcel: body.parcel,subtotal: 250.5,
@@ -92,10 +156,17 @@ test('admin books a standalone prepaid parcel and downloads its waybill',async (
   const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
   await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
   await dialog.getByLabel('Shipping partner').selectOption('dtdc');
+  await dialog.getByRole('button',{ name: 'Add pickup address' }).click();
+  for (const [label,value] of [['Pickup nickname','Workshop'],['Pickup pincode','122001'],['Pickup contact name','Seller'],
+    ['Pickup phone','9876543210'],['Pickup address','Test Road'],['Pickup city','Gurgaon'],['Pickup state','Haryana']]) {
+    await dialog.getByLabel(label,{ exact: true }).and(dialog.locator('input')).fill(value);
+  }
+  await dialog.getByRole('button',{ name: 'Save pickup address' }).click();
+  await expect(dialog.getByLabel('Origin pincode')).toHaveValue('122001');
   await dialog.getByLabel('Shipment commodity').selectOption('37');
   for (const [label,value] of [
     ['Recipient name','Buyer'],['Recipient phone','9876543210'],['Recipient email','buyer@example.test'],
-    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Origin pincode','110001'],['Delivery pincode','110001'],
+    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Delivery pincode','110001'],
     ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10'],
     ['Product name for item 1','Toy'],['SKU for item 1','TOY-1'],['Quantity for item 1','2'],
     ['Unit price (₹) for item 1','125.25'],['GST (%) for item 1','5'],
@@ -285,6 +356,8 @@ test('admin compares a sample parcel without creating an order',async ({ page })
   await page.route('**/rest/v1/rpc/get_admin_live_orders',route => route.fulfill({ json: [] }));
   await page.route('**/functions/v1/order-shipping',async route => {
     if (route.request().postDataJSON().action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
+    if (route.request().postDataJSON().action === 'courier-origins-list') return route.fulfill({ json: { origins: [] } });
+    if (route.request().postDataJSON().action === 'courier-registrations-list') return route.fulfill({ json: { registrations: [] } });
     expect(route.request().postDataJSON()).toEqual({ action: 'sample-rates',pincode: '110001',includeShadowfax: true,
       originPincode: '110001',invoiceValue: 349,dtdcMode: 'AIR',
       parcel: { weight: 1,length: 27,breadth: 20,height: 14 } });

@@ -2,10 +2,13 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import StandaloneShipments from './StandaloneShipments';
 import { ShippingRequestError } from '../../services/orderShipping';
-import { listShadowfaxOrigins, saveShadowfaxOrigin, listStandaloneShipments, requestStandaloneShipping, type StandaloneShipment } from '../../services/standaloneShipping';
+import { listShadowfaxOrigins, saveShadowfaxOrigin, listCourierOrigins, listCourierRegistrations,
+  saveCourierOrigin, registerCourierOrigin, listStandaloneShipments, requestStandaloneShipping,
+  resolveCourierRegistration, type StandaloneShipment } from '../../services/standaloneShipping';
 
 vi.mock('../../services/standaloneShipping',() => ({ listShadowfaxOrigins: vi.fn(),saveShadowfaxOrigin: vi.fn(),
-  listStandaloneShipments: vi.fn(),requestStandaloneShipping: vi.fn() }));
+  listCourierOrigins: vi.fn(),listCourierRegistrations: vi.fn(),saveCourierOrigin: vi.fn(),registerCourierOrigin: vi.fn(),
+  resolveCourierRegistration: vi.fn(),listStandaloneShipments: vi.fn(),requestStandaloneShipping: vi.fn() }));
 const state: StandaloneShipment = {
   id: 'shipment',reference: 'LUV-S-123',address: { name: 'Buyer',phone: '9876543210',email: 'buyer@example.test',
     addressLine1: '12 Test Street',addressLine2: '',city: 'Delhi',state: 'Delhi',pincode: '110001' },
@@ -22,7 +25,77 @@ beforeEach(() => {
   vi.mocked(listStandaloneShipments).mockReset().mockResolvedValue([]);
   vi.mocked(listShadowfaxOrigins).mockReset().mockResolvedValue([]);
   vi.mocked(saveShadowfaxOrigin).mockReset();
+  vi.mocked(listCourierOrigins).mockReset().mockResolvedValue([]);
+  vi.mocked(listCourierRegistrations).mockReset().mockResolvedValue([]);
+  vi.mocked(saveCourierOrigin).mockReset();
+  vi.mocked(registerCourierOrigin).mockReset();
+  vi.mocked(resolveCourierRegistration).mockReset();
   vi.mocked(requestStandaloneShipping).mockReset();
+});
+it('saves an app-only DTDC address and uses its pincode',async () => {
+  vi.mocked(saveCourierOrigin).mockImplementation(async origin => origin);
+  vi.mocked(requestStandaloneShipping).mockResolvedValue(state);
+  render(<StandaloneShipments initialSelection={{ provider: 'dtdc',courierId: 1 }} />);
+  await waitFor(() => expect(listCourierOrigins).toHaveBeenCalledWith('dtdc'));
+  fireEvent.click(screen.getByRole('button',{ name: 'Add pickup address' }));
+  for (const [label,value] of [['Pickup nickname','Workshop'],['Pickup pincode','122001'],['Pickup contact name','Seller'],
+    ['Pickup phone','9876543210'],['Pickup city','Gurgaon'],['Pickup state','Haryana']]) {
+    fireEvent.change(screen.getByLabelText(label,{ exact: true }),{ target: { value } });
+  }
+  fireEvent.change(screen.getByLabelText('Pickup address',{ selector: 'input' }),{ target: { value: 'Test Road' } });
+  fireEvent.click(screen.getByRole('button',{ name: 'Save pickup address' }));
+  await screen.findByRole('option',{ name: /Workshop · 122001/ });
+  expect((screen.getByLabelText('Origin pincode') as HTMLInputElement).value).toBe('122001');
+  expect((screen.getByLabelText('Origin pincode') as HTMLInputElement).readOnly).toBe(true);
+  fillDraft();
+  fireEvent.click(screen.getByRole('button',{ name: 'Save draft' }));
+  await screen.findByText(/LUV-S-123/);
+  fireEvent.click(screen.getByRole('button',{ name: 'New standalone shipment' }));
+  fillDraft();
+  fireEvent.click(screen.getByRole('button',{ name: 'Save draft' }));
+  await waitFor(() => expect(requestStandaloneShipping).toHaveBeenCalledTimes(2));
+  expect(vi.mocked(requestStandaloneShipping).mock.calls[1][2]).not.toHaveProperty('courierOriginId');
+});
+it('registers a new Shiprocket pickup address from admin',async () => {
+  vi.mocked(registerCourierOrigin).mockResolvedValue();
+  render(<StandaloneShipments initialSelection={{ provider: 'shiprocket',courierId: 1 }} />);
+  await waitFor(() => expect(listCourierOrigins).toHaveBeenCalledWith('shiprocket'));
+  fireEvent.click(screen.getByRole('button',{ name: 'Add pickup address' }));
+  for (const [label,value] of [['Pickup nickname','Workshop'],['Pickup pincode','122001'],['Pickup contact name','Seller'],
+    ['Pickup phone','9876543210'],['Pickup email','seller@example.test'],['Pickup city','Gurgaon'],['Pickup state','Haryana']]) {
+    fireEvent.change(screen.getByLabelText(label,{ exact: true }),{ target: { value } });
+  }
+  fireEvent.change(screen.getByLabelText('Pickup address',{ selector: 'input' }),{ target: { value: 'Test Road' } });
+  fireEvent.click(screen.getByRole('button',{ name: 'Register pickup address' }));
+  await waitFor(() => expect(registerCourierOrigin).toHaveBeenCalledWith(expect.objectContaining({
+    provider: 'shiprocket',nickname: 'Workshop',pincode: '122001',address_line_1: 'Test Road',
+  })));
+});
+it('requires verification before resolving an uncertain Delhivery registration',async () => {
+  vi.mocked(listCourierRegistrations).mockResolvedValue([{ id: 'registration',provider: 'delhivery',
+    origin: { id: 'registration',provider: 'delhivery',nickname: 'Workshop',pincode: '122001',
+      details: { warehouse: 'Workshop' } },status: 'review',created_at: new Date().toISOString() }]);
+  vi.mocked(resolveCourierRegistration).mockResolvedValue();
+  render(<StandaloneShipments initialSelection={{ provider: 'delhivery',courierId: 1 }} />);
+  await screen.findByText(/Unconfirmed registrations must be checked/);
+  fireEvent.change(screen.getByLabelText('Registration'),{ target: { value: 'registration' } });
+  fireEvent.change(screen.getByLabelText('Verification note'),{ target: { value: 'Checked Delhivery portal' } });
+  expect(screen.getByRole('button',{ name: 'Save registration outcome' }).hasAttribute('disabled')).toBe(true);
+  fireEvent.click(screen.getByRole('checkbox',{ name: /I checked the courier portal/ }));
+  fireEvent.click(screen.getByRole('button',{ name: 'Save registration outcome' }));
+  await waitFor(() => expect(resolveCourierRegistration).toHaveBeenCalledWith('registration','confirmed','Checked Delhivery portal'));
+});
+it('clears a selected pickup if it disappears on refresh',async () => {
+  vi.mocked(listCourierOrigins).mockResolvedValueOnce([{ id: 'origin',provider: 'dtdc',nickname: 'Workshop',
+    pincode: '122001',details: { name: 'Seller' } }]).mockResolvedValue([]);
+  render(<StandaloneShipments initialSelection={{ provider: 'dtdc',courierId: 1 }} />);
+  await screen.findByRole('option',{ name: /Workshop · 122001/ });
+  fireEvent.change(screen.getByLabelText('Pickup address'),{ target: { value: 'origin' } });
+  expect((screen.getByLabelText('Origin pincode') as HTMLInputElement).readOnly).toBe(true);
+  fireEvent.click(screen.getByRole('button',{ name: 'Refresh pickup addresses' }));
+  await screen.findByText(/selected pickup address is no longer available/i);
+  expect((screen.getByLabelText('Pickup address') as HTMLSelectElement).value).toBe('');
+  expect((screen.getByLabelText('Origin pincode') as HTMLInputElement).readOnly).toBe(false);
 });
 it('adds a named Shadowfax pickup and return address and uses its pincode',async () => {
   vi.mocked(saveShadowfaxOrigin).mockImplementation(async origin => origin);

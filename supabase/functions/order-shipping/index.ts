@@ -9,6 +9,7 @@ import { createShadowfaxClient, shadowfaxConfig, shadowfaxPickup, parseShadowfax
 import { createDtdcClient, dtdcBookingPayload, dtdcBookingService, DtdcBookingRejectedError,
   dtdcRates, isDtdcCommodityId, requestDtdcRates, type DtdcMode } from './dtdc.ts';
 import { standaloneDraft } from './standalone.ts';
+import { parseCourierOrigin, pickupRegistration, shiprocketOrigins, type CourierOrigin } from './pickupOrigins.ts';
 
 const cors = { 'Access-Control-Allow-Origin': '*',
   'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
@@ -51,11 +52,13 @@ Deno.serve(async request => {
     if (error || permitted !== true) return json({ error: 'Recent admin authenticator verification required.' },403);
     actor = identity.user.id;
     const standaloneActions = ['standalone-create','standalone-list','standalone-status','standalone-quote',
-      'standalone-book','standalone-label','standalone-resolve','shadowfax-origins-list','shadowfax-origins-create'];
+      'standalone-book','standalone-label','standalone-resolve','shadowfax-origins-list','shadowfax-origins-create',
+      'courier-origins-list','courier-origins-create','courier-registrations-list','courier-register','courier-registration-resolve'];
     const standalone = standaloneActions.includes(String(body.action));
     const id = standalone ? body.shipmentId : body.orderId;
     if (!['status','quote','book','label','pickup','pickup-resolve','sync','sample-rates',...standaloneActions].includes(String(body.action))
-      || (!['sample-rates','standalone-list','shadowfax-origins-list','shadowfax-origins-create'].includes(String(body.action)) && (typeof id !== 'string'
+      || (!['sample-rates','standalone-list','shadowfax-origins-list','shadowfax-origins-create','courier-origins-list',
+        'courier-origins-create','courier-registrations-list','courier-register','courier-registration-resolve'].includes(String(body.action)) && (typeof id !== 'string'
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))) {
       return json({ error: 'Invalid shipping action or order.' },400);
     }
@@ -252,14 +255,16 @@ Deno.serve(async request => {
       }
       return json({ synced: (jobs?.length ?? 0)-failed,failed },failed ? 502 : 200);
     }
-    const couriers = async (parcel: ReturnType<typeof parsePackage>, pin: string) => {
-      const { api,pickupPin } = shiprocket();
+    const couriers = async (parcel: ReturnType<typeof parsePackage>, pin: string, origin?: string) => {
+      const { api,pickupPin: configuredPin } = shiprocket();
+      const pickupPin = origin ?? configuredPin;
       const query = new URLSearchParams({ pickup_postcode: pickupPin,delivery_postcode: pin,
         weight: String(parcel.weight),length: String(parcel.length),breadth: String(parcel.breadth),height: String(parcel.height),cod: '0' });
       return parseCouriers(await api(`/courier/serviceability/?${query}`));
     };
-    const delhiveryCouriers = async (parcel: ReturnType<typeof parsePackage>, pin: string, includeTimeline = true) => {
-      const { api,pickupPin,volumetricDivisor } = delhivery();
+    const delhiveryCouriers = async (parcel: ReturnType<typeof parsePackage>, pin: string, includeTimeline = true, origin?: string) => {
+      const { api,pickupPin: configuredPin,volumetricDivisor } = delhivery();
+      const pickupPin = origin ?? configuredPin;
       if (!/^[1-9][0-9]{5}$/.test(pin)) throw new Error('Invalid delivery pincode.');
       if (!serviceable(await api(`/c/api/pin-codes/json/?${new URLSearchParams({ filter_codes: pin })}`),pin)) return [];
       const query = new URLSearchParams({ md: 'S',ss: 'Delivered',pt: 'Pre-paid',o_pin: pickupPin,d_pin: pin,
@@ -310,12 +315,12 @@ Deno.serve(async request => {
       if (!apiKey) throw new Error('DTDC is not configured. Set its production booking API key.');
       return { api: createDtdcClient(apiKey,trackingToken ?? '') };
     };
-    const dtdcBookingConfig = () => {
+    const dtdcBookingConfig = (origin?: CourierOrigin) => {
       if (Deno.env.get('DTDC_BOOKING_ENABLED') !== 'true') {
         throw new Error('DTDC production booking is disabled. Confirm account readiness and explicitly enable it.');
       }
       const { customerCode,pickupPin } = dtdcRateConfig();
-      const pickup = {
+      const pickup = origin ? { ...origin.details,pincode: origin.pincode } : {
         name: Deno.env.get('DTDC_PICKUP_NAME')?.trim(),
         phone: Deno.env.get('DTDC_PICKUP_PHONE')?.trim(),
         address_line_1: Deno.env.get('DTDC_PICKUP_ADDRESS_LINE_1')?.trim(),
@@ -331,8 +336,9 @@ Deno.serve(async request => {
       return { customerCode,pickup };
     };
     const dtdcCouriers = async (parcel: ReturnType<typeof parsePackage>, destination: string,
-      invoiceValue: number, mode: DtdcMode, commodityId?: string) => {
-      const { token,customerCode,pickupPin } = dtdcRateConfig();
+      invoiceValue: number, mode: DtdcMode, commodityId?: string, origin?: string) => {
+      const { token,customerCode,pickupPin: configuredPin } = dtdcRateConfig();
+      const pickupPin = origin ?? configuredPin;
       if (!/^[1-9]\d{5}$/.test(destination) || !Number.isFinite(invoiceValue) || invoiceValue <= 0) {
         throw new Error('DTDC requires valid destination pincode and declared invoice value.');
       }
@@ -373,9 +379,12 @@ Deno.serve(async request => {
       parcel: ReturnType<typeof parsePackage>,claimed: Record<string, unknown>,
       savedQuote: { id: number; serviceCode?: string; mode?: DtdcMode; commodityId?: string } | undefined,
       save: (values: Record<string, unknown>) => Promise<void>,startMutation: () => void) => {
+      const savedOrigin = record(order.delivery_details).courierPickup;
+      const origin = savedOrigin === undefined ? undefined : parseCourierOrigin(savedOrigin);
+      if (origin && origin.provider !== provider) throw new Error('Saved pickup address does not match the shipping partner.');
       if (provider === 'delhivery') {
         const { api,pickupLocation } = delhivery();
-        const payload = delhiveryPayload(order,items,parcel,pickupLocation);
+        const payload = delhiveryPayload(order,items,parcel,origin?.details.warehouse ?? pickupLocation);
         startMutation();
         const created = await api('/api/cmu/create.json',`format=json&data=${JSON.stringify(payload)}`);
         const awb = createdWaybill(created,String(order.reference));
@@ -391,7 +400,7 @@ Deno.serve(async request => {
         const awb = shadowfaxCreated(created,String(order.reference));
         await save({ awb,operation: null,last_error: null });
       } else if (provider === 'dtdc') {
-        const config = dtdcBookingConfig();
+        const config = dtdcBookingConfig(origin);
         if (!isDtdcCommodityId(savedQuote?.commodityId)) throw new Error('The saved DTDC commodity selection is invalid. Request rates again.');
         const service = dtdcBookingService(savedQuote);
         const payload = dtdcBookingPayload(order,items,parcel,config.customerCode,savedQuote.commodityId,service.name,config.pickup);
@@ -400,7 +409,7 @@ Deno.serve(async request => {
         await save({ awb,shipment_id: null,operation: null,last_error: null });
       } else {
         const { api,pickupLocation } = shiprocket();
-        const payload = createOrderPayload(order,items,parcel,pickupLocation);
+        const payload = createOrderPayload(order,items,parcel,origin?.details.warehouse ?? pickupLocation);
         startMutation();
         const created = await api('/orders/create/adhoc',payload);
         const providerOrder = identifier(created.order_id);
@@ -431,14 +440,11 @@ Deno.serve(async request => {
       if (origin !== undefined && (typeof origin !== 'string' || !/^[1-9]\d{5}$/.test(origin))) {
         throw new Error('Enter a valid origin pincode.');
       }
-      const checked = <T>(provider: string, fetch: () => Promise<T>) => Promise.resolve().then(() => {
-        if (typeof origin === 'string') checkOrigin(provider,origin);
-        return fetch();
-      });
-      const requests: Promise<unknown>[] = [checked('shiprocket',() => couriers(parcel,destination)),
-        checked('delhivery',() => delhiveryCouriers(parcel,destination))];
+      const requestedOrigin = typeof origin === 'string' ? origin : undefined;
+      const requests: Promise<unknown>[] = [couriers(parcel,destination,requestedOrigin),
+        delhiveryCouriers(parcel,destination,true,requestedOrigin)];
       requests.push(body.includeShadowfax === true ? shadowfaxCouriers(parcel,destination,typeof origin === 'string' ? origin : undefined) : Promise.resolve([]));
-      requests.push(checked('dtdc',() => dtdcCouriers(parcel,destination,invoiceValue,dtdcMode)));
+      requests.push(dtdcCouriers(parcel,destination,invoiceValue,dtdcMode,undefined,requestedOrigin));
       const results = await Promise.allSettled(requests);
       const providers = ['shiprocket','delhivery','shadowfax','dtdc'];
       return json({ providers: results.map((result,index) => result.status === 'fulfilled'
@@ -471,6 +477,90 @@ Deno.serve(async request => {
       }
       return json({ origin: { id: data.id,...saved } });
     }
+    const readShiprocketOrigins = async () => shiprocketOrigins(await shiprocket().api('/settings/company/pickup'));
+    if (body.action === 'courier-origins-list') {
+      if (body.provider === 'shiprocket') return json({ origins: await readShiprocketOrigins() });
+      if (body.provider !== 'delhivery' && body.provider !== 'dtdc') throw new Error('Select a valid shipping partner.');
+      const { data,error } = await db.from('courier_pickup_origins').select('id,provider,nickname,pincode,details')
+        .eq('provider',body.provider).order('created_at',{ ascending: false }).limit(201);
+      if (error) throw new Error('Unable to load courier pickup addresses.');
+      if ((data?.length ?? 0) > 200) throw new Error('Too many courier pickup addresses to display. Contact support.');
+      return json({ origins: (data ?? []).map(parseCourierOrigin) });
+    }
+    if (body.action === 'courier-origins-create') {
+      const origin = parseCourierOrigin(body.origin);
+      if ((origin.provider !== 'delhivery' && origin.provider !== 'dtdc')
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(origin.id)) {
+        throw new Error('Invalid courier pickup address.');
+      }
+      const { error } = await db.from('courier_pickup_origins').upsert({ ...origin,created_by: actor },
+        { onConflict: 'id',ignoreDuplicates: true });
+      if (error) throw new Error('Unable to save the courier pickup address.');
+      const { data,error: readError } = await db.from('courier_pickup_origins').select('*').eq('id',origin.id).single();
+      if (readError || !data || data.created_by !== actor || JSON.stringify(parseCourierOrigin(data)) !== JSON.stringify(origin)) {
+        throw new Error('Pickup address ID already belongs to different details.');
+      }
+      return json({ origin });
+    }
+    if (body.action === 'courier-registrations-list') {
+      if (body.provider !== 'shiprocket' && body.provider !== 'delhivery') throw new Error('Select a valid shipping partner.');
+      const { data,error } = await db.from('courier_pickup_registrations').select('id,provider,origin,status,created_at')
+        .eq('provider',body.provider).in('status',['pending','review']).order('created_at',{ ascending: false }).limit(201);
+      if (error) throw new Error('Unable to load pickup registrations.');
+      if ((data?.length ?? 0) > 200) throw new Error('Too many pickup registrations to display. Contact support.');
+      return json({ registrations: data ?? [] });
+    }
+    if (body.action === 'courier-register') {
+      const { origin,request: registrationRequest } = pickupRegistration(body.registration);
+      const claimed = await rpc('claim_courier_pickup_registration',{ p_id: origin.id,p_provider: origin.provider,
+        p_origin: origin,p_request: registrationRequest,p_actor: actor });
+      if (claimed !== true) throw new Error('This pickup registration already exists or is in progress. Check the courier portal before retrying.');
+      try {
+        if (origin.provider === 'shiprocket') {
+          const result = record(await shiprocket().api('/settings/company/addpickup',registrationRequest));
+          if (result.success !== true || (typeof result.pickup_id !== 'string' && typeof result.pickup_id !== 'number')) {
+            throw new Error('Shiprocket did not confirm the pickup registration.');
+          }
+          const registered = (await readShiprocketOrigins()).find(value => value.id === String(result.pickup_id));
+          if (!registered || registered.nickname !== origin.nickname || registered.pincode !== origin.pincode) {
+            throw new Error('Shiprocket pickup details could not be verified.');
+          }
+        } else {
+          const result = record(await delhiveryApi()('/api/backend/clientwarehouse/create/',JSON.stringify(registrationRequest)));
+          const saved = record(result.data);
+          if (result.success !== true || saved.name !== origin.nickname || String(saved.pincode) !== origin.pincode) {
+            throw new Error('Delhivery did not confirm the matching warehouse.');
+          }
+        }
+        await rpc('finish_courier_pickup_registration',{ p_id: origin.id,p_actor: actor,p_status: 'confirmed',p_note: null,p_manual: false });
+        return json({ registered: true });
+      } catch (failure) {
+        try {
+          await rpc('finish_courier_pickup_registration',{ p_id: origin.id,p_actor: actor,p_status: 'review',p_note: null,p_manual: false });
+        } catch (saveFailure) { console.error('Unable to mark pickup registration for review:',message(saveFailure)); }
+        throw new Error(`${message(failure)} Check the courier portal before resolving this registration; do not retry blindly.`);
+      }
+    }
+    if (body.action === 'courier-registration-resolve') {
+      if (body.confirmed !== true || typeof body.registrationId !== 'string'
+        || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.registrationId)
+        || (body.outcome !== 'confirmed' && body.outcome !== 'not_created')
+        || typeof body.note !== 'string' || body.note.trim().length < 10 || body.note.trim().length > 500) {
+        throw new Error('Check the courier portal and enter a verified registration outcome and note.');
+      }
+      const { data,error } = await db.from('courier_pickup_registrations').select('provider,origin,status')
+        .eq('id',body.registrationId).single();
+      if (error || !data) throw new Error('Unable to find the pickup registration.');
+      const origin = parseCourierOrigin(data.origin);
+      if (data.provider === 'shiprocket') {
+        const found = (await readShiprocketOrigins()).filter(value => value.nickname === origin.nickname && value.pincode === origin.pincode);
+        if (body.outcome === 'confirmed' && found.length !== 1) throw new Error('Shiprocket did not confirm a matching pickup location.');
+        if (body.outcome === 'not_created' && found.length) throw new Error('A matching Shiprocket pickup location exists; verify the registration outcome.');
+      }
+      await rpc('finish_courier_pickup_registration',{ p_id: body.registrationId,p_actor: actor,p_status: body.outcome,
+        p_note: body.note.trim(),p_manual: true });
+      return json({ resolved: true });
+    }
     if (String(body.action).startsWith('standalone-')) {
       if (body.action === 'standalone-list') {
         const offset = body.offset ?? 0;
@@ -487,6 +577,7 @@ Deno.serve(async request => {
       if (body.action === 'standalone-create') {
         const draft = standaloneDraft(body);
         let pickup: ReturnType<typeof parseShadowfaxPickup> | undefined;
+        let courierPickup: CourierOrigin | undefined;
         if (body.shadowfaxOriginId !== undefined) {
           if (draft.provider !== 'shadowfax' || typeof body.shadowfaxOriginId !== 'string'
             || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.shadowfaxOriginId)) {
@@ -497,9 +588,27 @@ Deno.serve(async request => {
           pickup = parseShadowfaxPickup(data);
           if (draft.originPincode !== String(pickup.pincode)) throw new Error('Origin pincode does not match the selected pickup address.');
         }
-        const originPincode = pickup ? String(pickup.pincode) : checkOrigin(draft.provider,draft.originPincode);
+        if (body.courierOriginId !== undefined) {
+          if (draft.provider === 'shadowfax' || typeof body.courierOriginId !== 'string') {
+            throw new Error('Select a valid courier pickup address.');
+          }
+          if (draft.provider === 'shiprocket') {
+            courierPickup = (await readShiprocketOrigins()).find(value => value.id === body.courierOriginId);
+          } else {
+            if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.courierOriginId)) {
+              throw new Error('Select a valid courier pickup address.');
+            }
+            const { data,error } = await db.from('courier_pickup_origins').select('*').eq('id',body.courierOriginId).single();
+            if (error || !data) throw new Error('Unable to find the courier pickup address.');
+            courierPickup = parseCourierOrigin(data);
+          }
+          if (!courierPickup || courierPickup.provider !== draft.provider || courierPickup.pincode !== draft.originPincode) {
+            throw new Error('Pickup address does not match the selected courier and origin pincode.');
+          }
+        }
+        const originPincode = pickup ? String(pickup.pincode) : courierPickup ? courierPickup.pincode : checkOrigin(draft.provider,draft.originPincode);
         await rpc('create_standalone_shipping',{ p_id: shipmentId,p_address: { ...draft.address,originPincode,
-          ...(pickup ? { shadowfaxPickup: pickup } : {}) },p_items: draft.items,
+          ...(pickup ? { shadowfaxPickup: pickup } : {}),...(courierPickup ? { courierPickup } : {}) },p_items: draft.items,
           p_subtotal: draft.subtotal,p_package: draft.parcel,p_provider: draft.provider,p_mode: draft.mode,
           p_commodity: draft.commodity,p_actor: actor });
       }
@@ -513,6 +622,7 @@ Deno.serve(async request => {
         return { id: row.id,reference: row.reference,address: row.delivery_details,
           originPincode: record(row.delivery_details).originPincode ?? null,
           shadowfaxPickup: record(row.delivery_details).shadowfaxPickup ?? null,items: row.items,
+          courierPickup: record(row.delivery_details).courierPickup ?? null,
           subtotal: Number(row.subtotal_paise) / 100,parcel: row.package,provider: row.provider,
           dtdcMode: row.dtdc_mode,commodityId: row.commodity_id,quotes: row.quotes,quotedAt: row.quoted_at,
           courierName: row.courier_name,shipmentId: row.shipment_id,providerOrderId: row.provider_order_id,
@@ -549,19 +659,31 @@ Deno.serve(async request => {
         throw new Error('Saved origin pincode is invalid. Review the shipment before booking.');
       }
       const savedPickup = record(row.delivery_details).shadowfaxPickup;
+      const rawCourierPickup = record(row.delivery_details).courierPickup;
+      const courierPickup = rawCourierPickup === undefined ? undefined : parseCourierOrigin(rawCourierPickup);
       if (savedPickup !== undefined) {
-        if (provider !== 'shadowfax' || String(parseShadowfaxPickup(savedPickup).pincode) !== origin) {
+        if (courierPickup || provider !== 'shadowfax' || String(parseShadowfaxPickup(savedPickup).pincode) !== origin) {
           throw new Error('Saved pickup address does not match the shipment origin.');
+        }
+      } else if (courierPickup) {
+        if (courierPickup.provider !== provider || courierPickup.pincode !== origin) {
+          throw new Error('Saved pickup address does not match the shipment origin.');
+        }
+        if (provider === 'shiprocket') {
+          const current = (await readShiprocketOrigins()).find(value => value.id === courierPickup.id);
+          if (!current || JSON.stringify(current) !== JSON.stringify(courierPickup)) {
+            throw new Error('Shiprocket pickup details changed. Create a new draft and approve a fresh quote.');
+          }
         }
       } else checkOrigin(provider,typeof origin === 'string' ? origin : null);
       const mode: DtdcMode = row.dtdc_mode === 'SURFACE' ? 'SURFACE' : 'AIR';
       const commodity = typeof row.commodity_id === 'string' ? row.commodity_id : '';
-      const getQuotes = (): Promise<CourierQuote[]> => provider === 'delhivery' ? delhiveryCouriers(parcel,pin,body.action === 'standalone-quote')
+      const getQuotes = (): Promise<CourierQuote[]> => provider === 'delhivery' ? delhiveryCouriers(parcel,pin,body.action === 'standalone-quote',courierPickup?.pincode)
         : provider === 'shadowfax' ? shadowfaxCouriers(parcel,pin,typeof origin === 'string' ? origin : undefined)
-          : provider === 'dtdc' ? dtdcCouriers(parcel,pin,Number(row.subtotal_paise)/100,mode,commodity)
-            : couriers(parcel,pin);
+          : provider === 'dtdc' ? dtdcCouriers(parcel,pin,Number(row.subtotal_paise)/100,mode,commodity,courierPickup?.pincode)
+            : couriers(parcel,pin,courierPickup?.pincode);
       if (body.action === 'standalone-quote') {
-        if (provider === 'delhivery') delhiveryPayload(order,items,parcel,delhivery().pickupLocation);
+        if (provider === 'delhivery') delhiveryPayload(order,items,parcel,courierPickup?.details.warehouse ?? delhivery().pickupLocation);
         else if (provider === 'shadowfax') {
           const config = shadowfax();
           if (config.environment !== 'production' || config.supply !== 'regular') {
@@ -572,7 +694,7 @@ Deno.serve(async request => {
         } else if (provider === 'dtdc') {
           if (!isDtdcCommodityId(commodity)) throw new Error('Select a valid DTDC commodity.');
           dtdcRateConfig();
-        } else createOrderPayload(order,items,parcel,shiprocket().pickupLocation);
+        } else createOrderPayload(order,items,parcel,courierPickup?.details.warehouse ?? shiprocket().pickupLocation);
         const quotes = await getQuotes();
         await rpc('save_standalone_shipping_quote',{ p_id: shipmentId,p_quotes: quotes,p_actor: actor });
         return json(await standaloneState());
@@ -581,7 +703,7 @@ Deno.serve(async request => {
       if (body.readyToShip !== true || typeof body.quotedAt !== 'string' || !Number.isFinite(Date.parse(body.quotedAt))) {
         throw new Error('Confirm ready to ship and approve current courier rates.');
       }
-      if (provider === 'dtdc') dtdcBookingConfig();
+      if (provider === 'dtdc') dtdcBookingConfig(courierPickup);
       else if (provider === 'shadowfax') {
         if (Deno.env.get('SHADOWFAX_BOOKING_ENABLED') !== 'true' || shadowfax().environment !== 'production') {
           throw new Error('Shadowfax booking is disabled until staging and account setup are verified.');

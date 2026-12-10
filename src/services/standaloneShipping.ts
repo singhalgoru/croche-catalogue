@@ -4,9 +4,22 @@ export type ShippingProvider = 'shiprocket' | 'delhivery' | 'shadowfax' | 'dtdc'
 export interface ShadowfaxOrigin {
   id: string; nickname: string; name: string; contact: string; address_line_1: string; city: string; pincode: string;
 }
+export interface CourierOrigin {
+  id: string; provider: 'shiprocket' | 'delhivery' | 'dtdc'; nickname: string; pincode: string;
+  details: Record<string, string>;
+}
+export interface CourierRegistrationInput {
+  id: string; provider: 'shiprocket' | 'delhivery'; nickname: string; pincode: string; name: string;
+  phone: string; email: string; address_line_1: string; address_line_2: string; city: string; state: string;
+}
+export interface CourierRegistration {
+  id: string; provider: 'shiprocket' | 'delhivery'; origin: CourierOrigin;
+  status: 'pending' | 'review'; created_at: string;
+}
 export interface StandaloneDraft {
   originPincode: string;
   shadowfaxOriginId?: string;
+  courierOriginId?: string;
   address: { name: string; phone: string; email: string; addressLine1: string; addressLine2: string;
     city: string; state: string; pincode: string };
   items: { name: string; sku: string; quantity: number; unitPrice: number; gstPercent: number | null }[];
@@ -18,6 +31,7 @@ export interface StandaloneDraft {
 export interface StandaloneShipment {
   id: string; reference: string; address: StandaloneDraft['address']; originPincode: string | null; subtotal: number; parcel: ShippingPackage;
   shadowfaxPickup?: Omit<ShadowfaxOrigin,'id' | 'nickname' | 'pincode'> & { pincode: number } | null;
+  courierPickup?: CourierOrigin | null;
   items: { product_name: string; variant_id: string; quantity: number; unit_price_paise: number;
     line_total_paise: number; seller_sales: { quantity: number; gst_percent: number }[] }[];
   provider: ShippingProvider; dtdcMode: 'AIR' | 'SURFACE' | null; commodityId: string | null;
@@ -38,6 +52,11 @@ const positive = (value: unknown): value is number => typeof value === 'number' 
 const validOrigin = (value: unknown): value is ShadowfaxOrigin => object(value)
   && ['id','nickname','name','contact','address_line_1','city','pincode'].every(key => typeof value[key] === 'string')
   && typeof value.pincode === 'string' && /^[1-9]\d{5}$/.test(value.pincode);
+const validCourierOrigin = (value: unknown): value is CourierOrigin => object(value)
+  && (value.provider === 'shiprocket' || value.provider === 'delhivery' || value.provider === 'dtdc')
+  && typeof value.id === 'string' && typeof value.nickname === 'string' && typeof value.pincode === 'string'
+  && /^[1-9]\d{5}$/.test(value.pincode) && object(value.details)
+  && Object.values(value.details).every(detail => typeof detail === 'string');
 const address = (value: unknown): value is StandaloneDraft['address'] => object(value)
   && ['name','phone','email','addressLine1','addressLine2','city','state','pincode'].every(key => typeof value[key] === 'string');
 function validShipment(value: unknown): value is StandaloneShipment {
@@ -50,6 +69,7 @@ function validShipment(value: unknown): value is StandaloneShipment {
     && (pickup === undefined || pickup === null || (object(pickup)
       && ['name','contact','address_line_1','city'].every(key => typeof pickup[key] === 'string')
       && typeof pickup.pincode === 'number' && /^[1-9]\d{5}$/.test(String(pickup.pincode))))
+    && (value.courierPickup === undefined || value.courierPickup === null || validCourierOrigin(value.courierPickup))
     && positive(value.subtotal)
     && ['weight','length','breadth','height'].every(key => positive(parcel[key]))
     && provider(value.provider) && (value.dtdcMode === null || value.dtdcMode === 'AIR' || value.dtdcMode === 'SURFACE')
@@ -94,6 +114,36 @@ export async function saveShadowfaxOrigin(origin: ShadowfaxOrigin): Promise<Shad
   const data = await invokeShipping({ action: 'shadowfax-origins-create',originId: id,origin: details });
   if (!object(data) || !validOrigin(data.origin)) throw new Error('Invalid Shadowfax pickup address response.');
   return data.origin;
+}
+export async function listCourierOrigins(provider: CourierOrigin['provider']): Promise<CourierOrigin[]> {
+  const data = await invokeShipping({ action: 'courier-origins-list',provider });
+  if (!object(data) || !Array.isArray(data.origins) || !data.origins.every(validCourierOrigin)) {
+    throw new Error('Invalid courier pickup address list.');
+  }
+  return data.origins;
+}
+export async function saveCourierOrigin(origin: CourierOrigin): Promise<CourierOrigin> {
+  const data = await invokeShipping({ action: 'courier-origins-create',origin });
+  if (!object(data) || !validCourierOrigin(data.origin)) throw new Error('Invalid courier pickup address response.');
+  return data.origin;
+}
+export async function listCourierRegistrations(provider: 'shiprocket' | 'delhivery'): Promise<CourierRegistration[]> {
+  const data = await invokeShipping({ action: 'courier-registrations-list',provider });
+  if (!object(data) || !Array.isArray(data.registrations) || !data.registrations.every((value: unknown) =>
+    object(value) && typeof value.id === 'string' && value.provider === provider && validCourierOrigin(value.origin)
+      && (value.status === 'pending' || value.status === 'review') && typeof value.created_at === 'string')) {
+    throw new Error('Invalid courier registration list.');
+  }
+  return data.registrations;
+}
+export async function registerCourierOrigin(registration: CourierRegistrationInput): Promise<void> {
+  const data = await invokeShipping({ action: 'courier-register',registration });
+  if (!object(data) || data.registered !== true) throw new Error('Courier pickup registration was not confirmed.');
+}
+export async function resolveCourierRegistration(registrationId: string, outcome: 'confirmed' | 'not_created',
+  note: string): Promise<void> {
+  const data = await invokeShipping({ action: 'courier-registration-resolve',registrationId,outcome,note,confirmed: true });
+  if (!object(data) || data.resolved !== true) throw new Error('Courier pickup registration was not resolved.');
 }
 export async function requestStandaloneShipping(action: 'create' | 'status' | 'quote' | 'book' | 'label' | 'resolve',
   shipmentId: string,options: Record<string, unknown> = {}): Promise<StandaloneShipment> {

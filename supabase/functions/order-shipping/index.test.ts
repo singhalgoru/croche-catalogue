@@ -39,6 +39,8 @@ let warehousePickup: Record<string, unknown> | null;
 let currentOrder: typeof order;
 let standalone: Record<string, unknown> | null;
 let pickupOrigin: Record<string, unknown> | null;
+let courierOrigin: Record<string, unknown> | null;
+let registration: Record<string, unknown> | null;
 let updates: Record<string, unknown>[];
 let failSave: boolean;
 let claimError: boolean;
@@ -49,6 +51,7 @@ class Query {
   private upserting = false;
   constructor(private table: string,private changes?: Record<string, unknown>) {}
   select() { return this; } eq() { return this; } is() { return this; } not() { return this; } neq() { return this; }
+  in() { return this; }
   gt() { return this; } or() { return this; } order() { return this; }
   limit() { this.many=true; return this; }
   range() { this.many=true; return this; }
@@ -58,6 +61,10 @@ class Query {
     if (this.changes) {
       if (this.table === 'shadowfax_pickup_origins' && this.upserting) {
         pickupOrigin ??= this.changes;
+        return { data: null,error: null };
+      }
+      if (this.table === 'courier_pickup_origins' && this.upserting) {
+        courierOrigin ??= this.changes;
         return { data: null,error: null };
       }
       updates.push(this.changes);
@@ -73,7 +80,9 @@ class Query {
       shipping = { ...shipping,...this.changes };
       return { data: { order_id: id },error: null };
     }
-    return { data: this.table === 'shadowfax_pickup_origins' ? (this.many ? pickupOrigin ? [pickupOrigin] : [] : pickupOrigin)
+    return { data: this.table === 'courier_pickup_origins' ? (this.many ? courierOrigin ? [courierOrigin] : [] : courierOrigin)
+      : this.table === 'courier_pickup_registrations' ? (this.many ? registration ? [registration] : [] : registration)
+      : this.table === 'shadowfax_pickup_origins' ? (this.many ? pickupOrigin ? [pickupOrigin] : [] : pickupOrigin)
       : this.table === 'standalone_shipments' ? (this.many ? standalone ? [standalone] : [] : standalone)
       : this.table === 'payment_orders' ? currentOrder
       : this.table === 'seller_orders' ? { packaging_cost: 10 }
@@ -93,7 +102,8 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
-  vi.clearAllMocks(); currentOrder={ ...order }; updates=[]; failSave=false; claimError=false; jobs=[]; warehousePickup=null; standalone=null; pickupOrigin=null;
+  vi.clearAllMocks(); currentOrder={ ...order }; updates=[]; failSave=false; claimError=false; jobs=[];
+  warehousePickup=null; standalone=null; pickupOrigin=null; courierOrigin=null; registration=null;
   environment = { SUPABASE_URL: 'https://example.test',SUPABASE_ANON_KEY: 'anon',SUPABASE_SERVICE_ROLE_KEY: 'service',
     DTDC_RATE_API_ENABLED: 'true',
     SHIPROCKET_EMAIL: 'api@example.test',SHIPROCKET_PASSWORD: 'fixture',SHIPROCKET_PICKUP_PINCODE: '110001',
@@ -107,6 +117,17 @@ beforeEach(() => {
   from.mockImplementation((table: string) => new Query(table));
   shadowfaxClient.mockReturnValue(shadowfaxApi);
   rpc.mockImplementation(async (name: string,args: Record<string, unknown>) => {
+    if (name === 'claim_courier_pickup_registration') {
+      if (registration) return { data: false,error: null };
+      registration = { id: args.p_id,provider: args.p_provider,origin: args.p_origin,status: 'pending',created_by: args.p_actor };
+      return { data: true,error: null };
+    }
+    if (name === 'finish_courier_pickup_registration' && registration) {
+      registration = { ...registration,status: args.p_status };
+      if (args.p_status === 'confirmed' && registration.provider === 'delhivery') {
+        courierOrigin = { ...(registration.origin as Record<string, unknown>),created_by: actor };
+      }
+    }
     if (name === 'create_standalone_shipping') {
       standalone = { id: args.p_id,reference: 'LUV-S-TEST',created_at: quotedAt,delivery_details: args.p_address,
         items: args.p_items,subtotal_paise: args.p_subtotal,package: args.p_package,provider: args.p_provider,
@@ -194,13 +215,131 @@ it('rejects a mismatched origin before creating or booking a shipment',async () 
   expect((await booking.json()).error).toMatch(/registered pickup location/);
   expect(api.mock.calls.some(([path]) => path === '/orders/create/adhoc')).toBe(false);
 });
-it('reports origin mismatches per provider in sample comparison',async () => {
+it('compares rates using the requested origin instead of the configured origin',async () => {
+  configureDtdc();
+  delhiveryApi.mockImplementation(async (path: string) => path.startsWith('/c/api/pin-codes')
+    ? { delivery_codes: [{ postal_code: { pin: 110001,pre_paid: 'Y' } }] }
+    : path.startsWith('/api/dc/expected_tat') ? { success: true,data: { tat: 3 } } : [{ total_amount: 90 }]);
   const response = await handle(request({ action: 'sample-rates',originPincode: '122001',pincode: '110001',
     parcel,invoiceValue: 500,dtdcMode: 'AIR' }));
   expect(response.status).toBe(200);
   const result = await response.json();
-  expect(result.providers[0].error).toMatch(/registered pickup location/);
-  expect(api).not.toHaveBeenCalled();
+  expect(result.providers[0].error).toBeNull();
+  expect(api.mock.calls.find(([path]) => path.startsWith('/courier/serviceability'))?.[0]).toContain('pickup_postcode=122001');
+  expect(delhiveryApi.mock.calls.find(([path]) => path.startsWith('/api/kinko'))?.[0]).toContain('o_pin=122001');
+  expect(dtdcRatesRequest).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({ originPincode: '122001' }));
+});
+it('lists Shiprocket pickup locations and uses the selected snapshot for quote and booking',async () => {
+  const original = api.getMockImplementation()!;
+  const pickup = { id: 501,pickup_location: 'Workshop',pin_code: '122001',name: 'Seller',
+    phone: '9876543210',address: 'Test Road',address_2: '',city: 'Gurgaon',state: 'Haryana' };
+  api.mockImplementation(async (path: string,body?: unknown) => path === '/settings/company/pickup'
+    ? { data: { shipping_address: [pickup] } } : original(path,body));
+  const listed = await handle(request({ action: 'courier-origins-list',provider: 'shiprocket' }));
+  expect(await listed.json()).toMatchObject({ origins: [{ id: '501',nickname: 'Workshop',pincode: '122001' }] });
+  const draft = { action: 'standalone-create',shipmentId: id,provider: 'shiprocket',courierOriginId: '501',
+    originPincode: '122001',address: order.delivery_details,parcel,
+    items: [{ name: 'Rose',sku: 'ROSE-1',quantity: 1,unitPrice: 500,gstPercent: null }] };
+  expect((await handle(request({ ...draft,originPincode: '110001' }))).status).toBe(400);
+  expect((await handle(request(draft))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 10,quotedAt,readyToShip: true }))).status).toBe(200);
+  expect(api.mock.calls.find(([path]) => path.startsWith('/courier/serviceability'))?.[0]).toContain('pickup_postcode=122001');
+  expect(api).toHaveBeenCalledWith('/orders/create/adhoc',expect.objectContaining({ pickup_location: 'Workshop' }));
+});
+it('blocks booking if a Shiprocket pickup address changes after the draft is saved',async () => {
+  const original = api.getMockImplementation()!;
+  const pickup = { id: 501,pickup_location: 'Workshop',pin_code: '122001',name: 'Seller',
+    phone: '9876543210',address: 'Test Road',address_2: '',city: 'Gurgaon',state: 'Haryana' };
+  api.mockImplementation(async (path: string,body?: unknown) => path === '/settings/company/pickup'
+    ? { data: { shipping_address: [pickup] } } : original(path,body));
+  const draft = { action: 'standalone-create',shipmentId: id,provider: 'shiprocket',courierOriginId: '501',
+    originPincode: '122001',address: order.delivery_details,parcel,
+    items: [{ name: 'Rose',sku: 'ROSE-1',quantity: 1,unitPrice: 500,gstPercent: null }] };
+  expect((await handle(request(draft))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  pickup.address = 'Changed Road';
+  const response = await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 10,quotedAt,readyToShip: true }));
+  expect(response.status).toBe(400);
+  expect((await response.json()).error).toMatch(/pickup details changed/i);
+  expect(api.mock.calls.some(([path]) => path === '/orders/create/adhoc')).toBe(false);
+});
+it('uses a saved DTDC address for the fresh rate and booking payload',async () => {
+  configureDtdc(); environment.DTDC_BOOKING_ENABLED = 'true';
+  const originId = '30000000-0000-4000-8000-000000000003';
+  const origin = { id: originId,provider: 'dtdc',nickname: 'Workshop',pincode: '122001',details: {
+    name: 'Seller',phone: '9876543210',address_line_1: 'Test Road',address_line_2: '',city: 'Gurgaon',state: 'Haryana' } };
+  expect((await handle(request({ action: 'courier-origins-create',origin }))).status).toBe(200);
+  expect((await handle(request({ action: 'courier-origins-create',origin }))).status).toBe(200);
+  expect((await handle(request({ action: 'courier-origins-create',origin: { ...origin,pincode: '110001' } }))).status).toBe(400);
+  const draft = { action: 'standalone-create',shipmentId: id,provider: 'dtdc',courierOriginId: originId,
+    originPincode: '122001',dtdcMode: 'AIR',commodityId: '37',address: order.delivery_details,parcel,
+    items: [{ name: 'Toy',sku: 'TOY-1',quantity: 1,unitPrice: 500,gstPercent: null }] };
+  expect((await handle(request(draft))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 1,quotedAt,readyToShip: true }))).status).toBe(200);
+  expect(dtdcRatesRequest).toHaveBeenCalledWith(expect.anything(),expect.objectContaining({ originPincode: '122001' }));
+  expect(dtdcBook).toHaveBeenCalledWith(expect.objectContaining({ consignments: [expect.objectContaining({
+    origin_details: expect.objectContaining({ address_line_1: 'Test Road',pincode: '122001' }),
+  })] }));
+});
+it('registers a Delhivery warehouse and uses its name and pincode for booking',async () => {
+  delhiveryApi.mockImplementation(async (path: string) => {
+    if (path === '/api/backend/clientwarehouse/create/') return { success: true,data: { name: 'Workshop',pincode: 122001 } };
+    if (path.startsWith('/c/api/pin-codes')) return { delivery_codes: [{ postal_code: { pin: 110001,pre_paid: 'Y' } }] };
+    if (path.startsWith('/api/kinko')) return [{ total_amount: 85 }];
+    if (path.startsWith('/api/dc/expected_tat')) return { success: true,data: { tat: 4 } };
+    if (path === '/api/cmu/create.json') return { success: true,packages: [
+      { waybill: '1234567890',status: 'Success',serviceable: true,refnum: 'LUV-S-TEST' },
+    ] };
+    throw new Error('Unexpected Delhivery endpoint');
+  });
+  const originId = '30000000-0000-4000-8000-000000000003';
+  const details = { id: originId,provider: 'delhivery',nickname: 'Workshop',pincode: '122001',name: 'Seller',
+    phone: '9876543210',email: 'seller@example.test',address_line_1: 'Test Road',address_line_2: '',
+    city: 'Gurgaon',state: 'Haryana' };
+  expect((await handle(request({ action: 'courier-register',registration: details }))).status).toBe(200);
+  const draft = { action: 'standalone-create',shipmentId: id,provider: 'delhivery',courierOriginId: originId,
+    originPincode: '122001',address: order.delivery_details,parcel,
+    items: [{ name: 'Rose',sku: 'ROSE-1',quantity: 1,unitPrice: 500,gstPercent: null }] };
+  expect((await handle(request(draft))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+  expect((await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 1,quotedAt,readyToShip: true }))).status).toBe(200);
+  expect(delhiveryApi.mock.calls.find(([path]) => path.startsWith('/api/kinko'))?.[0]).toContain('o_pin=122001');
+  const body = delhiveryApi.mock.calls.find(([path]) => path === '/api/cmu/create.json')?.[1];
+  expect(JSON.parse(String(body).replace(/^format=json&data=/,''))).toMatchObject({ pickup_location: { name: 'Workshop' } });
+});
+it('does not repeat a courier registration after an ambiguous provider failure',async () => {
+  delhiveryApi.mockRejectedValue(new Error('Provider timeout'));
+  const details = { id: '30000000-0000-4000-8000-000000000003',provider: 'delhivery',nickname: 'Workshop',
+    pincode: '122001',name: 'Seller',phone: '9876543210',email: 'seller@example.test',
+    address_line_1: 'Test Road',address_line_2: '',city: 'Gurgaon',state: 'Haryana' };
+  const input = { action: 'courier-register',registration: details };
+  expect((await handle(request(input))).status).toBe(400);
+  expect((await handle(request(input))).status).toBe(400);
+  expect(delhiveryApi).toHaveBeenCalledTimes(1);
+  expect(rpc).toHaveBeenCalledWith('finish_courier_pickup_registration',expect.objectContaining({ p_status: 'review' }));
+});
+it('registers a Shiprocket pickup and verifies it in the provider address list',async () => {
+  const pickup = { id: 501,pickup_location: 'Workshop',pin_code: '122001',name: 'Seller',
+    phone: '9876543210',address: 'Test Road',address_2: '',city: 'Gurgaon',state: 'Haryana' };
+  api.mockImplementation(async (path: string) => path === '/settings/company/addpickup'
+    ? { success: true,pickup_id: 501 } : { data: { shipping_address: [pickup] } });
+  const details = { id: '30000000-0000-4000-8000-000000000003',provider: 'shiprocket',nickname: 'Workshop',
+    pincode: '122001',name: 'Seller',phone: '9876543210',email: 'seller@example.test',
+    address_line_1: 'Test Road',address_line_2: '',city: 'Gurgaon',state: 'Haryana' };
+  expect((await handle(request({ action: 'courier-register',registration: details }))).status).toBe(200);
+  expect(api).toHaveBeenCalledWith('/settings/company/addpickup',expect.objectContaining({
+    pickup_location: 'Workshop',address: 'Test Road',pin_code: '122001',
+  }));
+  expect(rpc).toHaveBeenCalledWith('finish_courier_pickup_registration',expect.objectContaining({ p_status: 'confirmed' }));
+});
+it('requires admin MFA before accessing or registering courier pickup addresses',async () => {
+  permission.mockResolvedValue({ data: false,error: null });
+  for (const action of ['courier-origins-list','courier-origins-create','courier-register','courier-registration-resolve']) {
+    expect((await handle(request({ action }))).status).toBe(403);
+  }
+  expect(api).not.toHaveBeenCalled(); expect(delhiveryApi).not.toHaveBeenCalled(); expect(rpc).not.toHaveBeenCalled();
 });
 it('creates, requotes and books a separate prepaid shipment without accessing payment orders',async () => {
   expect((await handle(standaloneCreate())).status).toBe(200);

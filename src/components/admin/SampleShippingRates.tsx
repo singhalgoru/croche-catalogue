@@ -151,7 +151,7 @@ export default function SampleShippingRates({ onBook,onBookOrder }: {
               if (key === 'weight') { setSuggestedWeight(false); setWeightConfirmed(false); }
               setResults(null); }} /></label>)}
       </fieldset>
-      <p className="mt-2 text-xs text-cocoa/70">Other couriers require their configured pickup origin. For Shadowfax, enter the intended pickup pincode and select or add its address when booking.</p>
+      <p className="mt-2 text-xs text-cocoa/70">Estimates use the entered origin pincode. Before booking, select a matching pickup address permitted by the courier; check fresh rates for the saved draft. Online orders use their configured pickup origin and are quoted again.</p>
       <datalist id="sample-shipping-weights"><option value="0.5" /><option value="1" /><option value="1.5" /><option value="2" /></datalist>
       {items.length > 0 && <p className="mt-2 text-xs text-cocoa/70">
         {suggestion ? 'Suggested outer-box dimensions use the largest listed dimension on each side plus 2 cm.'

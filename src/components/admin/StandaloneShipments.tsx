@@ -5,6 +5,7 @@ import { listShadowfaxOrigins, saveShadowfaxOrigin, listStandaloneShipments, req
 import { formatINRExact } from '../../utils/currency';
 import { downloadShippingPdf } from '../../utils/shippingLabel';
 import type { SampleBookingDetails } from './SampleShippingRates';
+import CourierPickupOrigins from './CourierPickupOrigins';
 
 type Selection = { provider: ShippingProvider; courierId: number; mode?: 'AIR' | 'SURFACE';
   courierName?: string; details?: SampleBookingDetails };
@@ -25,6 +26,7 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
   const [originPincode,setOriginPincode] = useState(initialSelection?.details?.originPincode ?? '');
   const [origins,setOrigins] = useState<ShadowfaxOrigin[]>([]);
   const [originId,setOriginId] = useState('');
+  const [courierOriginId,setCourierOriginId] = useState('');
   const [originLoading,setOriginLoading] = useState(initialSelection?.provider === 'shadowfax');
   const [addOrigin,setAddOrigin] = useState(false);
   const [originForm,setOriginForm] = useState({ nickname: '',name: '',contact: '',address_line_1: '',city: '',pincode: '' });
@@ -90,6 +92,7 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
     const next = attempt ?? { id: crypto.randomUUID(),draft: {
       address,originPincode,provider,dtdcMode: mode,commodityId: commodity,
       ...(provider === 'shadowfax' && originId ? { shadowfaxOriginId: originId } : {}),
+      ...(provider !== 'shadowfax' && courierOriginId ? { courierOriginId } : {}),
       parcel: { weight: Number(parcel.weight),length: Number(parcel.length),breadth: Number(parcel.breadth),height: Number(parcel.height) },
       items: items.map(item => ({ name: item.name,sku: item.sku,quantity: Number(item.quantity),
         unitPrice: Number(item.unitPrice),gstPercent: item.gstPercent === '' ? null : Number(item.gstPercent) })),
@@ -135,7 +138,7 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
     {initialSelection?.details && <p className="mt-1 text-xs">Review the carried-over items and parcel. The declared value is recalculated from item prices and may differ from a manually adjusted sample value.</p>}
     <div className="mt-3 flex flex-wrap gap-2">
       <button type="button" className={button} disabled={busy} onClick={() => {
-        setCreating(true); setState(null); setAttempt(null); setError('');
+        setCreating(true); setState(null); setAttempt(null); setOriginId(''); setCourierOriginId(''); setError('');
       }}>New standalone shipment</button>
       <button type="button" className={button} disabled={busy || loadingList} onClick={() => void loadList()}>
         {loadingList ? 'Loading...' : 'Refresh shipments'}</button>
@@ -155,7 +158,7 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
     {creating && <form className="mt-4" onSubmit={event => void create(event)}>
       <p className="text-sm font-semibold">Recipient and parcel</p>
       <p className="mt-1 text-xs">Details are saved as a fixed draft. For corrections, create a new draft; no booking is made until you approve a fresh quote.</p>
-      <p className="mt-1 text-xs">For Shadowfax, choose a saved pickup and return address or use the configured default. Other couriers use their configured pickup location.</p>
+      <p className="mt-1 text-xs">Choose a saved pickup address or use the configured default. Confirm the location is permitted and serviced by the courier.</p>
       {provider === 'shadowfax' && <div className="mt-3 rounded-lg border border-cocoa/20 p-3">
         <p className="text-xs">Saved addresses are only in this app and do not sync with Shadowfax 360. Failed deliveries return to the chosen address.</p>
         <label className="block text-sm">Shadowfax pickup and return address
@@ -186,11 +189,14 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
           </div>
         </div>}
       </div>}
+      {provider !== 'shadowfax' && <CourierPickupOrigins key={provider} provider={provider} disabled={busy || Boolean(attempt)}
+        onSelect={(id,pincode) => { setCourierOriginId(id); if (pincode) setOriginPincode(pincode); }} />}
       <fieldset disabled={busy || Boolean(attempt)} className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
         <label className="text-sm">Shipping partner<select className={input} value={provider} onChange={event => {
           const value = event.target.value;
           if (value === 'shiprocket' || value === 'delhivery' || value === 'shadowfax' || value === 'dtdc') {
             if (value === 'shadowfax' && provider !== 'shadowfax') setOriginLoading(true);
+            if (value !== provider) { setOriginId(''); setCourierOriginId(''); }
             setProvider(value);
           }
         }}><option value="shiprocket">Shiprocket</option><option value="delhivery">Delhivery</option>
@@ -203,7 +209,8 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
             <option value="">Select commodity</option><option value="7">Others</option><option value="37">Toys</option>
             <option value="38">Clothing</option><option value="42">Furniture</option><option value="155">Decorative items</option></select></label>
         </>}
-        <label className="text-sm">Origin pincode<input className={input} required inputMode="numeric" readOnly={provider === 'shadowfax' && Boolean(originId)}
+        <label className="text-sm">Origin pincode<input className={input} required inputMode="numeric"
+          readOnly={provider === 'shadowfax' ? Boolean(originId) : Boolean(courierOriginId)}
           pattern="[1-9][0-9]{5}" value={originPincode} onChange={event => setOriginPincode(event.target.value)} /></label>
         {([['name','Recipient name'],['phone','Recipient phone'],['email','Recipient email'],['addressLine1','Address line 1'],
           ['addressLine2','Address line 2 (optional)'],['city','City'],['state','State'],['pincode','Delivery pincode']] as const).map(([key,label]) =>
@@ -246,6 +253,8 @@ export default function StandaloneShipments({ initialSelection }: { initialSelec
       <p className="text-sm">{state.provider} · Declared value {formatINRExact(state.subtotal)} · {state.address.pincode}</p>
       <p className="text-sm">Origin: {state.originPincode ?? 'Registered courier pickup (older draft)'}</p>
       {state.shadowfaxPickup && <p className="text-sm">Pickup and return: {state.shadowfaxPickup.name} · {state.shadowfaxPickup.address_line_1} · {state.shadowfaxPickup.city} · {state.shadowfaxPickup.pincode}</p>}
+      {state.courierPickup && <p className="text-sm">Pickup: {state.courierPickup.nickname} · {state.courierPickup.pincode}
+        {state.courierPickup.details.address_line_1 ? ` · ${state.courierPickup.details.address_line_1}` : ''}</p>}
       <p className="text-sm">{[state.address.addressLine1,state.address.addressLine2,state.address.city,state.address.state,state.address.pincode].filter(Boolean).join(', ')}</p>
       <p className="text-sm">{state.address.phone} · {state.address.email}</p>
       <ul className="mt-2 text-sm">{state.items.map((item,index) => <li key={index}>
