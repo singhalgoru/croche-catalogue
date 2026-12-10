@@ -77,6 +77,9 @@ verify_jwt = true
 [functions.easebuzz-test-return]
 verify_jwt = false
 
+[functions.easebuzz-test-webhook]
+verify_jwt = false
+
 [functions.easebuzz-live-checkout]
 verify_jwt = true
 
