@@ -30,3 +30,6 @@ jobs:
           set -euo pipefail
           docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < supabase/migrations/20261210100000_gateway_live_availability.sql
           docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < supabase/tests/gateway_live_availability.sql
+          docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < supabase/migrations/20261210110000_easebuzz_live_checkout.sql
+          docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < supabase/tests/easebuzz_live_checkout.sql
+          docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < supabase/tests/cashfree_live_checkout.sql
