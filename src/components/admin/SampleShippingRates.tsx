@@ -33,6 +33,13 @@ function invoiceValue(items: SampleItem[]): string {
   return String(totalPaise / 100);
 }
 
+function priceHighlight(charge: number, sortedCharges: number[]) {
+  const rank = sortedCharges.indexOf(charge);
+  if (rank === 0) return { label: 'Lowest rate', className: 'border-emerald-300 bg-emerald-50 text-emerald-900' };
+  if (rank === sortedCharges.length - 1) return { label: 'Highest rate', className: 'border-rose-300 bg-rose-50 text-rose-900' };
+  return { label: 'Mid-range', className: 'border-amber-300 bg-amber-50 text-amber-900' };
+}
+
 export default function SampleShippingRates({ onBook,onBookOrder }: {
   onBook?: (provider: SampleRateResult['provider'],quote: ShippingQuote,details: SampleBookingDetails) => void;
   onBookOrder?: (provider: SampleRateResult['provider'],quote: ShippingQuote) => void;
@@ -49,6 +56,8 @@ export default function SampleShippingRates({ onBook,onBookOrder }: {
   const [results,setResults] = useState<SampleRateResult[] | null>(null);
   const [busy,setBusy] = useState(false);
   const [error,setError] = useState('');
+  const sortedCharges = [...new Set((results ?? []).flatMap(result =>
+    result.error ? [] : result.quotes.map(quote => quote.charge)))].sort((a,b) => a-b);
   const validItems = items.every(item => /^[1-9]\d*$/.test(item.quantity) && Number.isSafeInteger(Number(item.quantity)));
   const suggestion = validItems ? packagingSuggestion(items.map(item => ({
     productName: item.product.name,quantity: Number(item.quantity),
@@ -167,12 +176,19 @@ export default function SampleShippingRates({ onBook,onBookOrder }: {
         {busy ? 'Comparing...' : 'Compare rates'}</button>
     </form>
     {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+    {sortedCharges.length > 1 && <p className="mt-3 text-xs text-cocoa/70">
+      Price colors compare all available courier rates: green is lowest, amber is mid-range and red is highest.
+    </p>}
     {results?.map(result => <div key={result.provider} className="mt-3 text-sm">
       <p className="font-semibold">{result.provider === 'shiprocket' ? 'Shiprocket'
         : result.provider === 'delhivery' ? 'Delhivery' : result.provider === 'shadowfax' ? 'Shadowfax' : 'DTDC'}</p>
       {result.error ? <p role="alert" className="text-red-700">Rates unavailable: {result.error}</p>
-        : result.quotes.length ? <ul>{result.quotes.map(quote => <li key={quote.id}>
-          {quote.name}: {formatINRExact(quote.charge)}{quote.days ? ` · ${quote.days} days` : ' · Transit estimate unavailable'}
+        : result.quotes.length ? <ul className="space-y-2">{result.quotes.map(quote => {
+          const highlight = priceHighlight(quote.charge,sortedCharges);
+          return <li key={quote.id} className={`flex flex-wrap items-center gap-2 rounded-lg border px-2 py-2 ${highlight.className}`}>
+          <span className="font-semibold">{quote.name}: {formatINRExact(quote.charge)}</span>
+          <span className="rounded-full border border-current px-2 py-1 text-xs font-semibold">{highlight.label}</span>
+          <span>{quote.days ? `${quote.days} days` : 'Transit estimate unavailable'}</span>
           {quote.recommended ? ' · Shiprocket recommended' : ''}
           {onBook && <button type="button" className="ml-2 min-h-11 rounded-full border border-cocoa/25 px-4 text-sm font-semibold"
             aria-label={`Book ${quote.name} via ${result.provider}`}
@@ -190,7 +206,8 @@ export default function SampleShippingRates({ onBook,onBookOrder }: {
           {onBookOrder && <button type="button" className="ml-2 min-h-11 rounded-full border border-cocoa/25 px-4 text-sm"
             aria-label={`Book ${quote.name} for online order via ${result.provider}`}
             onClick={() => onBookOrder(result.provider,quote)}>Book for online order</button>}
-        </li>)}</ul> : <p>No available couriers for this parcel and pincode.</p>}
+        </li>;
+        })}</ul> : <p>No available couriers for this parcel and pincode.</p>}
     </div>)}
   </details>;
 }

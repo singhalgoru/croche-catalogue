@@ -39,6 +39,9 @@ it('compares all sample courier rates and surfaces an individual provider failur
   expect(screen.getByRole('button',{ name: 'Book Courier B via shiprocket' })).toBeTruthy();
   expect(screen.getByText(/Rates unavailable: Unavailable/)).toBeTruthy();
   expect(screen.getByText(/Shadowfax: ₹81/)).toBeTruthy();
+  expect(screen.getByText('Lowest rate').closest('li')?.className).toContain('bg-emerald-50');
+  expect(screen.getAllByText('Mid-range')).toHaveLength(2);
+  expect(screen.getByText('Highest rate').closest('li')?.className).toContain('bg-rose-50');
   expect(compareSampleShippingRates).toHaveBeenCalledWith('110001',{ weight: 0.5,length: 20,breadth: 15,height: 10 },1000,'AIR','110001');
   fireEvent.click(screen.getByRole('button',{ name: 'Book B2C SMART EXPRESS via dtdc' }));
   expect(onBook).toHaveBeenCalledWith('dtdc',expect.objectContaining({ id: 1,serviceCode: 'D71',mode: 'AIR' }),
