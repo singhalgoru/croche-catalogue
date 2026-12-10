@@ -29,6 +29,20 @@ export function shadowfaxPickup(env: (key: string) => string | undefined, pin: s
   return { name,contact,address_line_1: address,city,pincode: Number(pin) };
 }
 
+export function parseShadowfaxPickup(value: unknown) {
+  const row = object(value);
+  const name = typeof row.name === 'string' ? row.name.trim() : '';
+  const contact = typeof row.contact === 'string' ? row.contact.trim() : '';
+  const address = typeof row.address_line_1 === 'string' ? row.address_line_1.trim() : '';
+  const city = typeof row.city === 'string' ? row.city.trim() : '';
+  const pin = typeof row.pincode === 'string' || typeof row.pincode === 'number' ? String(row.pincode) : '';
+  if (!name || name.length > 100 || !/^[0-9+]{10,14}$/.test(contact)
+    || !address || address.length > 200 || !city || city.length > 50 || !/^[1-9]\d{5}$/.test(pin)) {
+    throw new Error('Enter a valid Shadowfax pickup name, phone, address, city and pincode.');
+  }
+  return { name,contact,address_line_1: address,city,pincode: Number(pin) };
+}
+
 export function createShadowfaxClient(token: string, environment: 'staging' | 'production') {
   return async (path: string, body?: unknown): Promise<unknown> => {
     const host = environment === 'staging' ? 'dale.staging.shadowfax.in' : 'dale.shadowfax.in';

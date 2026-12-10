@@ -4,7 +4,7 @@ import { createOrderPayload, createShiprocketClient, identifier, parseCouriers, 
   record, safeLabel, trackingStatus, trackingDeliveryDate, type CourierQuote } from './shiprocket.ts';
 import { chargeableWeight, createDelhiveryClient, createdPickupId, createdWaybill, delhiveryPayload, labelUrl,
   pickupDetails, readDelhiveryConfig, serviceable, shippingCharge, tracking as delhiveryTracking, transitDays } from './delhivery.ts';
-import { createShadowfaxClient, shadowfaxConfig, shadowfaxPickup, shadowfaxServiceable, shadowfaxRate,
+import { createShadowfaxClient, shadowfaxConfig, shadowfaxPickup, parseShadowfaxPickup, shadowfaxServiceable, shadowfaxRate,
   shadowfaxPayload, shadowfaxCreated, shadowfaxLabel, shadowfaxTracking } from './shadowfax.ts';
 import { createDtdcClient, dtdcBookingPayload, dtdcBookingService, DtdcBookingRejectedError,
   dtdcRates, isDtdcCommodityId, requestDtdcRates, type DtdcMode } from './dtdc.ts';
@@ -51,11 +51,11 @@ Deno.serve(async request => {
     if (error || permitted !== true) return json({ error: 'Recent admin authenticator verification required.' },403);
     actor = identity.user.id;
     const standaloneActions = ['standalone-create','standalone-list','standalone-status','standalone-quote',
-      'standalone-book','standalone-label','standalone-resolve'];
+      'standalone-book','standalone-label','standalone-resolve','shadowfax-origins-list','shadowfax-origins-create'];
     const standalone = standaloneActions.includes(String(body.action));
     const id = standalone ? body.shipmentId : body.orderId;
     if (!['status','quote','book','label','pickup','pickup-resolve','sync','sample-rates',...standaloneActions].includes(String(body.action))
-      || (!['sample-rates','standalone-list'].includes(String(body.action)) && (typeof id !== 'string'
+      || (!['sample-rates','standalone-list','shadowfax-origins-list','shadowfax-origins-create'].includes(String(body.action)) && (typeof id !== 'string'
         || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)))) {
       return json({ error: 'Invalid shipping action or order.' },400);
     }
@@ -278,8 +278,9 @@ Deno.serve(async request => {
       const [rate,days] = await Promise.all([api(`/api/kinko/v1/invoice/charges/.json?${query}`),timeline()]);
       return [{ id: 1,name: 'Delhivery Surface',charge: shippingCharge(rate),days,recommended: false }];
     };
-    const shadowfaxCouriers = async (parcel: ReturnType<typeof parsePackage>, destination: string) => {
-      const { api,pin,supply,environment } = shadowfax();
+    const shadowfaxCouriers = async (parcel: ReturnType<typeof parsePackage>, destination: string, origin?: string) => {
+      const { api,pin: configuredPin,supply,environment } = shadowfax();
+      const pin = origin ?? configuredPin;
       if (!/^[1-9][0-9]{5}$/.test(destination)) throw new Error('Invalid delivery pincode.');
       const tiers = supply === 'regular' ? ['Marketplace','RTS','Regular'] : ['Surface_Mkt','Surface_RTS','Surface'];
       const legs = [['seller_pickup',pin],['seller_delivery',pin],['customer_delivery',destination]];
@@ -382,7 +383,9 @@ Deno.serve(async request => {
       } else if (provider === 'shadowfax') {
         const config = shadowfax();
         if (config.supply !== 'regular') throw new Error('Shadowfax Surface booking is not supported. Use the Shadowfax portal.');
-        const payload = shadowfaxPayload(order,items,parcel,shadowfaxPickup(key => Deno.env.get(key),config.pin));
+        const savedPickup = record(order.delivery_details).shadowfaxPickup;
+        const payload = shadowfaxPayload(order,items,parcel,savedPickup === undefined
+          ? shadowfaxPickup(key => Deno.env.get(key),config.pin) : parseShadowfaxPickup(savedPickup));
         startMutation();
         const created = await config.api('/v3/clients/orders/',payload);
         const awb = shadowfaxCreated(created,String(order.reference));
@@ -434,13 +437,39 @@ Deno.serve(async request => {
       });
       const requests: Promise<unknown>[] = [checked('shiprocket',() => couriers(parcel,destination)),
         checked('delhivery',() => delhiveryCouriers(parcel,destination))];
-      requests.push(body.includeShadowfax === true ? checked('shadowfax',() => shadowfaxCouriers(parcel,destination)) : Promise.resolve([]));
+      requests.push(body.includeShadowfax === true ? shadowfaxCouriers(parcel,destination,typeof origin === 'string' ? origin : undefined) : Promise.resolve([]));
       requests.push(checked('dtdc',() => dtdcCouriers(parcel,destination,invoiceValue,dtdcMode)));
       const results = await Promise.allSettled(requests);
       const providers = ['shiprocket','delhivery','shadowfax','dtdc'];
       return json({ providers: results.map((result,index) => result.status === 'fulfilled'
         ? { provider: providers[index],quotes: result.value,error: null }
         : { provider: providers[index],quotes: [],error: message(result.reason) }) });
+    }
+    if (body.action === 'shadowfax-origins-list') {
+      const { data,error } = await db.from('shadowfax_pickup_origins').select('id,nickname,name,contact,address_line_1,city,pincode')
+        .order('created_at',{ ascending: false }).limit(201);
+      if (error) throw new Error('Unable to load Shadowfax pickup addresses.');
+      if ((data?.length ?? 0) > 200) throw new Error('Too many Shadowfax pickup addresses to display. Contact support.');
+      return json({ origins: data ?? [] });
+    }
+    if (body.action === 'shadowfax-origins-create') {
+      if (typeof body.originId !== 'string' || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.originId)) {
+        throw new Error('Invalid pickup address ID.');
+      }
+      const origin = parseShadowfaxPickup(body.origin);
+      const nickname = record(body.origin).nickname;
+      if (typeof nickname !== 'string' || !nickname.trim() || nickname.trim().length > 100) {
+        throw new Error('Enter a pickup address nickname of at most 100 characters.');
+      }
+      const saved = { ...origin,nickname: nickname.trim(),pincode: String(origin.pincode) };
+      const { error } = await db.from('shadowfax_pickup_origins').upsert({ id: body.originId,...saved,created_by: actor },
+        { onConflict: 'id',ignoreDuplicates: true });
+      if (error) throw new Error('Unable to save the Shadowfax pickup address.');
+      const { data,error: readError } = await db.from('shadowfax_pickup_origins').select('*').eq('id',body.originId).single();
+      if (readError || !data || data.created_by !== actor || Object.entries(saved).some(([key,value]) => data[key] !== value)) {
+        throw new Error('Pickup address ID already belongs to different details.');
+      }
+      return json({ origin: { id: data.id,...saved } });
     }
     if (String(body.action).startsWith('standalone-')) {
       if (body.action === 'standalone-list') {
@@ -457,8 +486,20 @@ Deno.serve(async request => {
       const shipmentId = String(body.shipmentId);
       if (body.action === 'standalone-create') {
         const draft = standaloneDraft(body);
-        const originPincode = checkOrigin(draft.provider,draft.originPincode);
-        await rpc('create_standalone_shipping',{ p_id: shipmentId,p_address: { ...draft.address,originPincode },p_items: draft.items,
+        let pickup: ReturnType<typeof parseShadowfaxPickup> | undefined;
+        if (body.shadowfaxOriginId !== undefined) {
+          if (draft.provider !== 'shadowfax' || typeof body.shadowfaxOriginId !== 'string'
+            || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.shadowfaxOriginId)) {
+            throw new Error('Select a valid Shadowfax pickup address.');
+          }
+          const { data,error } = await db.from('shadowfax_pickup_origins').select('*').eq('id',body.shadowfaxOriginId).single();
+          if (error || !data) throw new Error('Unable to find the Shadowfax pickup address.');
+          pickup = parseShadowfaxPickup(data);
+          if (draft.originPincode !== String(pickup.pincode)) throw new Error('Origin pincode does not match the selected pickup address.');
+        }
+        const originPincode = pickup ? String(pickup.pincode) : checkOrigin(draft.provider,draft.originPincode);
+        await rpc('create_standalone_shipping',{ p_id: shipmentId,p_address: { ...draft.address,originPincode,
+          ...(pickup ? { shadowfaxPickup: pickup } : {}) },p_items: draft.items,
           p_subtotal: draft.subtotal,p_package: draft.parcel,p_provider: draft.provider,p_mode: draft.mode,
           p_commodity: draft.commodity,p_actor: actor });
       }
@@ -470,7 +511,8 @@ Deno.serve(async request => {
       const standaloneState = async () => {
         const row = await readStandalone();
         return { id: row.id,reference: row.reference,address: row.delivery_details,
-          originPincode: record(row.delivery_details).originPincode ?? null,items: row.items,
+          originPincode: record(row.delivery_details).originPincode ?? null,
+          shadowfaxPickup: record(row.delivery_details).shadowfaxPickup ?? null,items: row.items,
           subtotal: Number(row.subtotal_paise) / 100,parcel: row.package,provider: row.provider,
           dtdcMode: row.dtdc_mode,commodityId: row.commodity_id,quotes: row.quotes,quotedAt: row.quoted_at,
           courierName: row.courier_name,shipmentId: row.shipment_id,providerOrderId: row.provider_order_id,
@@ -506,11 +548,16 @@ Deno.serve(async request => {
       if (origin !== undefined && (typeof origin !== 'string' || !/^[1-9]\d{5}$/.test(origin))) {
         throw new Error('Saved origin pincode is invalid. Review the shipment before booking.');
       }
-      checkOrigin(provider,typeof origin === 'string' ? origin : null);
+      const savedPickup = record(row.delivery_details).shadowfaxPickup;
+      if (savedPickup !== undefined) {
+        if (provider !== 'shadowfax' || String(parseShadowfaxPickup(savedPickup).pincode) !== origin) {
+          throw new Error('Saved pickup address does not match the shipment origin.');
+        }
+      } else checkOrigin(provider,typeof origin === 'string' ? origin : null);
       const mode: DtdcMode = row.dtdc_mode === 'SURFACE' ? 'SURFACE' : 'AIR';
       const commodity = typeof row.commodity_id === 'string' ? row.commodity_id : '';
       const getQuotes = (): Promise<CourierQuote[]> => provider === 'delhivery' ? delhiveryCouriers(parcel,pin,body.action === 'standalone-quote')
-        : provider === 'shadowfax' ? shadowfaxCouriers(parcel,pin)
+        : provider === 'shadowfax' ? shadowfaxCouriers(parcel,pin,typeof origin === 'string' ? origin : undefined)
           : provider === 'dtdc' ? dtdcCouriers(parcel,pin,Number(row.subtotal_paise)/100,mode,commodity)
             : couriers(parcel,pin);
       if (body.action === 'standalone-quote') {
@@ -520,7 +567,8 @@ Deno.serve(async request => {
           if (config.environment !== 'production' || config.supply !== 'regular') {
             throw new Error('Shadowfax production regular booking is not configured.');
           }
-          shadowfaxPayload(order,items,parcel,shadowfaxPickup(key => Deno.env.get(key),config.pin));
+          shadowfaxPayload(order,items,parcel,savedPickup === undefined
+            ? shadowfaxPickup(key => Deno.env.get(key),config.pin) : parseShadowfaxPickup(savedPickup));
         } else if (provider === 'dtdc') {
           if (!isDtdcCommodityId(commodity)) throw new Error('Select a valid DTDC commodity.');
           dtdcRateConfig();

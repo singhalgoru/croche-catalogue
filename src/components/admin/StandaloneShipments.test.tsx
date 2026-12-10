@@ -2,9 +2,10 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import StandaloneShipments from './StandaloneShipments';
 import { ShippingRequestError } from '../../services/orderShipping';
-import { listStandaloneShipments, requestStandaloneShipping, type StandaloneShipment } from '../../services/standaloneShipping';
+import { listShadowfaxOrigins, saveShadowfaxOrigin, listStandaloneShipments, requestStandaloneShipping, type StandaloneShipment } from '../../services/standaloneShipping';
 
-vi.mock('../../services/standaloneShipping',() => ({ listStandaloneShipments: vi.fn(),requestStandaloneShipping: vi.fn() }));
+vi.mock('../../services/standaloneShipping',() => ({ listShadowfaxOrigins: vi.fn(),saveShadowfaxOrigin: vi.fn(),
+  listStandaloneShipments: vi.fn(),requestStandaloneShipping: vi.fn() }));
 const state: StandaloneShipment = {
   id: 'shipment',reference: 'LUV-S-123',address: { name: 'Buyer',phone: '9876543210',email: 'buyer@example.test',
     addressLine1: '12 Test Street',addressLine2: '',city: 'Delhi',state: 'Delhi',pincode: '110001' },
@@ -19,7 +20,24 @@ const quoted: StandaloneShipment = { ...state,quotedAt: new Date().toISOString()
   quotes: [{ id: 1,name: 'SMART EXPRESS',charge: 166.38,days: null,recommended: false }] };
 beforeEach(() => {
   vi.mocked(listStandaloneShipments).mockReset().mockResolvedValue([]);
+  vi.mocked(listShadowfaxOrigins).mockReset().mockResolvedValue([]);
+  vi.mocked(saveShadowfaxOrigin).mockReset();
   vi.mocked(requestStandaloneShipping).mockReset();
+});
+it('adds a named Shadowfax pickup and return address and uses its pincode',async () => {
+  vi.mocked(saveShadowfaxOrigin).mockImplementation(async origin => origin);
+  render(<StandaloneShipments initialSelection={{ provider: 'shadowfax',courierId: 1 }} />);
+  await waitFor(() => expect(listShadowfaxOrigins).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole('button',{ name: 'Add Shadowfax pickup address' }));
+  expect(screen.getByText(/not registered in the Shadowfax portal/i)).toBeTruthy();
+  for (const [label,value] of [['Pickup nickname','Workshop'],['Pickup contact name','Seller'],
+    ['Pickup phone','9876543210'],['Pickup address','Test Road'],['Pickup city','Delhi'],['Pickup pincode','122001']]) {
+    fireEvent.change(screen.getByLabelText(label),{ target: { value } });
+  }
+  fireEvent.click(screen.getByRole('button',{ name: 'Save pickup address' }));
+  await screen.findByRole('option',{ name: /Workshop · Seller/ });
+  expect((screen.getByLabelText('Origin pincode') as HTMLInputElement).value).toBe('122001');
+  expect((screen.getByLabelText('Origin pincode') as HTMLInputElement).readOnly).toBe(true);
 });
 afterEach(cleanup);
 function fillDraft() {

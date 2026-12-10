@@ -1,8 +1,12 @@
 import { invokeShipping, type ShippingPackage, type ShippingQuote } from './orderShipping';
 
 export type ShippingProvider = 'shiprocket' | 'delhivery' | 'shadowfax' | 'dtdc';
+export interface ShadowfaxOrigin {
+  id: string; nickname: string; name: string; contact: string; address_line_1: string; city: string; pincode: string;
+}
 export interface StandaloneDraft {
   originPincode: string;
+  shadowfaxOriginId?: string;
   address: { name: string; phone: string; email: string; addressLine1: string; addressLine2: string;
     city: string; state: string; pincode: string };
   items: { name: string; sku: string; quantity: number; unitPrice: number; gstPercent: number | null }[];
@@ -13,6 +17,7 @@ export interface StandaloneDraft {
 }
 export interface StandaloneShipment {
   id: string; reference: string; address: StandaloneDraft['address']; originPincode: string | null; subtotal: number; parcel: ShippingPackage;
+  shadowfaxPickup?: Omit<ShadowfaxOrigin,'id' | 'nickname' | 'pincode'> & { pincode: number } | null;
   items: { product_name: string; variant_id: string; quantity: number; unit_price_paise: number;
     line_total_paise: number; seller_sales: { quantity: number; gst_percent: number }[] }[];
   provider: ShippingProvider; dtdcMode: 'AIR' | 'SURFACE' | null; commodityId: string | null;
@@ -30,14 +35,21 @@ const provider = (value: unknown): value is ShippingProvider =>
   value === 'shiprocket' || value === 'delhivery' || value === 'shadowfax' || value === 'dtdc';
 const nullableString = (value: unknown) => value === null || typeof value === 'string';
 const positive = (value: unknown): value is number => typeof value === 'number' && Number.isFinite(value) && value > 0;
+const validOrigin = (value: unknown): value is ShadowfaxOrigin => object(value)
+  && ['id','nickname','name','contact','address_line_1','city','pincode'].every(key => typeof value[key] === 'string')
+  && typeof value.pincode === 'string' && /^[1-9]\d{5}$/.test(value.pincode);
 const address = (value: unknown): value is StandaloneDraft['address'] => object(value)
   && ['name','phone','email','addressLine1','addressLine2','city','state','pincode'].every(key => typeof value[key] === 'string');
 function validShipment(value: unknown): value is StandaloneShipment {
   if (!object(value) || !address(value.address) || !object(value.parcel) || !Array.isArray(value.quotes)
     || !Array.isArray(value.items)) return false;
   const parcel = value.parcel;
+  const pickup = value.shadowfaxPickup;
   return typeof value.id === 'string' && typeof value.reference === 'string'
     && (value.originPincode === null || (typeof value.originPincode === 'string' && /^[1-9]\d{5}$/.test(value.originPincode)))
+    && (pickup === undefined || pickup === null || (object(pickup)
+      && ['name','contact','address_line_1','city'].every(key => typeof pickup[key] === 'string')
+      && typeof pickup.pincode === 'number' && /^[1-9]\d{5}$/.test(String(pickup.pincode))))
     && positive(value.subtotal)
     && ['weight','length','breadth','height'].every(key => positive(parcel[key]))
     && provider(value.provider) && (value.dtdcMode === null || value.dtdcMode === 'AIR' || value.dtdcMode === 'SURFACE')
@@ -69,6 +81,19 @@ export async function listStandaloneShipments(offset: number): Promise<Standalon
     throw new Error('Invalid standalone shipment list. Refresh and retry.');
   }
   return data.shipments;
+}
+export async function listShadowfaxOrigins(): Promise<ShadowfaxOrigin[]> {
+  const data = await invokeShipping({ action: 'shadowfax-origins-list' });
+  if (!object(data) || !Array.isArray(data.origins) || !data.origins.every(validOrigin)) {
+    throw new Error('Invalid Shadowfax pickup address list.');
+  }
+  return data.origins;
+}
+export async function saveShadowfaxOrigin(origin: ShadowfaxOrigin): Promise<ShadowfaxOrigin> {
+  const { id,...details } = origin;
+  const data = await invokeShipping({ action: 'shadowfax-origins-create',originId: id,origin: details });
+  if (!object(data) || !validOrigin(data.origin)) throw new Error('Invalid Shadowfax pickup address response.');
+  return data.origin;
 }
 export async function requestStandaloneShipping(action: 'create' | 'status' | 'quote' | 'book' | 'label' | 'resolve',
   shipmentId: string,options: Record<string, unknown> = {}): Promise<StandaloneShipment> {

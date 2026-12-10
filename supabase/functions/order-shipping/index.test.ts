@@ -38,6 +38,7 @@ let shipping: Record<string, unknown> | null;
 let warehousePickup: Record<string, unknown> | null;
 let currentOrder: typeof order;
 let standalone: Record<string, unknown> | null;
+let pickupOrigin: Record<string, unknown> | null;
 let updates: Record<string, unknown>[];
 let failSave: boolean;
 let claimError: boolean;
@@ -45,14 +46,20 @@ let jobs: { order_id: string; shipment_id: number }[];
 let environment: Record<string,string>;
 class Query {
   private many = false;
+  private upserting = false;
   constructor(private table: string,private changes?: Record<string, unknown>) {}
   select() { return this; } eq() { return this; } is() { return this; } not() { return this; } neq() { return this; }
   gt() { return this; } or() { return this; } order() { return this; }
   limit() { this.many=true; return this; }
   range() { this.many=true; return this; }
   update(changes: Record<string, unknown>) { this.changes=changes; return this; }
+  upsert(changes: Record<string, unknown>) { this.changes=changes; this.upserting=true; return this; }
   async result(): Promise<Result> {
     if (this.changes) {
+      if (this.table === 'shadowfax_pickup_origins' && this.upserting) {
+        pickupOrigin ??= this.changes;
+        return { data: null,error: null };
+      }
       updates.push(this.changes);
       if (failSave) return { data: null,error: { message: 'Database offline' } };
       if (this.table === 'delhivery_warehouse_pickups') {
@@ -66,7 +73,8 @@ class Query {
       shipping = { ...shipping,...this.changes };
       return { data: { order_id: id },error: null };
     }
-    return { data: this.table === 'standalone_shipments' ? (this.many ? standalone ? [standalone] : [] : standalone)
+    return { data: this.table === 'shadowfax_pickup_origins' ? (this.many ? pickupOrigin ? [pickupOrigin] : [] : pickupOrigin)
+      : this.table === 'standalone_shipments' ? (this.many ? standalone ? [standalone] : [] : standalone)
       : this.table === 'payment_orders' ? currentOrder
       : this.table === 'seller_orders' ? { packaging_cost: 10 }
       : this.table === 'payment_order_items' ? [{ product_name: 'Rose',variant_name: 'Pink',variant_id: 'variant',quantity: 1,unit_price_paise: 50000,
@@ -85,7 +93,7 @@ beforeAll(async () => {
 });
 afterAll(() => vi.unstubAllGlobals());
 beforeEach(() => {
-  vi.clearAllMocks(); currentOrder={ ...order }; updates=[]; failSave=false; claimError=false; jobs=[]; warehousePickup=null; standalone=null;
+  vi.clearAllMocks(); currentOrder={ ...order }; updates=[]; failSave=false; claimError=false; jobs=[]; warehousePickup=null; standalone=null; pickupOrigin=null;
   environment = { SUPABASE_URL: 'https://example.test',SUPABASE_ANON_KEY: 'anon',SUPABASE_SERVICE_ROLE_KEY: 'service',
     DTDC_RATE_API_ENABLED: 'true',
     SHIPROCKET_EMAIL: 'api@example.test',SHIPROCKET_PASSWORD: 'fixture',SHIPROCKET_PICKUP_PINCODE: '110001',
@@ -296,10 +304,53 @@ it('uses actual standalone item GST and SKU for a Shadowfax prepaid booking',asy
     product_details: [expect.objectContaining({ sku_id: 'TOY-1',price: 105,additional_details: { quantity: 2 } })],
   }));
 });
+it('saves a named Shadowfax origin and uses its snapshot for rates, pickup and returns',async () => {
+    Object.assign(environment,{ SHADOWFAX_API_TOKEN: 'fixture',SHADOWFAX_PICKUP_PINCODE: '110001',
+      SHADOWFAX_SUPPLY_CHAIN: 'regular',SHADOWFAX_ENVIRONMENT: 'production',SHADOWFAX_BOOKING_ENABLED: 'true',
+      SHADOWFAX_PICKUP_NAME: 'Shop',SHADOWFAX_PICKUP_PHONE: '9876543210',SHADOWFAX_PICKUP_ADDRESS: 'Default Road',
+      SHADOWFAX_PICKUP_CITY: 'Delhi' });
+    const originId = '30000000-0000-4000-8000-000000000003';
+    const origin = { nickname: 'Workshop',name: 'Seller',contact: '9876543210',address_line_1: 'Test Road',city: 'Delhi',pincode: '122001' };
+    const createOrigin = { action: 'shadowfax-origins-create',originId,origin };
+    expect((await handle(request(createOrigin))).status).toBe(200);
+    expect((await handle(request(createOrigin))).status).toBe(200);
+    expect((await handle(request({ ...createOrigin,origin: { ...origin,city: 'Other' } }))).status).toBe(400);
+    const listed = await handle(request({ action: 'shadowfax-origins-list' }));
+    expect(await listed.json()).toMatchObject({ origins: [expect.objectContaining({ id: originId,...origin })] });
+    shadowfaxApi.mockImplementation(async (path: string,body?: Record<string, unknown>) => {
+      if (path.startsWith('/v1/clients/serviceability/')) {
+        const code = new URLSearchParams(path.split('?')[1]).get('pincodes');
+        return [{ code,services: ['Marketplace','RTS','Regular'] }];
+      }
+      if (path === '/v1/clients/rate_calculator/') {
+        expect(body?.origin_pincode).toBe(122001);
+        return { message: 'Success',zone: 'A',shipping_rate: '80',gst: '5' };
+      }
+      if (path === '/v3/clients/orders/') return { message: 'Success',data: { client_order_id: 'LUV-S-TEST',awb_number: 'SF123' } };
+      throw new Error('Unexpected Shadowfax endpoint');
+    });
+    const draft = { action: 'standalone-create',shipmentId: id,provider: 'shadowfax',originPincode: '122001',
+      shadowfaxOriginId: originId,address: order.delivery_details,parcel,
+      items: [{ name: 'Toy',sku: 'TOY-1',quantity: 1,unitPrice: 500,gstPercent: 5 }] };
+    expect((await handle(request({ ...draft,originPincode: '110001' }))).status).toBe(400);
+    expect((await handle(request(draft))).status).toBe(200);
+    expect((await handle(request({ action: 'standalone-quote',shipmentId: id }))).status).toBe(200);
+    expect((await handle(request({ action: 'standalone-book',shipmentId: id,courierId: 1,quotedAt,readyToShip: true }))).status).toBe(200);
+    expect(shadowfaxApi).toHaveBeenCalledWith('/v3/clients/orders/',expect.objectContaining({
+      pickup_details: expect.objectContaining({ name: 'Seller',address_line_1: 'Test Road',pincode: 122001 }),
+      return_details: expect.objectContaining({ name: 'Seller',address_line_1: 'Test Road',pincode: 122001 }),
+    }));
+});
 it('requires admin MFA before accessing standalone shipments',async () => {
   permission.mockResolvedValueOnce({ data: false,error: null });
   expect((await handle(standaloneCreate())).status).toBe(403);
   expect(rpc).not.toHaveBeenCalled();
+  expect(from).not.toHaveBeenCalled();
+});
+it('requires admin MFA before listing or saving Shadowfax pickup addresses',async () => {
+  permission.mockResolvedValue({ data: false,error: null });
+  expect((await handle(request({ action: 'shadowfax-origins-list' }))).status).toBe(403);
+  expect((await handle(request({ action: 'shadowfax-origins-create' }))).status).toBe(403);
   expect(from).not.toHaveBeenCalled();
 });
 it('rejects malformed and unsupported requests',async () => {

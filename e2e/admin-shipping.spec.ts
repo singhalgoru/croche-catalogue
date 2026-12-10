@@ -4,6 +4,55 @@ import { goToAdminSection } from './adminNavigation';
 import type { CustomerOrder } from '../src/types/customer';
 import type { ShippingState } from '../src/services/orderShipping';
 
+test('admin saves a Shadowfax pickup address and uses it for a standalone draft',async ({ page }) => {
+  await installMockSupabase(page);
+  let savedOrigin: Record<string, unknown> | null = null;
+  await page.route('**/functions/v1/order-shipping',async route => {
+    const body = route.request().postDataJSON();
+    if (body.action === 'standalone-list') return route.fulfill({ json: { shipments: [] } });
+    if (body.action === 'shadowfax-origins-list') return route.fulfill({ json: { origins: savedOrigin ? [savedOrigin] : [] } });
+    if (body.action === 'shadowfax-origins-create') {
+      savedOrigin = { id: body.originId,...body.origin };
+      return route.fulfill({ json: { origin: savedOrigin } });
+    }
+    if (body.action === 'standalone-create') {
+      expect(body.shadowfaxOriginId).toBe(savedOrigin?.id);
+      expect(body.originPincode).toBe('122001');
+      return route.fulfill({ json: { id: body.shipmentId,reference: 'LUV-S-TEST',address: body.address,
+        originPincode: body.originPincode,shadowfaxPickup: { ...body.origin,pincode: 122001,
+          name: 'Seller',contact: '9876543210',address_line_1: 'Test Road',city: 'Delhi' },
+        provider: 'shadowfax',dtdcMode: null,commodityId: null,parcel: body.parcel,subtotal: 125,
+        items: [{ product_name: 'Toy',variant_id: 'TOY-1',quantity: 1,unit_price_paise: 12500,line_total_paise: 12500,
+          seller_sales: [{ quantity: 1,gst_percent: 5 }] }],quotes: [],quotedAt: null,courierName: null,
+        shipmentId: null,providerOrderId: null,awb: null,labelUrl: null,busy: false,reviewRequired: false,
+        lastError: null,createdAt: new Date().toISOString() } });
+    }
+    throw new Error(`Unexpected shipping action: ${body.action}`);
+  });
+  await page.goto('./#admin');
+  await page.getByLabel('Email',{ exact: true }).fill('admin@luvia.test');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
+  await goToAdminSection(page,'Orders');
+  await page.getByRole('region',{ name: 'Courier shipping' }).getByRole('button',{ name: 'Manage standalone prepaid shipments' }).click();
+  const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
+  await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
+  await dialog.getByLabel('Shipping partner').selectOption('shadowfax');
+  await dialog.getByRole('button',{ name: 'Add Shadowfax pickup address' }).click();
+  for (const [label,value] of [['Pickup nickname','Workshop'],['Pickup contact name','Seller'],['Pickup phone','9876543210'],
+    ['Pickup address','Test Road'],['Pickup city','Delhi'],['Pickup pincode','122001']]) await dialog.getByLabel(label,{ exact: true }).fill(value);
+  await dialog.getByRole('button',{ name: 'Save pickup address' }).click();
+  await expect(dialog.getByLabel('Origin pincode')).toHaveValue('122001');
+  for (const [label,value] of [['Recipient name','Buyer'],['Recipient phone','9876543210'],['Recipient email','buyer@example.test'],
+    ['Address line 1','12 Test Street'],['City','Delhi'],['State','Delhi'],['Delivery pincode','110001'],
+    ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10'],
+    ['Product name for item 1','Toy'],['SKU for item 1','TOY-1'],['Unit price (₹) for item 1','125'],['GST (%) for item 1','5']]) {
+    await dialog.getByLabel(label,{ exact: true }).fill(value);
+  }
+  await dialog.getByRole('button',{ name: 'Save draft' }).click();
+  await expect(dialog.getByText(/Pickup and return: Seller/)).toBeVisible();
+});
+
 test('admin books a standalone prepaid parcel and downloads its waybill',async ({ page }) => {
   await installMockSupabase(page);
   const actions: string[] = [];
