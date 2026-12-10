@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Cart } from '../types/cart';
 import CashfreeCheckout from './CashfreeCheckout';
 
@@ -31,6 +31,19 @@ it('starts the live session and confirms only after server-verified payment', as
   expect(onAttempt).toHaveBeenCalledOnce();
   expect(confirmed).not.toHaveBeenCalled();
   expect(mocks.create).toHaveBeenCalledWith('cart', expect.any(String));
+});
+
+it('waits for checkout creation before checking payment status', async () => {
+  let resolveSession!: (session: { paymentSessionId: string; reference: string; amount: number }) => void;
+  mocks.create.mockReturnValue(new Promise(resolve => { resolveSession = resolve; }));
+  render(<CashfreeCheckout cart={cart} disabled={false} allowNewPayments recovery={null} onAttempt={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Proceed to payment' }));
+  expect(screen.getByRole('status').textContent).toContain('Opening secure payment');
+  expect(screen.queryByText(/Payment is not confirmed/)).toBeNull();
+  expect(mocks.check).not.toHaveBeenCalled();
+
+  await act(async () => { resolveSession({ paymentSessionId: 'session_fixture', reference: 'LUV-1', amount: 50000 }); });
+  await waitFor(() => expect(mocks.check).toHaveBeenCalledWith('cart', expect.any(String)));
 });
 
 it('never offers another payment for a mismatched or review-required attempt', async () => {

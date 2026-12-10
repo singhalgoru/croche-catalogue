@@ -44,7 +44,7 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
   }, [status, attempted, confirmationOnly]);
 
   useEffect(() => {
-    if (!requestKey || status === 'paid') return;
+    if (!requestKey || status === 'paid' || busy) return;
     let active = true;
     let inFlight = false;
     const check = async () => {
@@ -73,7 +73,7 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
     void check();
     const timer = window.setInterval(() => { void check(); }, 5000);
     return () => { active = false; window.clearInterval(timer); };
-  }, [cart.id, requestKey, status, checkAttempt]);
+  }, [cart.id, requestKey, status, checkAttempt, busy]);
 
   useEffect(() => {
     if (status !== 'paid' || !requestKey || notified.current) return;
@@ -132,7 +132,8 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
       <p className="mt-2 text-sm text-cocoa">Your order confirmation is sent separately by email. Please check your inbox and Spam folder.</p>
     </div> : <>
       <p className="text-xs text-cocoa/70">Pay securely online. Your order is confirmed only after payment verification.</p>
-      {attempted && <p role="status" className="mt-2 text-sm">
+      {busy && <p role="status" className="mt-2 text-sm">Opening secure payment…</p>}
+      {attempted && !busy && <p role="status" className="mt-2 text-sm">
         {reference && `Order ${reference}. `}Payment is not confirmed. If money was debited, contact Luvia before paying again.
       </p>}
       {checking && <p className="mt-2 text-xs">Checking payment status…</p>}
@@ -157,7 +158,7 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
         This earlier checkout closed without payment. Return to your cart to start a new payment.
       </p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
-      {needsHelp && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)} target="_blank" rel="noopener noreferrer"
+      {needsHelp && !busy && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)} target="_blank" rel="noopener noreferrer"
         className="mt-3 inline-flex min-h-11 items-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white">Get payment help on WhatsApp</a>}
       {allowNewPayments && (!attempted && !confirmationOnly || canResume) && <div>
         {canResume && <p className="mt-2 text-sm">Resume only after stopping the earlier payment and confirming no money was debited.</p>}

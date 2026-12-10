@@ -9,7 +9,7 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
   let waitForBank = false;
   const scripts: string[] = [];
   await page.route('**/rest/v1/checkout_settings*', route => route.fulfill({
-    json: { id: true, live_enabled: true, cashfree_live_enabled: true },
+    json: { id: true, live_enabled: true, cashfree_live_enabled: true, easebuzz_live_enabled: true },
   }));
   await page.route('**/rest/v1/rpc/get_live_checkout_recovery', route => route.fulfill({ json: savedRequest
     ? { requestKey: savedRequest, status: 'link_created', reference: 'LUV-CF', provider: 'cashfree', cartMatches: true } : null }));
@@ -63,6 +63,16 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
   await page.getByLabel('State', { exact: true }).fill('Delhi');
   await page.getByRole('region', { name: 'Order details' }).getByLabel('Pincode', { exact: true }).fill('110001');
   await page.getByRole('button', { name: 'Save and review' }).click();
+  const gatewayNames = ['Razorpay', 'Cashfree'];
+  if (process.env.VITE_ENABLE_EASEBUZZ_LIVE_CHECKOUT === 'true') gatewayNames.push('Easebuzz');
+  for (const name of gatewayNames) {
+    const logo = page.getByRole('img', { name, exact: true });
+    await expect(logo).toBeVisible();
+    await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+    const box = await logo.boundingBox();
+    expect(box).not.toBeNull();
+    expect(box!.x + box!.width).toBeLessThanOrEqual((await page.viewportSize())!.width);
+  }
   await page.getByRole('radio', { name: 'Cashfree' }).check();
   expect(scripts).toEqual([]);
   const action = page.getByRole('button', { name: 'Proceed to payment' });

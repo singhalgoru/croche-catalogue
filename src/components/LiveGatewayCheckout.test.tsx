@@ -27,6 +27,15 @@ it('allows selection only before creating a payment attempt', async () => {
   expect(screen.queryByRole('radio', { name: 'Razorpay' })).toBeNull();
 });
 
+it('shows accessible logos for the enabled payment gateways', async () => {
+  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: true, cashfree: true, easebuzz: true }} disabled={false} />);
+  for (const [name, file] of [['Razorpay', 'razorpay'], ['Cashfree', 'cashfree'], ['Easebuzz', 'easebuzz']]) {
+    const radio = await screen.findByRole('radio', { name });
+    expect(radio.closest('label')?.querySelector('img')?.getAttribute('src'))
+      .toBe(`${import.meta.env.BASE_URL}images/payments/${file}.svg`);
+  }
+});
+
 it('switches to the enabled gateway if settings change before an attempt', async () => {
   const { rerender } = render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
   expect(await screen.findByRole('button', { name: 'Open Razorpay' })).toBeTruthy();

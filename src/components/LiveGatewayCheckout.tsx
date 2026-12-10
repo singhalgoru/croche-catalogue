@@ -7,6 +7,12 @@ import CashfreeCheckout from './CashfreeCheckout';
 import EasebuzzCheckout from './EasebuzzCheckout';
 import { getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
 
+const providerNames: Record<LivePaymentProvider, string> = {
+  razorpay: 'Razorpay',
+  cashfree: 'Cashfree',
+  easebuzz: 'Easebuzz',
+};
+
 interface Props {
   cart: Cart;
   settings: LiveGatewaySettings;
@@ -77,10 +83,13 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
   return <>
     {!locked && !confirmationOnly && options.length > 1 && <fieldset className="mt-3 rounded-xl border border-mustard/40 p-3">
       <legend className="px-1 text-sm font-semibold">Choose a payment gateway</legend>
-      {options.map(option => <label key={option} className="mr-4 inline-flex min-h-11 items-center gap-2 text-sm">
-        <input type="radio" name="payment-gateway" value={option} checked={activeProvider === option} onChange={() => setProvider(option)} />
-        {option === 'razorpay' ? 'Razorpay' : option === 'cashfree' ? 'Cashfree' : 'Easebuzz'}
-      </label>)}
+      <div className="flex flex-wrap gap-x-4">
+        {options.map(option => <label key={option} className="inline-flex min-h-11 items-center gap-2">
+          <input type="radio" name="payment-gateway" value={option} checked={activeProvider === option} onChange={() => setProvider(option)} />
+          <img src={`${import.meta.env.BASE_URL}images/payments/${option}.svg`} alt={providerNames[option]}
+            className="h-6 w-28 object-contain object-left" />
+        </label>)}
+      </div>
     </fieldset>}
     {activeProvider === 'razorpay' ? <RazorpayCheckout cart={cart} disabled={disabled} live allowNewPayments={settings.razorpay}
       confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest} stickyActions={stickyActions}
