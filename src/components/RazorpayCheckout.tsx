@@ -7,6 +7,7 @@ import { trackCartStep, trackEvent } from '../services/analytics';
 import { trackVerifiedPurchase } from '../services/purchaseAnalytics';
 import { calculateEstimatedDeliveryDate, renderGoogleCustomerReviewsOptIn } from '../services/googleCustomerReviews';
 import { getCheckoutSupportWhatsAppLink, getConfirmedOrderWhatsAppLink } from '../utils/whatsapp';
+import { canOpenCheckout } from '../services/checkoutGuardrails';
 
 interface Props { cart: Cart; disabled: boolean; live?: boolean; onConfirmed?: (requestId: string | undefined, purchasedCart: Cart) => void; onAttempt?: () => void; confirmationOnly?: boolean; confirmationRequest?: string; stickyActions?: boolean; allowNewPayments?: boolean }
 
@@ -198,7 +199,9 @@ export default function RazorpayCheckout({ cart, disabled, live = false, onConfi
     }
   };
   const start = async () => {
-    if (locked.current || disabled || !allowNewPayments || confirmationOnly || paid.current || recovery.error || syncingRecovery || syncError) return;
+    if (!canOpenCheckout({ locked: locked.current, disabled, allowNewPayments, checking: syncingRecovery,
+      needsReview: paid.current || recovery.error || syncError,
+      paymentActionAllowed: !confirmationOnly && interruption !== 'blocked' && interruption !== 'unavailable' })) return;
     locked.current = true;
     if (live) onAttempt?.();
     purchaseCart.current = cart;

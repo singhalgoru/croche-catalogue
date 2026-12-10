@@ -5,6 +5,7 @@ import { checkEasebuzzLiveCheckout, createEasebuzzLiveCheckout, fetchLiveGateway
 import { trackVerifiedPurchase } from '../services/purchaseAnalytics';
 import { calculateEstimatedDeliveryDate, renderGoogleCustomerReviewsOptIn } from '../services/googleCustomerReviews';
 import { getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
+import { canOpenCheckout } from '../services/checkoutGuardrails';
 
 interface Props {
   cart: Cart;
@@ -75,7 +76,8 @@ export default function EasebuzzCheckout({ cart, disabled, allowNewPayments, rec
   }, [status, requestKey, reference]);
 
   const start = async () => {
-    if (locked.current || disabled || !allowNewPayments || error || checking || requestKey || confirmationOnly) return;
+    if (!canOpenCheckout({ locked: locked.current, disabled, allowNewPayments, checking, needsReview: Boolean(error),
+      paymentActionAllowed: !requestKey && !confirmationOnly })) return;
     locked.current = true;
     setBusy(true);
     setError('');

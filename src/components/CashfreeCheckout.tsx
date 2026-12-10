@@ -5,6 +5,7 @@ import { checkCashfreeLiveCheckout, createCashfreeLiveCheckout, fetchLiveGateway
 import { trackVerifiedPurchase } from '../services/purchaseAnalytics';
 import { calculateEstimatedDeliveryDate, renderGoogleCustomerReviewsOptIn } from '../services/googleCustomerReviews';
 import { getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
+import { canOpenCheckout } from '../services/checkoutGuardrails';
 
 interface Props {
   cart: Cart;
@@ -89,11 +90,11 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
     });
   }, [status, requestKey, reference]);
 
+  const canResume = attempted && status === 'link_created' && resumable
+    && (confirmationOnly ? recovery?.cartMatches === true && recovery.requestKey === requestKey : recovery?.cartMatches !== false);
   const start = async () => {
-    if (locked.current || disabled || !allowNewPayments || error || checking
-      || (attempted && (status !== 'link_created' || !resumable
-        || (confirmationOnly && recovery?.requestKey !== requestKey)
-        || (confirmationOnly ? recovery?.cartMatches !== true : recovery?.cartMatches === false)))) return;
+    if (!canOpenCheckout({ locked: locked.current, disabled, allowNewPayments, checking, needsReview: Boolean(error),
+      paymentActionAllowed: (!attempted && !confirmationOnly) || canResume })) return;
     locked.current = true;
     setBusy(true);
     setError('');
@@ -121,8 +122,6 @@ export default function CashfreeCheckout({ cart, disabled, allowNewPayments, rec
     }
   };
   const verified = status === 'paid';
-  const canResume = attempted && status === 'link_created' && resumable
-    && (confirmationOnly ? recovery?.cartMatches === true && recovery.requestKey === requestKey : recovery?.cartMatches !== false);
   const needsHelp = Boolean(error || (attempted && !checking && status && status !== 'paid' && !resumable)
     || (attempted && (confirmationOnly ? recovery?.cartMatches !== true || recovery.requestKey !== requestKey : recovery?.cartMatches === false))
     || (attempted && !allowNewPayments));
