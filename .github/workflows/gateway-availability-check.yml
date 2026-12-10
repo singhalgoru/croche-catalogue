@@ -7,19 +7,10 @@ permissions:
 jobs:
   test:
     runs-on: ubuntu-latest
-    env:
-      RESTORED_DB: postgresql://supabase_admin:postgres@localhost:54329/postgres
     steps:
       - uses: actions/checkout@v4
       - name: Start isolated database
         run: docker run -d --name gateway-db -e POSTGRES_PASSWORD=postgres -p 54329:5432 supabase/postgres:17.6.1.178
-      - name: Install PostgreSQL client
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y postgresql-common gnupg
-          sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
-          sudo apt-get install -y postgresql-client-17
-          echo /usr/lib/postgresql/17/bin >> "$GITHUB_PATH"
       - name: Restore private backup into isolated database
         env:
           BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
@@ -29,13 +20,13 @@ jobs:
           git clone --quiet --filter=blob:none --no-checkout "https://x-access-token:${BACKUP_REPO_TOKEN}@github.com/singhalgoru/croche-catalogue-backups.git" backup-repo
           git -C backup-repo show HEAD:backup-latest.sql.gz.gpg | gpg --batch --quiet --passphrase "$BACKUP_GPG_PASSPHRASE" -d | gunzip > backup.sql
           for i in $(seq 1 90); do
-            if psql "$RESTORED_DB" -Atq -c "select 1 from pg_roles where rolname = 'authenticated'" 2>/dev/null | grep -q 1; then break; fi
+            if docker exec -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -Atq -c "select 1 from pg_roles where rolname = 'authenticated'" 2>/dev/null | grep -q 1; then break; fi
             sleep 2
           done
-          psql "$RESTORED_DB" -q -v ON_ERROR_STOP=0 -f backup.sql > /dev/null 2> restore.log
-          psql "$RESTORED_DB" -Atq -v ON_ERROR_STOP=1 -c "select 'public.checkout_settings'::regclass, 'public.is_catalogue_admin()'::regprocedure" > /dev/null
+          docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -q -v ON_ERROR_STOP=0 < backup.sql > /dev/null 2> restore.log
+          docker exec -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -Atq -v ON_ERROR_STOP=1 -c "select 'public.checkout_settings'::regclass, 'public.is_catalogue_admin()'::regprocedure" > /dev/null
       - name: Test migration and gateway locks
         run: |
           set -euo pipefail
-          psql "$RESTORED_DB" -X -q -v ON_ERROR_STOP=1 -f supabase/migrations/20261210100000_gateway_live_availability.sql
-          psql "$RESTORED_DB" -X -q -v ON_ERROR_STOP=1 -f supabase/tests/gateway_live_availability.sql
+          docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < supabase/migrations/20261210100000_gateway_live_availability.sql
+          docker exec -i -e PGPASSWORD=postgres gateway-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < supabase/tests/gateway_live_availability.sql
