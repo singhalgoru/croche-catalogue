@@ -25,7 +25,7 @@ update public.product_variants set price=500,available_quantity=3,in_stock=true 
 set local role service_role;
 do $$
 declare f record; o public.payment_orders; late public.payment_orders; changed public.payment_orders; released public.payment_orders;
-  coupon public.welcome_coupons; changed_cart uuid; result jsonb; rejected boolean;
+  coupon public.welcome_coupons; changed_cart uuid; result jsonb; rejected boolean; released_ok boolean;
 begin
   select * into f from cashfree_fixture;
   update public.checkout_settings set cashfree_live_enabled=false,live_enabled=true where id;
@@ -114,7 +114,8 @@ begin
   exception when others then rejected:=true; end;
   if not rejected then raise exception 'FAIL: claimed expired checkout did not block a new payment.'; end if;
   update public.payment_orders set expires_at=now()-interval '11 minutes' where id=released.id;
-  if not public.release_cashfree_live_checkout(released.id)
+  released_ok:=public.release_cashfree_live_checkout(released.id);
+  if not released_ok
     or (select status from public.payment_orders where id=released.id)<>'cancelled'
     or (select provider_claimed_at from public.payment_orders where id=released.id) is not null then
     raise exception 'FAIL: verified expired checkout was not released.';
