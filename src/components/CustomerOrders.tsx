@@ -8,7 +8,6 @@ import OrderShippingPanel from './admin/OrderShippingPanel';
 import SampleShippingRates, { type SampleBookingDetails } from './admin/SampleShippingRates';
 import StandaloneShipments from './admin/StandaloneShipments';
 import AdminDialog from './admin/AdminDialog';
-import DtdcSandbox from './admin/DtdcSandbox';
 import OrderDeliveryEstimate from './OrderDeliveryEstimate';
 import { trackEvent } from '../services/analytics';
 import type { SampleRateResult, ShippingQuote } from '../services/orderShipping';
@@ -110,7 +109,6 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
       <p className={admin ? 'mb-3 mt-4 text-sm text-cocoa/65' : 'mb-3 text-xs text-cocoa/70'}>{admin
         ? 'Awaiting payment starts when secure checkout is created. Unpaid checkout expires after 30 minutes; changing the cart cancels the old checkout only after provider checks. Fulfil only Payment received orders. Removing a cancelled or expired entry hides it from this list, not from payment records.'
         : 'Track your order status and delivery progress here. WhatsApp/email enquiries are not confirmed orders. Refresh orders for the latest updates.'}</p>
-      {admin && <DtdcSandbox />}
       {loading && <p role="status">Loading your orders...</p>}
       {!loading && !error && displayedOrders.length === 0 && <p>{showHidden ? 'No hidden orders loaded.' : orders.length ? 'No visible orders loaded.' : 'No orders yet.'}</p>}
       <div className="space-y-3">

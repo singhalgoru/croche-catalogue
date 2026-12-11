@@ -79,14 +79,14 @@ it('hands a sample courier to an eligible paid order without booking the sample 
     expect(requestOrderShipping).toHaveBeenCalledOnce();
   } finally { cleanup(); restoreDialog(); }
 });
-it('shows DTDC sandbox controls only in admin orders', async () => {
+it('does not show DTDC sandbox controls in customer or admin orders', async () => {
   const { unmount } = render(<CustomerOrders />);
   await screen.findByText('No orders yet.');
   expect(screen.queryByText('DTDC sandbox tests')).toBeNull();
   unmount();
   render(<CustomerOrders admin />);
   fireEvent.click(screen.getByRole('button', { name: 'Online orders' }));
-  expect(screen.getByText('DTDC sandbox tests')).toBeTruthy();
+  expect(screen.queryByText('DTDC sandbox tests')).toBeNull();
   await screen.findByText('No orders yet.');
 });
 it.each([
