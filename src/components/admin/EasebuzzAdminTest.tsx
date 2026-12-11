@@ -3,6 +3,7 @@ import { loadSupabase } from '../../lib/supabaseConfig';
 import SandboxTestDetails from './SandboxTestDetails';
 
 const storageKey = 'luvia-easebuzz-sandbox-order';
+const accessKeyForOrder = (orderId: string) => `luvia-easebuzz-sandbox-access-${orderId}`;
 
 async function request(action: 'create' | 'status', orderId: string): Promise<Record<string, unknown>> {
   const client = await loadSupabase();
@@ -24,7 +25,10 @@ async function request(action: 'create' | 'status', orderId: string): Promise<Re
 export default function EasebuzzAdminTest() {
   const [expanded, setExpanded] = useState(() => new URLSearchParams(window.location.search).has('easebuzz_test_return'));
   const [orderId, setOrderId] = useState(() => sessionStorage.getItem(storageKey) ?? '');
-  const [accessKey, setAccessKey] = useState('');
+  const [accessKey, setAccessKey] = useState(() => {
+    const savedOrder = sessionStorage.getItem(storageKey);
+    return savedOrder ? sessionStorage.getItem(accessKeyForOrder(savedOrder)) ?? '' : '';
+  });
   const [txnid, setTxnid] = useState('');
   const [status, setStatus] = useState('');
   const [busy, setBusy] = useState(false);
@@ -41,6 +45,7 @@ export default function EasebuzzAdminTest() {
         || typeof result.txnid !== 'string' || !/^EB[A-Za-z0-9]{1,23}$/.test(result.txnid)) {
         throw new Error('Invalid Easebuzz sandbox access key.');
       }
+      sessionStorage.setItem(accessKeyForOrder(id), result.accessKey);
       setAccessKey(result.accessKey); setTxnid(result.txnid);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to start the sandbox test.');
@@ -62,6 +67,7 @@ export default function EasebuzzAdminTest() {
     } finally { setBusy(false); }
   };
   const clear = () => {
+    if (orderId) sessionStorage.removeItem(accessKeyForOrder(orderId));
     sessionStorage.removeItem(storageKey);
     setOrderId(''); setAccessKey(''); setTxnid(''); setStatus(''); setError('');
   };
@@ -81,9 +87,10 @@ export default function EasebuzzAdminTest() {
         <p>Sandbox order ID: <strong>{orderId}</strong></p>
         {txnid && <p>Easebuzz txnid: <strong>{txnid}</strong></p>}
         <p>Returning from Easebuzz does not confirm payment. Check the status below.</p>
+        <p>For sandbox testing only: reopen the same checkout after checking its status. This does not establish that live retries are safe.</p>
         {accessKey && <button type="button" disabled={busy} onClick={open}
           className="mt-2 min-h-11 rounded-full bg-cocoa px-4 py-2 font-semibold text-white disabled:opacity-50">
-          Open Easebuzz sandbox
+          {status ? 'Reopen same Easebuzz sandbox checkout' : 'Open Easebuzz sandbox'}
         </button>}
         <div className="flex flex-wrap gap-3">
           <button type="button" disabled={busy} onClick={() => void check()} className="min-h-11 underline">Check test status</button>
