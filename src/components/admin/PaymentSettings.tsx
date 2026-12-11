@@ -1,5 +1,5 @@
 import { useEffect, useState, type FormEvent } from 'react';
-import { cashfreeLiveAvailable, easebuzzLiveAvailable, fetchGatewayLiveAvailability, fetchLiveGatewaySettings, paymentGateways,
+import { cashfreeLiveAvailable, ccavenueLiveAvailable, easebuzzLiveAvailable, fetchGatewayLiveAvailability, fetchLiveGatewaySettings, paymentGateways,
   saveGatewayLiveAvailability, saveLiveGatewaySettings, type GatewayLiveAvailability,
   type LiveGatewaySettings, type PaymentGateway } from '../../services/checkout';
 
@@ -44,7 +44,7 @@ export default function PaymentSettings() {
     try {
       await saveGatewayLiveAvailability(gateway, available);
       setAvailability(current => current ? { ...current, [gateway]: available } : current);
-      if (!available && (gateway === 'razorpay' || gateway === 'cashfree' || gateway === 'easebuzz')) {
+      if (!available && (gateway === 'razorpay' || gateway === 'cashfree' || gateway === 'easebuzz' || gateway === 'ccavenue')) {
         setEnabled(current => current ? { ...current, [gateway]: false } : current);
       }
       setMessage(`${gatewayNames[gateway]} availability saved.${available ? ' Enable live payments separately when ready.' : ' New live payments are disabled.'}`);
@@ -83,8 +83,12 @@ export default function PaymentSettings() {
           <input type="checkbox" checked={enabled.easebuzz} disabled={busy || !availability.easebuzz} onChange={event => setEnabled({ ...enabled, easebuzz: event.target.checked })} />
           Enable Easebuzz for customer payments
         </label>}
+        {ccavenueLiveAvailable && <label className="flex items-center gap-2 text-sm font-semibold">
+          <input type="checkbox" checked={enabled.ccavenue} disabled={busy || !availability.ccavenue} onChange={event => setEnabled({ ...enabled, ccavenue: event.target.checked })} />
+          Enable CCAvenue for customer payments
+        </label>}
         <p className="text-sm text-cocoa/70">PayU: sandbox only. Live customer payments are not available yet.</p>
-        <p className="text-sm text-cocoa/70">CCAvenue: sandbox only. Live customer payments are not available yet.</p>
+        {!ccavenueLiveAvailable && <p className="text-sm text-cocoa/70">CCAvenue: sandbox only. Live customer payments are not available yet.</p>}
         <p className="text-sm text-cocoa/70">PhonePe: sandbox only. Live customer payments are not available yet.</p>
         {!cashfreeLiveAvailable && <p className="text-sm text-cocoa/70">Cashfree: sandbox only. Live customer payments are not available yet.</p>}
         {!easebuzzLiveAvailable && <p className="text-sm text-cocoa/70">Easebuzz: sandbox only. Live customer payments are not available yet.</p>}

@@ -92,6 +92,8 @@ it('shows DTDC sandbox controls only in admin orders', async () => {
 it.each([
   ['razorpay', 'pay_fixture', 'Razorpay'],
   ['cashfree', '123456', 'Cashfree'],
+  ['easebuzz', 'EBTEST1', 'Easebuzz'],
+  ['ccavenue', '123456789', 'CCAvenue'],
 ] as const)('shows verified %s payment details only to admins', async (provider, reference, label) => {
   const paid = { ...order, paymentProvider: provider, paymentReference: reference };
   const load = vi.fn().mockResolvedValue([paid]);

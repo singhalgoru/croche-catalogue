@@ -15,8 +15,10 @@ vi.mock('./CashfreeCheckout', () => ({ default: ({ onAttempt, onReleased, recove
   {stickyActions && <span>Sticky actions</span>}</> }));
 vi.mock('./EasebuzzCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
   <button onClick={onAttempt}>Open Easebuzz</button> }));
+vi.mock('./CCAvenueCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
+  <button onClick={onAttempt}>Open CCAvenue</button> }));
 const cart: Cart = { id: 'cart', reference: 'CRT', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null, items: [] };
-const settings = { razorpay: true, cashfree: true, easebuzz: false };
+const settings = { razorpay: true, cashfree: true, easebuzz: false, ccavenue: false };
 beforeEach(() => { vi.clearAllMocks(); mocks.recovery.mockResolvedValue(null); });
 afterEach(cleanup);
 
@@ -28,18 +30,19 @@ it('allows selection only before creating a payment attempt', async () => {
 });
 
 it('shows accessible logos for the enabled payment gateways', async () => {
-  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: true, cashfree: true, easebuzz: true }} disabled={false} />);
+  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: true, cashfree: true, easebuzz: true, ccavenue: true }} disabled={false} />);
   for (const [name, file] of [['Razorpay', 'razorpay'], ['Cashfree', 'cashfree'], ['Easebuzz', 'easebuzz']]) {
     const radio = await screen.findByRole('radio', { name });
     expect(radio.closest('label')?.querySelector('img')?.getAttribute('src'))
       .toBe(`${import.meta.env.BASE_URL}images/payments/${file}.svg`);
   }
+  expect(await screen.findByRole('radio', { name: 'CCAvenue' })).toBeTruthy();
 });
 
 it('switches to the enabled gateway if settings change before an attempt', async () => {
   const { rerender } = render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
   expect(await screen.findByRole('button', { name: 'Open Razorpay' })).toBeTruthy();
-  rerender(<LiveGatewayCheckout cart={cart} settings={{ razorpay: false, cashfree: true, easebuzz: false }} disabled={false} />);
+  rerender(<LiveGatewayCheckout cart={cart} settings={{ razorpay: false, cashfree: true, easebuzz: false, ccavenue: false }} disabled={false} />);
   expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open Cashfree' }));
   expect(screen.getByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
@@ -47,7 +50,7 @@ it('switches to the enabled gateway if settings change before an attempt', async
 
 it('restores a pending payment with its original provider even if it is disabled', async () => {
   mocks.recovery.mockResolvedValue({ requestKey: 'key', status: 'link_created', reference: 'LUV-1', cartMatches: true, provider: 'cashfree' });
-  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: true, cashfree: false, easebuzz: false }} disabled={false} />);
+  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: true, cashfree: false, easebuzz: false, ccavenue: false }} disabled={false} />);
   expect(await screen.findByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
   expect(screen.queryByRole('radio', { name: 'Razorpay' })).toBeNull();
@@ -92,7 +95,7 @@ it('reloads recovery and unlocks new payment after an expired Cashfree checkout 
 });
 
 it('passes sticky review actions through to Cashfree', async () => {
-  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: false, cashfree: true, easebuzz: false }} disabled={false} stickyActions />);
+  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: false, cashfree: true, easebuzz: false, ccavenue: false }} disabled={false} stickyActions />);
   expect(await screen.findByText('Sticky actions')).toBeTruthy();
 });
 
@@ -100,5 +103,12 @@ it('restores a pending Easebuzz checkout even when new Easebuzz payments are dis
   mocks.recovery.mockResolvedValue({ requestKey: 'key', status: 'link_created', reference: 'LUV-1', cartMatches: true, provider: 'easebuzz' });
   render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
   expect(await screen.findByRole('button', { name: 'Open Easebuzz' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
+});
+
+it('restores and routes CCAvenue checkouts without enabling new payments', async () => {
+  mocks.recovery.mockResolvedValue({ requestKey: 'key', status: 'link_created', reference: 'LUV-1', cartMatches: true, provider: 'ccavenue' });
+  render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} />);
+  expect(await screen.findByRole('button', { name: 'Open CCAvenue' })).toBeTruthy();
   expect(screen.queryByRole('button', { name: 'Open Razorpay' })).toBeNull();
 });

@@ -16,7 +16,8 @@ import CartNotice from './CartNotice';
 import ProductDiscount from './ProductDiscount';
 import RazorpayCheckout from './RazorpayCheckout';
 import LiveGatewayCheckout from './LiveGatewayCheckout';
-import { cashfreeLiveAvailable, easebuzzLiveAvailable, fetchLiveCheckoutEnabled, fetchLiveGatewaySettings, type LiveGatewaySettings } from '../services/checkout';
+import { cashfreeLiveAvailable, ccavenueLiveAvailable, easebuzzLiveAvailable, fetchLiveCheckoutEnabled,
+  fetchLiveGatewaySettings, type LiveGatewaySettings } from '../services/checkout';
 import CustomerFunnel from './CustomerFunnel';
 import type { DeliveryDetails, WelcomeOffer } from '../types/customer';
 import { fetchWelcomeOffer } from '../services/customer';
@@ -96,10 +97,10 @@ export default function CartDrawer({
   }, [isPage, canCreateAccount, accountName]);
   useEffect(() => {
     let current = true;
-    const fetchSettings = cashfreeLiveAvailable || easebuzzLiveAvailable
+    const fetchSettings = cashfreeLiveAvailable || easebuzzLiveAvailable || ccavenueLiveAvailable
       ? fetchLiveGatewaySettings()
-      : fetchLiveCheckoutEnabled().then(razorpay => ({ razorpay, cashfree: false, easebuzz: false }));
-    void fetchSettings.then(value => { if (current) { setGatewaySettings(value); setLiveCheckout(value.razorpay || value.cashfree || value.easebuzz); } })
+      : fetchLiveCheckoutEnabled().then(razorpay => ({ razorpay, cashfree: false, easebuzz: false, ccavenue: false }));
+    void fetchSettings.then(value => { if (current) { setGatewaySettings(value); setLiveCheckout(value.razorpay || value.cashfree || value.easebuzz || value.ccavenue); } })
       .catch(failure => { if (current) setCheckoutError(failure instanceof Error ? failure.message : 'Unable to check online payments.'); });
     return () => { current = false; };
   }, [checkoutAttempt]);
@@ -159,6 +160,8 @@ export default function CartDrawer({
   const freeDeliveryShortfall = checkoutCart ? getFreeDeliveryShortfall(checkoutCart) : 0;
   const hasUnpricedItems =
     checkoutCart?.items.some((item) => item.unitPrice === null) ?? false;
+  const paymentDisabled = isBusy || !checkoutCart?.deliveryDetails?.email?.trim()
+    || hasUnpricedItems || unavailableItemIds.size > 0 || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall);
   const viewedCart = useRef(false);
   useEffect(() => {
     if (pageStep && pageStep !== 'cart') { viewedCart.current = false; return; }
@@ -267,6 +270,14 @@ export default function CartDrawer({
           </button>
         </section>}
         {isPage && pageStep !== 'confirmation' && !accountName && welcomeError && <p role="alert" className="mb-4 text-sm text-red-700">{welcomeError}</p>}
+        {isPage && pageStep === 'review' && liveCheckout === true && checkoutCart && gatewaySettings && <section
+          aria-labelledby="review-payment-heading" className="mb-6 rounded-2xl border-2 border-mustard/50 bg-white p-4 sm:p-5">
+          <h3 id="review-payment-heading" className="font-heading text-xl font-bold text-cocoa">Choose how to pay</h3>
+          <p className="mt-1 text-sm text-cocoa/70">Select a payment provider. Your order is confirmed after we verify your payment.</p>
+          <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
+            stickyActions confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
+            disabled={paymentDisabled} />
+        </section>}
         <div className={isPage ? 'grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]' : 'contents'}>
         <div className={isPage ? 'min-w-0 rounded-2xl border border-mustard/30 bg-white p-4 sm:p-6' : 'min-h-0 flex-1 overflow-y-auto p-4'}>
           {error && (
@@ -564,11 +575,10 @@ export default function CartDrawer({
             </div>}
             {liveCheckout === null && !checkoutError && <p role="status" className="mt-2 text-xs text-cocoa/70">Loading checkout options…</p>}
             <div hidden={isPage && pageStep !== 'review' && pageStep !== 'confirmation'}>
-            {liveCheckout !== null && checkoutCart && gatewaySettings && <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
+            {liveCheckout !== null && checkoutCart && gatewaySettings && !(isPage && pageStep === 'review') && <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
                 stickyActions={isPage && (pageStep === 'review' || pageStep === 'confirmation')} confirmationOnly={pageStep === 'confirmation'}
                 confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
-                disabled={isBusy || !checkoutCart.deliveryDetails || !checkoutCart.deliveryDetails.email?.trim() || hasUnpricedItems || unavailableItemIds.size > 0
-                  || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall)} />}
+                disabled={paymentDisabled} />}
             {liveCheckout === false && pageStep !== 'confirmation' && <p role="status" className="mt-3 text-sm text-cocoa">
               Online payments are temporarily unavailable. Contact us on WhatsApp for help with payment and order confirmation.
               If money was debited for an earlier payment, contact us before paying again. Your order is not confirmed until we verify it.

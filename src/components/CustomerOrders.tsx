@@ -175,7 +175,10 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
             <div id={`order-details-${order.id}`} hidden={admin && !expanded.has(order.id)}>
             {admin && order.status === 'paid' && <dl className="mt-3 space-y-1 break-words text-sm">
               <div><dt className="inline font-semibold">Payment gateway: </dt><dd className="inline">
-                {order.paymentProvider === 'cashfree' ? 'Cashfree' : order.paymentProvider === 'razorpay' ? 'Razorpay' : 'Not available'}
+                {order.paymentProvider === 'cashfree' ? 'Cashfree'
+                  : order.paymentProvider === 'razorpay' ? 'Razorpay'
+                    : order.paymentProvider === 'easebuzz' ? 'Easebuzz'
+                      : order.paymentProvider === 'ccavenue' ? 'CCAvenue' : 'Not available'}
               </dd></div>
               <div><dt className="inline font-semibold">Payment reference: </dt><dd className="inline">{order.paymentReference || 'Not available'}</dd></div>
               <div><dt className="inline font-semibold">Payment verified: </dt><dd className="inline">

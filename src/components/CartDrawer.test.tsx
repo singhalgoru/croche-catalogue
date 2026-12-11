@@ -8,10 +8,13 @@ import { fetchLiveCheckoutEnabled } from '../services/checkout';
 vi.mock('../services/customer', () => ({ fetchWelcomeOffer: vi.fn() }));
 
 vi.mock('../services/checkout', () => ({ fetchLiveCheckoutEnabled: vi.fn().mockResolvedValue(false),
-  cashfreeLiveAvailable: false, easebuzzLiveAvailable: false }));
+  cashfreeLiveAvailable: false, easebuzzLiveAvailable: false, ccavenueLiveAvailable: false }));
 vi.mock('./LiveGatewayCheckout', () => ({
-  default: ({ cart, settings, onConfirmed }: { cart: Cart; settings: { razorpay: boolean }; onConfirmed?: (request: string, cart: Cart) => void }) =>
-    settings.razorpay ? <button onClick={() => onConfirmed?.('verified-request', cart)}>Simulate verified payment</button> : null,
+  default: ({ cart, settings, onConfirmed, stickyActions }: {
+    cart: Cart; settings: { razorpay: boolean }; onConfirmed?: (request: string, cart: Cart) => void; stickyActions?: boolean;
+  }) => settings.razorpay ? <div data-testid="live-payment-controls" data-sticky-actions={String(stickyActions)}>
+    <button onClick={() => onConfirmed?.('verified-request', cart)}>Simulate verified payment</button>
+  </div> : null,
 }));
 vi.mock('./RazorpayCheckout', () => ({
   default: ({ cart, live, allowNewPayments, onConfirmed }: { cart: Cart; live?: boolean; allowNewPayments?: boolean; onConfirmed?: (request: string, cart: Cart) => void }) =>
@@ -48,6 +51,18 @@ it('does not offer assisted-order submission before the review step', async () =
   await waitFor(() => expect(screen.queryByText('Loading checkout options…')).toBeNull());
   expect(screen.queryByRole('link', { name: 'Send cart to Luvia on WhatsApp' })).toBeNull();
   expect(screen.getByRole('button', { name: 'Continue with delivery details' })).toBeTruthy();
+});
+
+it('places payment controls before the review summary and keeps the pay action sticky', async () => {
+  vi.mocked(fetchLiveCheckoutEnabled).mockResolvedValueOnce(true);
+  render(<CartDrawer cart={cart} pageStep="review" products={[]} isLoading={false} isBusy={false} error={null}
+    onClose={vi.fn()} onUpdateQuantity={vi.fn()} onRemove={vi.fn()} onClear={vi.fn()}
+    onWhatsAppStarted={vi.fn()} onEmailStarted={vi.fn()} onOpenProduct={vi.fn()} onSaveDeliveryPin={vi.fn()} />);
+  const heading = await screen.findByRole('heading', { name: 'Choose how to pay' });
+  const summary = screen.getByLabelText('Cart order actions');
+  const paymentControls = screen.getByTestId('live-payment-controls');
+  expect(heading.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(paymentControls.getAttribute('data-sticky-actions')).toBe('true');
 });
 
 it('immediately replaces the editable cart with confirmation and refreshes server cart after verified payment', async () => {

@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createCheckoutOrder, verifyCheckoutPayment, readCheckoutRecovery, saveCheckoutRecovery, fetchLiveCheckoutRecovery,
-  createCashfreeLiveCheckout, checkCashfreeLiveCheckout, fetchGatewayLiveAvailability, saveGatewayLiveAvailability } from './checkout';
+  createCashfreeLiveCheckout, checkCashfreeLiveCheckout, createCCAvenueLiveCheckout, checkCCAvenueLiveCheckout,
+  fetchGatewayLiveAvailability, saveGatewayLiveAvailability } from './checkout';
 const { invoke, rpc, single } = vi.hoisted(() => ({ invoke: vi.fn(), rpc: vi.fn(), single: vi.fn() }));
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: async () => ({
   functions: { invoke }, rpc, from: () => ({ select: () => ({ eq: () => ({ single }) }) }),
@@ -70,6 +71,38 @@ it('requires a valid live Cashfree session and checks payment status separately'
   await expect(checkCashfreeLiveCheckout('cart', 'key')).rejects.toThrow('before paying again');
   invoke.mockResolvedValueOnce({ data: { testMode: false, status: 'paid', reference: 'LUV-123', resumable: true }, error: null });
   await expect(checkCashfreeLiveCheckout('cart', 'key')).rejects.toThrow('before paying again');
+});
+it('accepts only production CCAvenue checkout forms and checks status using the live function', async () => {
+  const liveCheckout = {
+    testMode: false,
+    url: 'https://secure.ccavenue.com/transaction/transaction.do?command=initiateTransaction',
+    fields: { encRequest: 'ab'.repeat(16), access_code: 'public-form-code' },
+    reference: 'LUV-123',
+    amount: 50000,
+  };
+  invoke.mockResolvedValueOnce({ data: liveCheckout, error: null });
+  expect(await createCCAvenueLiveCheckout('cart', 'key')).toEqual({
+    url: liveCheckout.url, fields: liveCheckout.fields, reference: 'LUV-123', amount: 50000,
+  });
+  expect(invoke).toHaveBeenLastCalledWith('ccavenue-live-checkout', {
+    body: { action: 'create', cartId: 'cart', requestKey: 'key' },
+  });
+  invoke.mockResolvedValueOnce({ data: { testMode: false, status: 'paid', reference: 'LUV-123' }, error: null });
+  expect(await checkCCAvenueLiveCheckout('cart', 'key')).toEqual({ status: 'paid', reference: 'LUV-123' });
+  expect(invoke).toHaveBeenLastCalledWith('ccavenue-live-checkout', {
+    body: { action: 'status', cartId: 'cart', requestKey: 'key' },
+  });
+  for (const invalid of [
+    { ...liveCheckout, testMode: true },
+    { ...liveCheckout, url: 'https://evil.example/checkout' },
+    { ...liveCheckout, fields: { ...liveCheckout.fields, encRequest: 'not-hex' } },
+    { ...liveCheckout, amount: 99 },
+  ]) {
+    invoke.mockResolvedValueOnce({ data: invalid, error: null });
+    await expect(createCCAvenueLiveCheckout('cart', 'key')).rejects.toThrow('before paying again');
+  }
+  invoke.mockResolvedValueOnce({ data: { testMode: true, status: 'paid', reference: 'LUV-123' }, error: null });
+  await expect(checkCCAvenueLiveCheckout('cart', 'key')).rejects.toThrow('before paying again');
 });
 it('restores a live checkout from server state and rejects malformed recovery responses', async () => {
   rpc.mockResolvedValueOnce({ data: { requestKey: 'saved-request', status: 'link_created', reference: 'LUV-123', cartMatches: true }, error: null });

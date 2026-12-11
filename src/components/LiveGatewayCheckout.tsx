@@ -5,12 +5,14 @@ import { fetchLiveCheckoutRecovery, fetchLiveCheckoutStatus, type LiveCheckoutRe
 import RazorpayCheckout from './RazorpayCheckout';
 import CashfreeCheckout from './CashfreeCheckout';
 import EasebuzzCheckout from './EasebuzzCheckout';
+import CCAvenueCheckout from './CCAvenueCheckout';
 import { getCheckoutSupportWhatsAppLink } from '../utils/whatsapp';
 
 const providerNames: Record<LivePaymentProvider, string> = {
   razorpay: 'Razorpay',
   cashfree: 'Cashfree',
   easebuzz: 'Easebuzz',
+  ccavenue: 'CCAvenue',
 };
 
 interface Props {
@@ -24,7 +26,9 @@ interface Props {
 }
 
 export default function LiveGatewayCheckout({ cart, settings, disabled, confirmationOnly, confirmationRequest, stickyActions, onConfirmed }: Props) {
-  const [provider, setProvider] = useState<LivePaymentProvider>(settings.razorpay ? 'razorpay' : settings.cashfree ? 'cashfree' : 'easebuzz');
+  const [provider, setProvider] = useState<LivePaymentProvider>(
+    () => (['razorpay', 'cashfree', 'easebuzz', 'ccavenue'] as const).find(option => settings[option]) ?? 'razorpay',
+  );
   const [recovery, setRecovery] = useState<LiveCheckoutRecoveryStatus | null>(null);
   const [loading, setLoading] = useState(true);
   const [locked, setLocked] = useState(false);
@@ -74,7 +78,7 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
     <a href={getCheckoutSupportWhatsAppLink(cart)} target="_blank" rel="noopener noreferrer"
       className="mt-2 block text-sm underline">Get payment help on WhatsApp</a>
   </div>;
-  const options = (['razorpay', 'cashfree', 'easebuzz'] as const).filter(option => settings[option]);
+  const options = (['razorpay', 'cashfree', 'easebuzz', 'ccavenue'] as const).filter(option => settings[option]);
   if (!locked && !confirmationOnly && options.length === 0) return null;
   const activeProvider = !locked && !confirmationOnly && !settings[provider]
     ? options[0] ?? provider
@@ -82,12 +86,18 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
   const lockProvider = () => { setProvider(activeProvider); setLocked(true); };
   return <>
     {!locked && !confirmationOnly && options.length > 1 && <fieldset className="mt-3 rounded-xl border border-mustard/40 p-3">
-      <legend className="px-1 text-sm font-semibold">Choose a payment gateway</legend>
-      <div className="flex flex-wrap gap-x-4">
-        {options.map(option => <label key={option} className="inline-flex min-h-11 items-center gap-2">
-          <input type="radio" name="payment-gateway" value={option} checked={activeProvider === option} onChange={() => setProvider(option)} />
-          <img src={`${import.meta.env.BASE_URL}images/payments/${option}.svg`} alt={providerNames[option]}
-            className="h-6 w-28 object-contain object-left" />
+      <legend className="px-1 text-sm font-semibold">Choose a payment provider</legend>
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+        {options.map(option => <label key={option}
+          className={`flex min-h-16 cursor-pointer items-center gap-3 rounded-xl border-2 px-3 py-3 transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cocoa ${
+            activeProvider === option ? 'border-cocoa bg-mustard/10' : 'border-cocoa/20 bg-white hover:border-mustard'
+          }`}>
+          <input type="radio" name="payment-gateway" value={option} checked={activeProvider === option}
+            onChange={() => setProvider(option)} className="h-5 w-5 shrink-0 accent-cocoa" />
+          {option !== 'ccavenue' && <img src={`${import.meta.env.BASE_URL}images/payments/${option}.svg`} alt=""
+            aria-hidden="true" className="h-6 w-20 shrink-0 object-contain object-left" />}
+          <span className="min-w-0 text-sm font-semibold text-cocoa">{providerNames[option]}</span>
+          {activeProvider === option && <span aria-hidden="true" className="ml-auto shrink-0 text-xs font-semibold text-green-800">Selected</span>}
         </label>)}
       </div>
     </fieldset>}
@@ -98,8 +108,12 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
         confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
         stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed}
         onReleased={() => { setLocked(false); setRecovery(null); setAttempt(value => value + 1); }} />
-      : <EasebuzzCheckout cart={cart} disabled={disabled} allowNewPayments={settings.easebuzz} recovery={recovery}
+      : activeProvider === 'easebuzz' ? <EasebuzzCheckout cart={cart} disabled={disabled} allowNewPayments={settings.easebuzz} recovery={recovery}
         confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
-        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed} />}
+        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed} />
+      : <CCAvenueCheckout cart={cart} disabled={disabled} allowNewPayments={settings.ccavenue} recovery={recovery}
+        confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
+        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed}
+        onReleased={() => { setLocked(false); setRecovery(null); setAttempt(value => value + 1); }} />}
   </>;
 }

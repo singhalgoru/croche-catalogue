@@ -89,6 +89,12 @@ verify_jwt = false
 [functions.easebuzz-live-webhook]
 verify_jwt = false
 
+[functions.ccavenue-live-checkout]
+verify_jwt = true
+
+[functions.ccavenue-live-return]
+verify_jwt = false
+
 [functions.phonepe-test-webhook]
 verify_jwt = false
 

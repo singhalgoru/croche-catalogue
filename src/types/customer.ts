@@ -64,7 +64,7 @@ export interface CustomerOrder {
   status: 'creating_link' | 'link_created' | 'link_failed' | 'paid' | 'expired' | 'cancelled' | 'review_required';
   createdAt: string;
   paidAt: string | null;
-  paymentProvider?: 'razorpay' | 'cashfree' | 'easebuzz' | null;
+  paymentProvider?: 'razorpay' | 'cashfree' | 'easebuzz' | 'ccavenue' | null;
   paymentReference?: string | null;
   customerName: string;
   deliveryPincode: string | null;
