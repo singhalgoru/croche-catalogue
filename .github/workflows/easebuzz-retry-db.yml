@@ -1,0 +1,41 @@
+name: Easebuzz retry isolated database test
+on:
+  push:
+    branches: [copilot/easebuzz-retry-db-20261211]
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Start isolated database
+        run: docker run -d --name retry-db -e POSTGRES_PASSWORD=postgres -p 54329:5432 supabase/postgres:17.6.1.178
+      - name: Restore backup into isolated database
+        env:
+          BACKUP_REPO_TOKEN: ${{ secrets.BACKUP_REPO_TOKEN }}
+          BACKUP_GPG_PASSPHRASE: ${{ secrets.BACKUP_GPG_PASSPHRASE }}
+        run: |
+          set -euo pipefail
+          git clone --quiet --filter=blob:none --no-checkout "https://x-access-token:${BACKUP_REPO_TOKEN}@github.com/singhalgoru/croche-catalogue-backups.git" backup-repo
+          git -C backup-repo show HEAD:backup-latest.sql.gz.gpg | gpg --batch --quiet --passphrase "$BACKUP_GPG_PASSPHRASE" -d | gunzip > backup.sql
+          for i in $(seq 1 90); do
+            if docker exec -e PGPASSWORD=postgres retry-db psql -h 127.0.0.1 -U supabase_admin -d postgres -Atq -c "select 1 from pg_roles where rolname = 'authenticated'" 2>/dev/null | grep -q 1; then break; fi
+            sleep 2
+          done
+          docker exec -i -e PGPASSWORD=postgres retry-db psql -h 127.0.0.1 -U supabase_admin -d postgres -q -v ON_ERROR_STOP=0 < backup.sql > /dev/null 2> restore.log
+          docker exec -e PGPASSWORD=postgres retry-db psql -h 127.0.0.1 -U supabase_admin -d postgres -Atq -v ON_ERROR_STOP=1 -c "select 'public.payment_orders'::regclass" > /dev/null
+      - name: Apply missing prerequisite migrations and test
+        run: |
+          set -euo pipefail
+          db=(docker exec -i -e PGPASSWORD=postgres retry-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1)
+          for version in 20261211080000 20261211090000; do
+            applied="$("${db[@]}" -Atc "select count(*) from supabase_migrations.schema_migrations where version = '$version'")"
+            if [ "$applied" = 0 ]; then
+              file="$(find supabase/migrations -maxdepth 1 -name "${version}_*.sql")"
+              test -n "$file"
+              "${db[@]}" < "$file"
+            fi
+          done
+          "${db[@]}" < supabase/migrations/20261211120000_easebuzz_cancelled_retry.sql
+          "${db[@]}" < supabase/tests/easebuzz_cancelled_retry.sql
