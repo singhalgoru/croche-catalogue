@@ -57,6 +57,16 @@ begin
   if (select available_quantity from public.product_variants where id=f.variant_id) <> 5 then
     raise exception 'FAIL: conflicting payments changed stock.';
   end if;
+  update public.payment_orders set status='cancelled', easebuzz_payment_id=null where id=original.id;
+  update public.payment_orders set status='link_created', easebuzz_payment_id=null where id=replacement.id;
+  result:=public.settle_provider_live_checkout(replacement.id,'easebuzz','NEWPAYMENT',replacement.total_paise,'INR');
+  if result->>'status' <> 'paid' then raise exception 'FAIL: valid replacement payment was not settled.'; end if;
+  result:=public.settle_provider_live_checkout(original.id,'easebuzz','LATEORIGINAL',original.total_paise,'INR');
+  if result->>'status' <> 'review_required' then raise exception 'FAIL: late original payment after replacement was not flagged.'; end if;
+  result:=public.settle_provider_live_checkout(replacement.id,'easebuzz','NEWPAYMENT',replacement.total_paise,'INR');
+  if result->>'status' <> 'paid' or (select available_quantity from public.product_variants where id=f.variant_id) <> 4 then
+    raise exception 'FAIL: repeated settlement changed the replacement or stock.';
+  end if;
 end $$;
 reset role;
 rollback;
