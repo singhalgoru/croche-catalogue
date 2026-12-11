@@ -14,6 +14,12 @@ const providerNames: Record<LivePaymentProvider, string> = {
   easebuzz: 'Easebuzz',
   ccavenue: 'CCAvenue',
 };
+const providerLogos: Record<LivePaymentProvider, string> = {
+  razorpay: 'razorpay.svg',
+  cashfree: 'cashfree.svg',
+  easebuzz: 'easebuzz.svg',
+  ccavenue: 'ccavenue.png',
+};
 
 interface Props {
   cart: Cart;
@@ -94,15 +100,19 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
           }`}>
           <input type="radio" name="payment-gateway" value={option} checked={activeProvider === option}
             onChange={() => setProvider(option)} className="h-5 w-5 shrink-0 accent-cocoa" />
-          {option !== 'ccavenue' && <img src={`${import.meta.env.BASE_URL}images/payments/${option}.svg`} alt={providerNames[option]}
-            className="h-6 w-20 shrink-0 object-contain object-left" />}
-          <span aria-hidden={option !== 'ccavenue' ? 'true' : undefined} className="min-w-0 text-sm font-semibold text-cocoa">
+          <img src={`${import.meta.env.BASE_URL}images/payments/${providerLogos[option]}`} alt={providerNames[option]}
+            className="h-6 w-20 shrink-0 object-contain object-left" />
+          <span aria-hidden="true" className="min-w-0 text-sm font-semibold text-cocoa">
             {providerNames[option]}
           </span>
           {activeProvider === option && <span aria-hidden="true" className="ml-auto shrink-0 text-xs font-semibold text-green-800">Selected</span>}
         </label>)}
       </div>
     </fieldset>}
+    {(options.length === 1 || locked || confirmationOnly) && <div className="mt-3 flex min-h-16 items-center rounded-xl border border-cocoa/20 bg-white px-3 py-3">
+      <img src={`${import.meta.env.BASE_URL}images/payments/${providerLogos[activeProvider]}`} alt={providerNames[activeProvider]}
+        className="h-6 w-20 object-contain object-left" />
+    </div>}
     {activeProvider === 'razorpay' ? <RazorpayCheckout cart={cart} disabled={disabled} live allowNewPayments={settings.razorpay}
       confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest} stickyActions={stickyActions}
       onAttempt={lockProvider} onConfirmed={onConfirmed} />

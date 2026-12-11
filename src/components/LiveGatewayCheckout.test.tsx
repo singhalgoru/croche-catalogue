@@ -31,12 +31,22 @@ it('allows selection only before creating a payment attempt', async () => {
 
 it('shows accessible logos for the enabled payment gateways', async () => {
   render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: true, cashfree: true, easebuzz: true, ccavenue: true }} disabled={false} />);
-  for (const [name, file] of [['Razorpay', 'razorpay'], ['Cashfree', 'cashfree'], ['Easebuzz', 'easebuzz']]) {
+  for (const [name, file] of [
+    ['Razorpay', 'razorpay.svg'], ['Cashfree', 'cashfree.svg'], ['Easebuzz', 'easebuzz.svg'], ['CCAvenue', 'ccavenue.png'],
+  ]) {
     const radio = await screen.findByRole('radio', { name });
-    expect(radio.closest('label')?.querySelector('img')?.getAttribute('src'))
-      .toBe(`${import.meta.env.BASE_URL}images/payments/${file}.svg`);
+    const logo = radio.closest('label')?.querySelector('img');
+    expect(logo?.getAttribute('src')).toBe(`${import.meta.env.BASE_URL}images/payments/${file}`);
+    expect(logo?.getAttribute('alt')).toBe(name);
   }
-  expect(await screen.findByRole('radio', { name: 'CCAvenue' })).toBeTruthy();
+});
+
+it('shows the gateway logo without extra text when only one gateway is enabled', async () => {
+  render(<LiveGatewayCheckout cart={cart} settings={{ razorpay: false, cashfree: false, easebuzz: false, ccavenue: true }} disabled={false} />);
+  const logo = await screen.findByRole('img', { name: 'CCAvenue' });
+  expect(logo.getAttribute('src')).toBe(`${import.meta.env.BASE_URL}images/payments/ccavenue.png`);
+  expect(screen.queryByRole('radio')).toBeNull();
+  expect(screen.queryByText('CCAvenue')).toBeNull();
 });
 
 it('switches to the enabled gateway if settings change before an attempt', async () => {
