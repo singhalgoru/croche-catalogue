@@ -12,9 +12,9 @@ vi.mock('../services/artisans', async importOriginal => ({
 const token = 'a'.repeat(64);
 const identity = { documentType: 'masked_aadhaar', contentType: 'image/webp', consent: true, data: 'fixture' };
 const selectIdentity = () => {
-  fireEvent.change(screen.getByLabelText(/Masked ID photo/),
+  fireEvent.change(screen.getByLabelText(/Government ID photo/),
     { target: { files: [new File(['synthetic'], 'id.jpg', { type: 'image/jpeg' })] } });
-  fireEvent.click(screen.getByLabelText(/I have permanently masked/));
+  fireEvent.click(screen.getByLabelText(/If I am providing Aadhaar/));
 };
 beforeEach(() => {
   vi.clearAllMocks(); window.history.replaceState(null, '', `/artisans/#invite=${token}`);
@@ -172,11 +172,11 @@ it('requires separate masked-ID consent, preserves prepared bytes on retry, and 
   render(<ArtisanApplicationForm />); const form = await screen.findByRole('form');
   fireEvent.click(screen.getByLabelText(/I have read and acknowledge the material dispatch/));
   const file = new File(['synthetic'], 'id.jpg', { type: 'image/jpeg' });
-  fireEvent.change(screen.getByLabelText(/Masked ID photo/), { target: { files: [file] } });
+  fireEvent.change(screen.getByLabelText(/Government ID photo/), { target: { files: [file] } });
   fireEvent.submit(form);
-  expect((await screen.findByRole('alert')).textContent).toContain('Confirm the ID is masked');
+  expect((await screen.findByRole('alert')).textContent).toContain('Confirm the ID requirements');
   expect(submit).not.toHaveBeenCalled(); expect(prepare).not.toHaveBeenCalled();
-  fireEvent.click(screen.getByLabelText(/I have permanently masked/));
+  fireEvent.click(screen.getByLabelText(/If I am providing Aadhaar/));
   fireEvent.submit(form); expect((await screen.findByRole('alert')).textContent).toBe('Interrupted');
   fireEvent.submit(form);
   await screen.findByRole('region', { name: 'Application confirmation' });
@@ -189,14 +189,32 @@ it('requires an ID upload for new applications, including after removing a selec
   render(<ArtisanApplicationForm />);
   const form = await screen.findByRole('form');
   fireEvent.click(screen.getByLabelText(/I have read and acknowledge the material dispatch/));
-  expect(screen.getByLabelText(/Masked ID photo/)).toHaveProperty('required', true);
+  expect(screen.getByLabelText(/Government ID photo/)).toHaveProperty('required', true);
   fireEvent.submit(form);
-  expect((await screen.findByRole('alert')).textContent).toBe('Upload one masked government ID photo to submit your application.');
+  expect((await screen.findByRole('alert')).textContent).toBe('Upload one government ID photo to submit your application.');
   expect(submit).not.toHaveBeenCalled();
   selectIdentity();
   fireEvent.click(screen.getByRole('button', { name: 'Remove selected ID photo' }));
   fireEvent.submit(form);
-  expect((await screen.findByRole('alert')).textContent).toBe('Upload one masked government ID photo to submit your application.');
+  expect((await screen.findByRole('alert')).textContent).toBe('Upload one government ID photo to submit your application.');
   expect(submit).not.toHaveBeenCalled();
   expect(prepare).not.toHaveBeenCalled();
+});
+it('allows an unmasked alternative ID while still requiring Aadhaar masking and separate consent', async () => {
+  const alternative = { ...identity, documentType: 'alternative_id' };
+  prepare.mockResolvedValue(alternative);
+  render(<ArtisanApplicationForm />);
+  const form = await screen.findByRole('form');
+  expect(screen.getByText(/Other government IDs may be unmasked/).textContent).toContain('For Aadhaar, permanently cover');
+  fireEvent.click(screen.getByLabelText(/I have read and acknowledge the material dispatch/));
+  fireEvent.change(screen.getByLabelText('ID type'), { target: { value: 'alternative_id' } });
+  fireEvent.change(screen.getByLabelText(/Government ID photo/),
+    { target: { files: [new File(['synthetic'], 'id.jpg', { type: 'image/jpeg' })] } });
+  fireEvent.submit(form);
+  expect((await screen.findByRole('alert')).textContent).toContain('consent to private identity review');
+  fireEvent.click(screen.getByLabelText(/If I am providing Aadhaar/));
+  fireEvent.submit(form);
+  await screen.findByRole('region', { name: 'Application confirmation' });
+  expect(prepare).toHaveBeenCalledWith(expect.any(File), 'alternative_id');
+  expect(submit.mock.calls[0][4]).toEqual(alternative);
 });

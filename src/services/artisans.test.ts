@@ -22,7 +22,7 @@ it('sends only explicit application details, consent version and invitation toke
   const { email, ...applicationDetails } = details;
   expect(rpc).toHaveBeenCalledWith('submit_artisan_application', {
     request_id: 'receipt', application_details: applicationDetails, applicant_email: email.toLowerCase(),
-    privacy_version: '2026-11-01.1', invitation_token: 'private-token',
+    privacy_version: '2026-12-11.2', invitation_token: 'private-token',
     dispatch_terms_version: '2026-10-29.1', identity_document: identity, profile_photo: null,
   });
   expect(anonymous).not.toHaveBeenCalled();
@@ -73,7 +73,7 @@ it('requires explicit dispatch acknowledgement before contacting the backend', a
   expect(rpc).not.toHaveBeenCalled(); expect(session).not.toHaveBeenCalled();
 });
 it('rejects a missing ID before starting a session or submitting an application', async () => {
-  await expect(submitArtisanApplication(details, 'receipt', 'token', true)).rejects.toThrow('Upload one masked government ID photo');
+  await expect(submitArtisanApplication(details, 'receipt', 'token', true)).rejects.toThrow('Upload one government ID photo');
   expect(session).not.toHaveBeenCalled();
   expect(rpc).not.toHaveBeenCalled();
 });
@@ -170,7 +170,7 @@ it('validates complete overview counts and reports service failures', async () =
   await expect(fetchArtisanOverview()).rejects.toThrow('Verified admin');
 });
 it('passes the expected version to prevent overwriting another admin review', async () => {
-  const application = { id: 'id', details, status: 'New' as const, admin_notes: '', version: 3, created_at: '', updated_at: '', consent_version: '2026-11-01.1' };
+  const application = { id: 'id', details, status: 'New' as const, admin_notes: '', version: 3, created_at: '', updated_at: '', consent_version: '2026-12-11.2' };
   rpc.mockResolvedValue({ data: { ...application, status: 'Contacted', version: 4 } });
   expect((await updateArtisanApplication(application, 'Contacted', 'Call arranged')).version).toBe(4);
   expect(rpc).toHaveBeenCalledWith('update_artisan_application', {

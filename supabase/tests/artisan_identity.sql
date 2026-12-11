@@ -5,7 +5,7 @@ create temporary table identity_fixture as select gen_random_uuid() admin_id,gen
   '{"fullName":"Synthetic Identity Fixture","address":"Synthetic delivery address","mobile":"9876543210","city":"Gurugram","state":"Haryana","pin":"122001",
     "language":"Hindi","skills":"Crochet flowers","availability":"5 hours/week","experience":"","tools":"",
     "portfolioUrl":"","notes":"","adult":true,"consent":true,"paidTrial":true}'::jsonb details,
-  jsonb_build_object('documentType','masked_aadhaar','contentType','image/webp','consent',true,
+  jsonb_build_object('documentType','alternative_id','contentType','image/webp','consent',true,
     'data',encode(decode('52494646080000005745425056503820','hex'),'base64')) document;
 grant select on identity_fixture to authenticated,anon;
 insert into auth.users(id) select admin_id from identity_fixture;
@@ -26,13 +26,13 @@ set local role authenticated;
 do $$ declare f record; bad_document jsonb; begin
   select * into f from identity_fixture;
   begin
-    perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1',null,null,'maker@example.test');
+    perform public.submit_artisan_application(f.application_id,f.details,'2026-12-11.2',f.token,'2026-10-29.1',null,null,'maker@example.test');
     raise exception 'FAIL: new application accepted without ID.';
   exception when raise_exception then
-    if sqlerrm <> 'Upload one masked government ID photo to submit your application.' then raise; end if;
+    if sqlerrm <> 'Upload one government ID photo to submit your application.' then raise; end if;
   end;
   begin
-    perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1','null'::jsonb,null,'maker@example.test');
+    perform public.submit_artisan_application(f.application_id,f.details,'2026-12-11.2',f.token,'2026-10-29.1','null'::jsonb,null,'maker@example.test');
     raise exception 'FAIL: new application accepted with JSON null ID.';
   exception when raise_exception then
     if sqlerrm <> 'Provide one prepared ID image and explicit ID verification consent.' then raise; end if;
@@ -45,14 +45,18 @@ do $$ declare f record; bad_document jsonb; begin
     f.document||jsonb_build_object('data',repeat('a',1398108))
   ] loop
     begin
-      perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1',bad_document,null,'maker@example.test');
+      perform public.submit_artisan_application(f.application_id,f.details,'2026-12-11.2',f.token,'2026-10-29.1',bad_document,null,'maker@example.test');
       raise exception 'FAIL: invalid ID accepted.';
     exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
   end loop;
-  perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1',f.document,null,'maker@example.test');
-  perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1',f.document,null,'maker@example.test');
+  perform public.submit_artisan_application(f.application_id,f.details,'2026-12-11.2',f.token,'2026-10-29.1',f.document,null,'maker@example.test');
+  perform public.submit_artisan_application(f.application_id,f.details,'2026-12-11.2',f.token,'2026-10-29.1',f.document,null,'maker@example.test');
   begin
-    perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1',null,null,'maker@example.test');
+    perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1',f.document,null,'maker@example.test');
+    raise exception 'FAIL: older notice silently replaced current consent.';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  begin
+    perform public.submit_artisan_application(f.application_id,f.details,'2026-12-11.2',f.token,'2026-10-29.1',null,null,'maker@example.test');
     raise exception 'FAIL: replay silently changed ID.';
   exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
   begin
@@ -110,8 +114,11 @@ do $$ declare f record; begin
   if (select count(*) from public.artisan_identity_documents where application_id=f.application_id)<>1 then raise exception 'FAIL: ID not stored exactly once.'; end if;
   if not exists(select 1 from public.artisan_applications where id=f.application_id
     and dispatch_terms_version='2026-10-29.1' and dispatch_terms_accepted_at is not null
-    and consent_version='2026-11-01.1' and identity_type='masked_aadhaar') then raise exception 'FAIL: acknowledgement metadata missing.'; end if;
+    and consent_version='2026-12-11.2' and identity_type='alternative_id') then raise exception 'FAIL: acknowledgement metadata missing.'; end if;
   if not exists(select 1 from public.artisan_identity_documents where application_id=f.application_id and expires_at-consented_at=interval '30 days') then raise exception 'FAIL: ID retention interval.'; end if;
+  if not exists(select 1 from public.artisan_identity_documents where application_id=f.application_id and consent_version='2026-12-11.2') then
+    raise exception 'FAIL: updated identity notice version not retained on retry.';
+  end if;
 end $$;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1','session_id',session_id)::text,true) from identity_fixture;
 set local role authenticated;
@@ -180,7 +187,7 @@ do $$ declare f record; saved jsonb; downloaded jsonb; begin
     perform public.save_artisan_identity_document(f.application_id,2,f.document||'{"consent":false}'::jsonb,true);
     raise exception 'FAIL: invalid admin ID upload accepted.';
   exception when raise_exception then
-    if sqlerrm <> 'Provide one prepared masked ID image with consent.' then raise; end if;
+    if sqlerrm <> 'Provide one prepared ID image with consent.' then raise; end if;
   end;
   begin
     perform public.save_artisan_identity_document(f.application_id,999,f.document,true);
@@ -195,7 +202,7 @@ do $$ declare f record; saved jsonb; downloaded jsonb; begin
   downloaded:=public.download_artisan_identity_document(f.application_id);
   if downloaded->>'data'<>f.document->>'data' then raise exception 'FAIL: wrong downloaded ID bytes.'; end if;
   if not exists(select 1 from public.artisan_application_history where application_id=f.application_id and action='ID downloaded')
-    or not exists(select 1 from public.artisan_application_history where application_id=f.application_id and action like 'ID uploaded by admin%') then
+    or not exists(select 1 from public.artisan_application_history where application_id=f.application_id and action='ID uploaded by admin; artisan consent confirmed (2026-12-11.2)') then
     raise exception 'FAIL: manual ID access not audited.';
   end if;
   begin

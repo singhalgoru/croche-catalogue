@@ -187,13 +187,13 @@ test(`invited artisan applies privately with a required ID${withIdentity ? ' and
   await form.getByLabel('I confirm I am 18 or older.').check();
   await form.getByLabel(/I confirm my details are accurate/).check();
   await form.getByLabel(/I have read and acknowledge the material dispatch/).check();
-  await expect(form.getByLabel('Masked ID photo', { exact: false })).toHaveAttribute('required', '');
+  await expect(form.getByLabel('Government ID photo', { exact: false })).toHaveAttribute('required', '');
   await form.getByRole('button', { name: 'Submit application' }).click();
-  expect(await form.getByLabel('Masked ID photo', { exact: false }).evaluate((element: HTMLInputElement) => element.validity.valueMissing)).toBe(true);
+  expect(await form.getByLabel('Government ID photo', { exact: false }).evaluate((element: HTMLInputElement) => element.validity.valueMissing)).toBe(true);
   expect(submissions).toHaveLength(0);
   const buffer = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#dddddd' } }).png().toBuffer();
-  await form.getByLabel('Masked ID photo', { exact: false }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer });
-  await form.getByLabel(/I have permanently masked/).check();
+  await form.getByLabel('Government ID photo', { exact: false }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer });
+  await form.getByLabel(/If I am providing Aadhaar/).check();
   if (withIdentity) {
     await form.getByLabel(/^Profile photo \(/).setInputFiles({ name: 'synthetic-portrait.png', mimeType: 'image/png', buffer });
     await form.getByLabel(/I consent to private database storage of my profile photo/).check();
@@ -223,7 +223,7 @@ test(`invited artisan applies privately with a required ID${withIdentity ? ' and
   expect(callUrl.href).not.toContain(token);
   await expect(page.getByText(/the call is not booked automatically/)).toBeVisible();
   await expect(page.getByText(/A video is not required/)).toBeVisible();
-  expect(submissions[0]).toMatchObject({ invitation_token: token, applicant_email: 'maker@example.test', privacy_version: '2026-11-01.1',
+  expect(submissions[0]).toMatchObject({ invitation_token: token, applicant_email: 'maker@example.test', privacy_version: '2026-12-11.2',
     dispatch_terms_version: '2026-10-29.1', identity_document:
       { documentType: 'masked_aadhaar', contentType: 'image/webp', consent: true, data: expect.any(String) },
     profile_photo: withIdentity ? { contentType: 'image/webp', consent: true, consentVersion: '2026-10-30.1', data: expect.any(String) } : null,
@@ -268,8 +268,8 @@ test('Hindi form preserves original answers across language switches and submiss
   await page.getByLabel('Form language / फॉर्म की भाषा').selectOption('en');
   await expect(page.getByLabel('Full name')).toHaveValue('परीक्षण कारीगर');
   const buffer = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#dddddd' } }).png().toBuffer();
-  await page.getByLabel('Masked ID photo', { exact: false }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer });
-  await page.getByLabel(/I have permanently masked/).check();
+  await page.getByLabel('Government ID photo', { exact: false }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer });
+  await page.getByLabel(/If I am providing Aadhaar/).check();
   await page.getByLabel('Form language / फॉर्म की भाषा').selectOption('hi');
   await form.getByLabel(/मेरी आयु 18 वर्ष/).check();
   await form.getByLabel(/जानकारी सही है/).check();
@@ -280,7 +280,7 @@ test('Hindi form preserves original answers across language switches and submiss
   expect(submissions).toHaveLength(1);
   expect(submissions[0]).toMatchObject({ application_details: { fullName: 'परीक्षण कारीगर', address: 'परीक्षण गली',
     city: 'गुरुग्राम', state: 'हरियाणा', language: 'हिन्दी, शाम को', skills: 'फूल और अमिगुरुमी खिलौने',
-    availability: 'हर सप्ताह 5 घंटे' }, applicant_email: 'maker@example.test', privacy_version: '2026-11-01.1' });
+    availability: 'हर सप्ताह 5 घंटे' }, applicant_email: 'maker@example.test', privacy_version: '2026-12-11.2' });
   await expect(page.getByRole('link', { name: 'WhatsApp पर काम का वीडियो साझा करें' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'WhatsApp पर पहचान समीक्षा तय करें' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -484,7 +484,7 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   const idDownloadEvent = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download private ID' }).click();
   const idDownload = await idDownloadEvent;
-  expect(idDownload.suggestedFilename()).toBe(`artisan-${application.id}-masked-id.webp`);
+  expect(idDownload.suggestedFilename()).toBe(`artisan-${application.id}-id.webp`);
   const idPath = await idDownload.path();
   if (!idPath) throw new Error('Private ID download is unavailable.');
   expect(readFileSync(idPath)).toEqual(identityImage);

@@ -56,7 +56,7 @@ export default function ArtisanApplicationForm() {
     <p>{t('Your application is already saved. Luvia will email you about the review decision or any information needed. Check your inbox and spam folder. Work is not guaranteed.')}</p>
     <section aria-labelledby="artisan-id-call-heading" className="space-y-3 rounded-xl bg-cream p-4">
       <h3 id="artisan-id-call-heading" className="font-semibold">{t('Arrange your identity review video call')}</h3>
-      <p>{t('Contact Luvia on WhatsApp to arrange a video call. With your consent, show the same masked government ID you uploaded so an authorised admin can compare it with you and your photo. This manual review does not authenticate the document. Never show a full Aadhaar number or OTP, or send an ID photo in WhatsApp messages.')}</p>
+      <p>{t('Contact Luvia on WhatsApp to arrange a video call. With your consent, show the same government ID you uploaded so an authorised admin can compare it with you and your photo. Keep Aadhaar masked. This manual review does not authenticate the document. Never show a full Aadhaar number or OTP, or send an ID photo in WhatsApp messages.')}</p>
       <a href={`https://wa.me/${getWhatsAppNumber()}?text=${encodeURIComponent(`Hi Luvia, I have submitted my artisan application.\nApplication reference: ${receipt}\nI would like to arrange a video call for my identity review.`)}`}
         target="_blank" rel="noopener noreferrer"
         className="inline-flex min-h-11 items-center justify-center rounded-full bg-cocoa px-5 py-3 font-semibold text-cream">
@@ -120,8 +120,8 @@ export default function ArtisanApplicationForm() {
       event.preventDefault(); setBusy(true); setError('');
       void (async () => {
         if (!dispatchAcknowledged) throw new Error(t('Read and acknowledge the material dispatch and courier charge terms.'));
-        if (!identityFile) throw new Error(t('Upload one masked government ID photo to submit your application.'));
-        if (!identityConsent) throw new Error(t('Confirm the ID is masked and consent to private identity review.'));
+        if (!identityFile) throw new Error(t('Upload one government ID photo to submit your application.'));
+        if (!identityConsent) throw new Error(t('Confirm the ID requirements and consent to private identity review.'));
         const identity = preparedIdentity ?? await prepareArtisanIdentity(identityFile, identityType);
         setPreparedIdentity(identity);
         if (photoFile && !photoConsent) throw new Error(t('Consent to private profile-photo storage or remove the photo.'));
@@ -181,9 +181,9 @@ export default function ArtisanApplicationForm() {
       </section>
       <section aria-labelledby="artisan-id-heading" className="space-y-3 rounded-xl bg-cream p-4 text-sm sm:col-span-2">
         <h2 id="artisan-id-heading" className="font-semibold">{t('One government identity document (required)')}</h2>
-        <p>{t('Upload one masked government ID photo for private manual review. You may use a masked Aadhaar or an alternative government ID; Aadhaar specifically is not mandatory.')}</p>
-        <p>{t('After submitting, arrange a video call with Luvia on WhatsApp and show the same masked ID with your consent. The review is required before a trial or approval; uploading alone does not verify your identity.')}</p>
-        <p>{t('Before uploading, permanently cover the first 8 Aadhaar digits, QR/barcodes, address and unrelated details. Leave only your name, photo and last 4 digits visible. For other IDs, cover the document number except its last 4 digits and unrelated details. The website does not automatically mask or verify your ID. Never provide an OTP or full Aadhaar number.')}</p>
+        <p>{t('Upload one government ID photo for private manual review. You may use a masked Aadhaar or an unmasked alternative government ID; Aadhaar specifically is not mandatory.')}</p>
+        <p>{t('After submitting, arrange a video call with Luvia on WhatsApp and show the same ID with your consent. Keep Aadhaar masked. The review is required before a trial or approval; uploading alone does not verify your identity.')}</p>
+        <p>{t('For Aadhaar, permanently cover the first 8 digits, QR/barcodes, address and unrelated details before uploading or showing it. Leave only your name, photo and last 4 digits visible. Other government IDs may be unmasked. The website does not automatically mask or verify your ID. Never provide an OTP or full Aadhaar number.')}</p>
         <label className="block">{t('ID type')}<select value={identityType} onChange={event => {
           if (event.target.value === 'masked_aadhaar' || event.target.value === 'alternative_id') {
             setIdentityType(event.target.value); setPreparedIdentity(null); setIdentityConsent(false);
@@ -191,7 +191,7 @@ export default function ArtisanApplicationForm() {
         }} className="mt-1 block min-h-11 w-full rounded border p-2">
           <option value="masked_aadhaar">{t('Masked Aadhaar')}</option><option value="alternative_id">{t('Alternative government ID')}</option>
         </select></label>
-        <label className="block">{t('Masked ID photo (JPG, PNG or WebP; up to 5 MB)')} *<input ref={identityInput} key={token} type="file" required accept="image/jpeg,image/png,image/webp"
+        <label className="block">{t('Government ID photo (JPG, PNG or WebP; up to 5 MB)')} *<input ref={identityInput} key={token} type="file" required accept="image/jpeg,image/png,image/webp"
           onChange={event => { setIdentityFile(event.target.files?.[0] ?? null); setPreparedIdentity(null); setIdentityConsent(false); }}
           className="mt-1 block min-h-11 w-full max-w-full rounded border p-2" /></label>
         {identityFile && <button type="button" className="min-h-11 underline" onClick={() => {
@@ -200,7 +200,7 @@ export default function ArtisanApplicationForm() {
         }}>{t('Remove selected ID photo')}</button>}
         {identityFile && <label className="flex min-h-11 items-start gap-3"><input type="checkbox" required checked={identityConsent} className="mt-1"
           onChange={event => setIdentityConsent(event.target.checked)} />
-          {t('I have permanently masked the details described above and consent to private storage and manual ID review. The image is accessible for at most 30 days and deleted by the next hourly cleanup, or earlier after review; private backups may retain it longer.')}</label>}
+          {t('If I am providing Aadhaar, I have permanently masked the details described above. I consent to private storage and manual review of this ID, which may be an unmasked alternative government ID. The image is accessible for at most 30 days and deleted by the next hourly cleanup, or earlier after review; private backups may retain it longer.')}</label>}
         <p className="text-xs">{t('The prepared image is stored privately in the database, not on a public image host. Do not put an ID image in your portfolio link.')}</p>
       </section>
       <section aria-labelledby="artisan-dispatch-heading" className="space-y-2 rounded-xl bg-cream p-4 text-sm sm:col-span-2">

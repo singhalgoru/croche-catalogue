@@ -163,8 +163,8 @@ export async function submitArtisanApplication(details: ArtisanDetails, requestI
   dispatchAcknowledged = false, identity: ArtisanIdentityUpload | null = null, photo: ArtisanProfilePhoto | null = null): Promise<string> {
   validateArtisanDetails(details);
   if (!dispatchAcknowledged) throw new Error('Read and acknowledge the material dispatch and courier charge terms.');
-  if (!identity) throw new Error('Upload one masked government ID photo to submit your application.');
-  if (identity.consent !== true) throw new Error('Confirm the ID is masked and consent to private identity review.');
+  if (!identity) throw new Error('Upload one government ID photo to submit your application.');
+  if (identity.consent !== true) throw new Error('Confirm the ID requirements and consent to private identity review.');
   const db = await client();
   const { data: session, error: sessionError } = await db.auth.getSession();
   if (sessionError) throw new Error(`Unable to restore the application session: ${sessionError.message}`);

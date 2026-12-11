@@ -128,9 +128,9 @@ it('shows missing ID status, requires artisan consent and updates status after m
   const form = screen.getByRole('form', { name: 'Upload artisan ID' });
   fireEvent.change(within(form).getByLabelText('ID type'), { target: { value: 'alternative_id' } });
   const file = new File(['synthetic'], 'id.png', { type: 'image/png' });
-  fireEvent.change(within(form).getByLabelText(/Masked artisan ID photo/), { target: { files: [file] } });
+  fireEvent.change(within(form).getByLabelText(/Artisan ID photo/), { target: { files: [file] } });
   fireEvent.submit(form);
-  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Select a masked ID photo and confirm the artisan’s consent before uploading.');
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Select an ID photo and confirm the artisan’s consent before uploading.');
   expect(saveId).not.toHaveBeenCalled();
   fireEvent.click(within(form).getByRole('checkbox', { name: /I confirmed the artisan consented/ }));
   fireEvent.submit(form);
@@ -146,7 +146,7 @@ it('retains the upload form and shows errors when manual ID storage fails', asyn
   render(<ArtisanManager />);
   fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
   const form = screen.getByRole('form', { name: 'Upload artisan ID' });
-  fireEvent.change(within(form).getByLabelText(/Masked artisan ID photo/),
+  fireEvent.change(within(form).getByLabelText(/Artisan ID photo/),
     { target: { files: [new File(['fixture'], 'id.jpg', { type: 'image/jpeg' })] } });
   fireEvent.click(within(form).getByRole('checkbox'));
   fireEvent.submit(form);
@@ -169,7 +169,7 @@ it('audits a fresh download request without automatically fetching or previewing
     fireEvent.click(screen.getByRole('button', { name: 'Download private ID' }));
     await waitFor(() => expect(click).toHaveBeenCalledOnce());
     expect(downloadId).toHaveBeenCalledWith(application.id);
-    expect(downloads).toEqual([{ filename: 'artisan-reference-masked-id.webp', href: 'data:image/webp;base64,fixture' }]);
+    expect(downloads).toEqual([{ filename: 'artisan-reference-id.webp', href: 'data:image/webp;base64,fixture' }]);
     expect(readId).not.toHaveBeenCalled();
     expect(screen.queryByAltText('Private artisan identity document')).toBeNull();
   } finally { click.mockRestore(); }

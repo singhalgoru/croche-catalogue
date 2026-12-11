@@ -108,13 +108,13 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
         }}>
           <label className="flex items-start gap-3"><input type="checkbox" required disabled={busy} checked={liveReviewConfirmed}
             onChange={event => setLiveReviewConfirmed(event.target.checked)} />
-            With the artisan’s consent, I completed a live video call, saw their ID, and compared the person and ID with the uploaded masked ID. I understand this is a manual review, not provider authentication.</label>
+            With the artisan’s consent, I completed a live video call, saw their ID, and compared the person and ID with the uploaded ID. I understand this is a manual review, not provider authentication.</label>
           <button type="submit" disabled={busy} className="mt-2 min-h-11 underline">Record live identity review</button>
         </form>}
       </div>
       {!identityAvailable && <form aria-label="Upload artisan ID" className="space-y-3" onSubmit={event => {
         event.preventDefault(); setError(''); setIdentityMessage('');
-        if (!identityFile || !identityConsent) { setError('Select a masked ID photo and confirm the artisan’s consent before uploading.'); return; }
+        if (!identityFile || !identityConsent) { setError('Select an ID photo and confirm the artisan’s consent before uploading.'); return; }
         setBusy(true);
         void prepareArtisanIdentity(identityFile, identityType)
           .then(prepared => saveArtisanIdentity(application, prepared, identityConsent))
@@ -126,20 +126,20 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
           .catch(failure => setError(failure instanceof Error ? failure.message : 'Unable to upload ID.'))
           .finally(() => setBusy(false));
       }}>
-        <p>No current ID is available. Ask the artisan for one masked government ID and permission for private storage and manual review.</p>
-        <p>Permanently hide Aadhaar’s first 8 digits, QR/barcodes, address and unrelated details. For other IDs hide all but the last 4 document-number digits and unrelated details. Aadhaar specifically is not mandatory.</p>
+        <p>No current ID is available. Ask the artisan for one government ID and permission for private storage and manual review.</p>
+        <p>Permanently hide Aadhaar’s first 8 digits, QR/barcodes, address and unrelated details. Alternative government IDs may be unmasked. Aadhaar specifically is not mandatory.</p>
         <label className="block">ID type<select value={identityType} disabled={busy} className="mt-1 block min-h-11 w-full rounded border p-2"
           onChange={event => {
             if (event.target.value === 'masked_aadhaar' || event.target.value === 'alternative_id') {
               setIdentityType(event.target.value); setIdentityConsent(false);
             }
           }}><option value="masked_aadhaar">Masked Aadhaar</option><option value="alternative_id">Alternative government ID</option></select></label>
-        <label className="block">Masked artisan ID photo (JPG, PNG or WebP; up to 5 MB)<input type="file" required disabled={busy}
+        <label className="block">Artisan ID photo (JPG, PNG or WebP; up to 5 MB)<input type="file" required disabled={busy}
           accept="image/jpeg,image/png,image/webp" className="mt-1 block min-h-11 w-full max-w-full rounded border p-2"
           onChange={event => { setIdentityFile(event.target.files?.[0] ?? null); setIdentityConsent(false); }} /></label>
         <label className="flex items-start gap-3"><input type="checkbox" required disabled={busy} checked={identityConsent}
           onChange={event => setIdentityConsent(event.target.checked)} />
-          I confirmed the artisan consented to private ID storage and manual review for up to 30 days, and permanently masked the unrelated details. The image is deleted by the next hourly cleanup after expiry or earlier after review; private backups may retain it longer.</label>
+          I confirmed the artisan consented to private ID storage and manual review for up to 30 days, including an unmasked alternative ID if supplied, and any Aadhaar is masked as described. The image is deleted by the next hourly cleanup after expiry or earlier after review; private backups may retain it longer.</label>
         <button type="submit" disabled={busy} className="min-h-11 rounded-full border border-cocoa/30 px-4 font-semibold disabled:opacity-50">
           {busy ? 'Uploading…' : 'Upload private ID'}
         </button>
@@ -165,7 +165,7 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
           setBusy(true); setError('');
           void downloadArtisanIdentity(application.id).then(result => {
             const link = document.createElement('a');
-            link.href = result.source; link.download = `artisan-${application.id}-masked-id.webp`;
+            link.href = result.source; link.download = `artisan-${application.id}-id.webp`;
             document.body.append(link);
             try { link.click(); } finally { link.remove(); }
             setHistoryKey(value => value + 1);
