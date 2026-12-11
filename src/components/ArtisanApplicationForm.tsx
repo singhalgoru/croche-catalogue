@@ -110,9 +110,10 @@ export default function ArtisanApplicationForm() {
       event.preventDefault(); setBusy(true); setError('');
       void (async () => {
         if (!dispatchAcknowledged) throw new Error(t('Read and acknowledge the material dispatch and courier charge terms.'));
-        if (identityFile && !identityConsent) throw new Error(t('Confirm the ID is masked and consent to private identity review, or remove the file.'));
-        const identity = identityFile ? preparedIdentity ?? await prepareArtisanIdentity(identityFile, identityType) : null;
-        if (identity) setPreparedIdentity(identity);
+        if (!identityFile) throw new Error(t('Upload one masked government ID photo to submit your application.'));
+        if (!identityConsent) throw new Error(t('Confirm the ID is masked and consent to private identity review.'));
+        const identity = preparedIdentity ?? await prepareArtisanIdentity(identityFile, identityType);
+        setPreparedIdentity(identity);
         if (photoFile && !photoConsent) throw new Error(t('Consent to private profile-photo storage or remove the photo.'));
         const photo = photoFile ? preparedPhoto ?? await prepareArtisanProfilePhoto(photoFile) : null;
         if (photo) setPreparedPhoto(photo);
@@ -169,8 +170,8 @@ export default function ArtisanApplicationForm() {
         <p className="text-xs">{t('Photo consent version 2026-10-30.1. The photo is never copied from your identity document.')}</p>
       </section>
       <section aria-labelledby="artisan-id-heading" className="space-y-3 rounded-xl bg-cream p-4 text-sm sm:col-span-2">
-        <h2 id="artisan-id-heading" className="font-semibold">{t('One identity document (optional)')}</h2>
-        <p>{t('Upload a masked Aadhaar or an alternative government ID photo for private manual review. Aadhaar is not mandatory; you can arrange alternative verification with Luvia.')}</p>
+        <h2 id="artisan-id-heading" className="font-semibold">{t('One government identity document (required)')}</h2>
+        <p>{t('Upload one masked government ID photo for private manual review. You may use a masked Aadhaar or an alternative government ID; Aadhaar specifically is not mandatory.')}</p>
         <p>{t('Before uploading, permanently cover the first 8 Aadhaar digits, QR/barcodes, address and unrelated details. Leave only your name, photo and last 4 digits visible. For other IDs, cover the document number except its last 4 digits and unrelated details. The website does not automatically mask or verify your ID. Never provide an OTP or full Aadhaar number.')}</p>
         <label className="block">{t('ID type')}<select value={identityType} onChange={event => {
           if (event.target.value === 'masked_aadhaar' || event.target.value === 'alternative_id') {
@@ -179,7 +180,7 @@ export default function ArtisanApplicationForm() {
         }} className="mt-1 block min-h-11 w-full rounded border p-2">
           <option value="masked_aadhaar">{t('Masked Aadhaar')}</option><option value="alternative_id">{t('Alternative government ID')}</option>
         </select></label>
-        <label className="block">{t('Masked ID photo (JPG, PNG or WebP; up to 5 MB)')}<input ref={identityInput} key={token} type="file" accept="image/jpeg,image/png,image/webp"
+        <label className="block">{t('Masked ID photo (JPG, PNG or WebP; up to 5 MB)')} *<input ref={identityInput} key={token} type="file" required accept="image/jpeg,image/png,image/webp"
           onChange={event => { setIdentityFile(event.target.files?.[0] ?? null); setPreparedIdentity(null); setIdentityConsent(false); }}
           className="mt-1 block min-h-11 w-full max-w-full rounded border p-2" /></label>
         {identityFile && <button type="button" className="min-h-11 underline" onClick={() => {

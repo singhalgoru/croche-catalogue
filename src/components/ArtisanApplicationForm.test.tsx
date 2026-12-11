@@ -10,9 +10,16 @@ vi.mock('../services/artisans', async importOriginal => ({
   prepareArtisanProfilePhoto: preparePhoto,
 }));
 const token = 'a'.repeat(64);
+const identity = { documentType: 'masked_aadhaar', contentType: 'image/webp', consent: true, data: 'fixture' };
+const selectIdentity = () => {
+  fireEvent.change(screen.getByLabelText(/Masked ID photo/),
+    { target: { files: [new File(['synthetic'], 'id.jpg', { type: 'image/jpeg' })] } });
+  fireEvent.click(screen.getByLabelText(/I have permanently masked/));
+};
 beforeEach(() => {
   vi.clearAllMocks(); window.history.replaceState(null, '', `/artisans/#invite=${token}`);
   check.mockResolvedValue('available'); submit.mockResolvedValue('saved-reference');
+  prepare.mockResolvedValue(identity);
 });
 afterEach(() => { cleanup(); window.history.replaceState(null, '', '/'); });
 it('switches languages without changing answers and submits original Hindi with contact preference', async () => {
@@ -26,6 +33,7 @@ it('switches languages without changing answers and submits original Hindi with 
   expect(screen.getByLabelText('पूरा नाम *')).toHaveProperty('value', 'परीक्षण कारीगर');
   expect(screen.getByLabelText('आवेदन अपडेट के लिए ईमेल *')).toHaveProperty('value', 'maker@example.test');
   expect(screen.getByLabelText('डिलीवरी का पता *')).toHaveProperty('required', true);
+  expect(screen.getByRole('heading', { name: 'एक सरकारी पहचान दस्तावेज (अनिवार्य)' })).toBeTruthy();
   fireEvent.change(screen.getByLabelText('डिलीवरी का पता *'), { target: { value: 'परीक्षण गली' } });
   expect(screen.getByRole('heading', { name: 'ऑनबोर्डिंग प्रक्रिया कैसे काम करती है' })).toBeTruthy();
   expect(screen.getByText('अपना आवेदन जमा करें')).toBeTruthy();
@@ -39,6 +47,9 @@ it('switches languages without changing answers and submits original Hindi with 
   expect(screen.getByLabelText('Products and techniques you can make *')).toHaveProperty('value', 'फूल और अमिगुरुमी खिलौने');
   fireEvent.change(screen.getByLabelText('Form language / फॉर्म की भाषा'), { target: { value: 'hi' } });
   fireEvent.click(screen.getByLabelText(/मैंने सामग्री भेजने/));
+  fireEvent.change(screen.getByLabelText('Form language / फॉर्म की भाषा'), { target: { value: 'en' } });
+  selectIdentity();
+  fireEvent.change(screen.getByLabelText('Form language / फॉर्म की भाषा'), { target: { value: 'hi' } });
   fireEvent.submit(form);
   expect(await screen.findByRole('region', { name: 'आवेदन की पुष्टि' })).toBeTruthy();
   expect(submit.mock.calls[0][0]).toMatchObject({ fullName: 'परीक्षण कारीगर', email: 'maker@example.test', address: 'परीक्षण गली', language: 'हिन्दी, शाम को', skills: 'फूल और अमिगुरुमी खिलौने' });
@@ -94,6 +105,7 @@ it('preserves details and request ID on a failed submission, then confirms persi
   fireEvent.click(screen.getByLabelText(/I confirm I am 18/));
   fireEvent.click(screen.getByLabelText(/I confirm my details are accurate/));
   fireEvent.click(screen.getByLabelText(/I have read and acknowledge the material dispatch/));
+  selectIdentity();
   fireEvent.submit(form);
   expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted');
   expect(screen.getByLabelText(/Full name/)).toHaveProperty('value', 'Sample fullName');
@@ -103,7 +115,7 @@ it('preserves details and request ID on a failed submission, then confirms persi
   expect(screen.getByText(/Luvia will email you about the review decision/)).toBeTruthy();
   expect(submit.mock.calls[0][1]).toBe(submit.mock.calls[1][1]);
   expect(submit.mock.calls[0][2]).toBe(token);
-  expect(submit.mock.calls[0].slice(3)).toEqual([true, null, null]);
+  expect(submit.mock.calls[0].slice(3)).toEqual([true, identity, null]);
   expect(window.location.hash).toBe('');
   expect(screen.queryByRole('form')).toBeNull();
   expect(localStorage.getItem('artisan-application')).toBeNull();
@@ -124,17 +136,18 @@ it('keeps the profile photo separate from ID, requires consent and reuses prepar
   render(<ArtisanApplicationForm />); const form = await screen.findByRole('form');
   fireEvent.change(screen.getByLabelText('Delivery address *'), { target: { value: 'Synthetic address' } });
   fireEvent.click(screen.getByLabelText(/I have read and acknowledge the material dispatch/));
+  selectIdentity();
   fireEvent.change(screen.getByLabelText(/^Profile photo \(/), { target: { files: [new File(['fixture'], 'portrait.jpg', { type: 'image/jpeg' })] } });
   fireEvent.submit(form);
   expect((await screen.findByRole('alert')).textContent).toContain('Consent to private profile-photo');
-  expect(preparePhoto).not.toHaveBeenCalled(); expect(prepare).not.toHaveBeenCalled();
+  expect(preparePhoto).not.toHaveBeenCalled(); expect(prepare).toHaveBeenCalledOnce();
   fireEvent.click(screen.getByLabelText(/I consent to private database storage of my profile photo/));
   fireEvent.submit(form); await screen.findByText('Interrupted');
   fireEvent.submit(form); await screen.findByRole('region', { name: 'Application confirmation' });
   expect(preparePhoto).toHaveBeenCalledOnce();
   expect(submit.mock.calls[0][0].address).toBe('Synthetic address');
   expect(submit.mock.calls[0][1]).toBe(submit.mock.calls[1][1]);
-  expect(submit.mock.calls[0][4]).toBeNull(); expect(submit.mock.calls[0][5]).toEqual(photo);
+  expect(submit.mock.calls[0][4]).toEqual(identity); expect(submit.mock.calls[0][5]).toEqual(photo);
 });
 it('shows all material terms and blocks a submission without their acknowledgement', async () => {
   render(<ArtisanApplicationForm />);
@@ -161,4 +174,20 @@ it('requires separate masked-ID consent, preserves prepared bytes on retry, and 
   expect(prepare).toHaveBeenCalledTimes(1);
   expect(submit.mock.calls[0][1]).toBe(submit.mock.calls[1][1]);
   expect(submit.mock.calls[1][4]).toEqual(identity);
+});
+
+it('requires an ID upload for new applications, including after removing a selected file', async () => {
+  render(<ArtisanApplicationForm />);
+  const form = await screen.findByRole('form');
+  fireEvent.click(screen.getByLabelText(/I have read and acknowledge the material dispatch/));
+  expect(screen.getByLabelText(/Masked ID photo/)).toHaveProperty('required', true);
+  fireEvent.submit(form);
+  expect((await screen.findByRole('alert')).textContent).toBe('Upload one masked government ID photo to submit your application.');
+  expect(submit).not.toHaveBeenCalled();
+  selectIdentity();
+  fireEvent.click(screen.getByRole('button', { name: 'Remove selected ID photo' }));
+  fireEvent.submit(form);
+  expect((await screen.findByRole('alert')).textContent).toBe('Upload one masked government ID photo to submit your application.');
+  expect(submit).not.toHaveBeenCalled();
+  expect(prepare).not.toHaveBeenCalled();
 });

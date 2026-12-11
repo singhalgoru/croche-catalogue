@@ -25,6 +25,18 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',applicant_id,'ro
 set local role authenticated;
 do $$ declare f record; bad_document jsonb; begin
   select * into f from identity_fixture;
+  begin
+    perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1',null,null,'maker@example.test');
+    raise exception 'FAIL: new application accepted without ID.';
+  exception when raise_exception then
+    if sqlerrm <> 'Upload one masked government ID photo to submit your application.' then raise; end if;
+  end;
+  begin
+    perform public.submit_artisan_application(f.application_id,f.details,'2026-11-01.1',f.token,'2026-10-29.1','null'::jsonb,null,'maker@example.test');
+    raise exception 'FAIL: new application accepted with JSON null ID.';
+  exception when raise_exception then
+    if sqlerrm <> 'Provide one prepared ID image and explicit ID verification consent.' then raise; end if;
+  end;
   foreach bad_document in array array[
     f.document||'{"consent":false}'::jsonb,
     f.document||'{"documentType":"full_aadhaar"}'::jsonb,
@@ -55,8 +67,26 @@ do $$ declare f record; bad_document jsonb; begin
     perform public.remove_artisan_identity_document(f.application_id,1);
     raise exception 'FAIL: applicant can remove ID.';
   exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  begin
+    perform public.save_artisan_identity_document(f.application_id,1,f.document,true);
+    raise exception 'FAIL: applicant can upload ID as admin.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
+  begin
+    perform public.download_artisan_identity_document(f.application_id);
+    raise exception 'FAIL: applicant can download private ID.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
 end $$;
 reset role;
+do $$ begin
+  if exists(select 1 from public.artisan_applications where id=(select application_id from identity_fixture))
+    and not exists(select 1 from public.artisan_identity_documents where application_id=(select application_id from identity_fixture)) then
+    raise exception 'FAIL: application created without its required ID bytes.';
+  end if;
+end $$;
 set local role anon;
 do $$ begin
   begin
@@ -84,6 +114,19 @@ do $$ begin
     perform public.read_artisan_identity_document((select application_id from identity_fixture));
     raise exception 'FAIL: admin without MFA can read ID.';
   exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  begin
+    perform public.save_artisan_identity_document((select application_id from identity_fixture),1,
+      (select document from identity_fixture),true);
+    raise exception 'FAIL: password-only admin can upload ID.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
+  begin
+    perform public.download_artisan_identity_document((select application_id from identity_fixture));
+    raise exception 'FAIL: password-only admin can download ID.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
 end $$;
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2','session_id',session_id,
@@ -112,6 +155,46 @@ do $$ begin
   if exists(select 1 from public.artisan_identity_documents where application_id=(select application_id from identity_fixture)) then raise exception 'FAIL: manual ID removal left bytes.'; end if;
   if not exists(select 1 from public.artisan_applications where id=(select application_id from identity_fixture) and identity_type is null and version=2) then raise exception 'FAIL: removal changed application incorrectly.'; end if;
 end $$;
+set local role authenticated;
+do $$ declare f record; saved jsonb; downloaded jsonb; begin
+  select * into f from identity_fixture;
+  begin
+    perform public.save_artisan_identity_document(f.application_id,2,f.document,false);
+    raise exception 'FAIL: admin upload without artisan consent accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'Confirm the artisan consented to private ID storage and review.' then raise; end if;
+  end;
+  begin
+    perform public.save_artisan_identity_document(f.application_id,2,f.document||'{"consent":false}'::jsonb,true);
+    raise exception 'FAIL: invalid admin ID upload accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'Provide one prepared masked ID image with consent.' then raise; end if;
+  end;
+  begin
+    perform public.save_artisan_identity_document(f.application_id,999,f.document,true);
+    raise exception 'FAIL: stale admin ID upload accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'Application changed. Refresh before uploading ID.' then raise; end if;
+  end;
+  saved:=public.save_artisan_identity_document(f.application_id,2,f.document||'{"documentType":"alternative_id"}'::jsonb,true);
+  if saved->>'identity_type'<>'alternative_id' or (saved->>'version')::integer<>3 then
+    raise exception 'FAIL: manual ID upload did not update metadata/version.';
+  end if;
+  downloaded:=public.download_artisan_identity_document(f.application_id);
+  if downloaded->>'data'<>f.document->>'data' then raise exception 'FAIL: wrong downloaded ID bytes.'; end if;
+  if not exists(select 1 from public.artisan_application_history where application_id=f.application_id and action='ID downloaded')
+    or not exists(select 1 from public.artisan_application_history where application_id=f.application_id and action like 'ID uploaded by admin%') then
+    raise exception 'FAIL: manual ID access not audited.';
+  end if;
+  begin
+    perform public.save_artisan_identity_document(f.application_id,3,f.document,true);
+    raise exception 'FAIL: live ID silently overwritten.';
+  exception when raise_exception then
+    if sqlerrm <> 'An unexpired ID is already stored. Review and remove it before uploading another.' then raise; end if;
+  end;
+  perform public.remove_artisan_identity_document(f.application_id,3);
+end $$;
+reset role;
 insert into public.artisan_identity_documents(application_id,document_type,content,content_type,consent_version,expires_at)
 select application_id,'alternative_id',decode(document->>'data','base64'),'image/webp','2026-10-29.2',now()-interval '1 minute' from identity_fixture;
 update public.artisan_applications set identity_type='alternative_id',identity_expires_at=now()-interval '1 minute'
@@ -122,6 +205,12 @@ do $$ begin
     perform public.read_artisan_identity_document((select application_id from identity_fixture));
     raise exception 'FAIL: expired ID readable before cleanup.';
   exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  begin
+    perform public.download_artisan_identity_document((select application_id from identity_fixture));
+    raise exception 'FAIL: expired ID downloadable.';
+  exception when raise_exception then
+    if sqlerrm <> 'ID document not available or already expired.' then raise; end if;
+  end;
 end $$;
 reset role;
 select public.expire_artisan_identity_documents();
@@ -131,10 +220,88 @@ do $$ begin
     raise exception 'FAIL: ID retention cleanup incomplete.';
   end if;
 end $$;
-insert into public.artisan_identity_documents(application_id,document_type,content,content_type,consent_version)
-select application_id,'alternative_id',decode(document->>'data','base64'),'image/webp','2026-10-29.2' from identity_fixture;
+do $$ declare f record; target text; begin
+  select * into f from identity_fixture;
+  foreach target in array array['Trial','Approved'] loop
+    begin
+      update public.artisan_applications set status=target where id=f.application_id;
+      raise exception 'FAIL: unverified artisan can start work.';
+    exception when raise_exception then
+      if sqlerrm <> 'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.' then raise; end if;
+    end;
+  end loop;
+  update public.artisan_applications set identity_verification_required=false where id=f.application_id;
+  update public.artisan_applications set status='Approved' where id=f.application_id;
+  update public.artisan_applications set status='New',identity_verification_required=true where id=f.application_id;
+  update public.artisan_applications set identity_live_reviewed_at=now() where id=f.application_id;
+  begin
+    update public.artisan_applications set status='Approved' where id=f.application_id;
+    raise exception 'FAIL: live review alone bypasses provider verification.';
+  exception when raise_exception then
+    if sqlerrm <> 'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.' then raise; end if;
+  end;
+  update public.artisan_applications set identity_live_reviewed_at=null where id=f.application_id;
+end $$;
 set local role authenticated;
-select public.delete_artisan_application(application_id,3) from identity_fixture;
+do $$ declare f record; begin
+  select * into f from identity_fixture;
+  begin
+    update public.artisan_applications set identity_verified_at=now() where id=f.application_id;
+    raise exception 'FAIL: admin can forge provider verification.';
+  exception when insufficient_privilege then null;
+  end;
+  begin
+    perform public.confirm_artisan_live_identity_review(f.application_id,5,true);
+    raise exception 'FAIL: live review recorded without provider result.';
+  exception when raise_exception then
+    if sqlerrm <> 'Provider identity verification must complete before recording the live review.' then raise; end if;
+  end;
+end $$;
+reset role;
+update public.artisan_applications set identity_provider='synthetic-provider',identity_provider_reference='synthetic-reference',
+  identity_verified_at=now() where id=(select application_id from identity_fixture);
+do $$ begin
+  begin
+    update public.artisan_applications set status='Approved' where id=(select application_id from identity_fixture);
+    raise exception 'FAIL: provider result alone bypasses live review.';
+  exception when raise_exception then
+    if sqlerrm <> 'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.' then raise; end if;
+  end;
+end $$;
+set local role authenticated;
+do $$ declare f record; saved jsonb; begin
+  select * into f from identity_fixture;
+  begin
+    perform public.confirm_artisan_live_identity_review(f.application_id,999,true);
+    raise exception 'FAIL: stale live review accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'Application changed. Refresh before recording the live review.' then raise; end if;
+  end;
+  begin
+    perform public.confirm_artisan_live_identity_review(f.application_id,5,false);
+    raise exception 'FAIL: live review recorded without consent confirmation.';
+  exception when raise_exception then
+    if sqlerrm <> 'Confirm a consented live video or in-person identity review.' then raise; end if;
+  end;
+  saved:=public.confirm_artisan_live_identity_review(f.application_id,5,true);
+  if saved->>'identity_live_reviewed_at' is null or (saved->>'version')::integer<>6 then
+    raise exception 'FAIL: live review not persisted.';
+  end if;
+end $$;
+reset role;
+update public.artisan_applications set status='Approved' where id=(select application_id from identity_fixture);
+update public.artisan_applications set status='New' where id=(select application_id from identity_fixture);
+set local role authenticated;
+do $$ declare f record; saved jsonb; begin
+  select * into f from identity_fixture;
+  saved:=public.save_artisan_identity_document(f.application_id,6,f.document,true);
+  if saved->>'identity_verified_at' is not null or saved->>'identity_provider' is not null
+    or saved->>'identity_provider_reference' is not null or saved->>'identity_live_reviewed_at' is not null
+    or saved->>'identity_live_reviewed_by' is not null then
+    raise exception 'FAIL: replacement ID inherits verification of a different document.';
+  end if;
+end $$;
+select public.delete_artisan_application(application_id,7) from identity_fixture;
 reset role;
 do $$ begin
   if exists(select 1 from public.artisan_identity_documents where application_id=(select application_id from identity_fixture)) then

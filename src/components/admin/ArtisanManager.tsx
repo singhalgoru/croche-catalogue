@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import content from '../../content/artisanOnboarding.json';
-import { artisanStatuses, deleteArtisanApplication, fetchArtisanApplications, fetchArtisanHistory, fetchArtisanOverview, readArtisanIdentity, removeArtisanIdentity, updateArtisanApplication } from '../../services/artisans';
-import type { ArtisanApplication, ArtisanDirectoryApplication, ArtisanHistory, ArtisanOverview, ArtisanStatus } from '../../services/artisans';
+import { artisanStatuses, confirmArtisanLiveIdentityReview, deleteArtisanApplication, downloadArtisanIdentity, fetchArtisanApplications, fetchArtisanHistory, fetchArtisanOverview, prepareArtisanIdentity, readArtisanIdentity, removeArtisanIdentity, saveArtisanIdentity, updateArtisanApplication } from '../../services/artisans';
+import type { ArtisanApplication, ArtisanDirectoryApplication, ArtisanHistory, ArtisanIdentityUpload, ArtisanOverview, ArtisanStatus } from '../../services/artisans';
 import ArtisanInvitations from './ArtisanInvitations';
 import ArtisanProfile from './ArtisanProfile';
 import ArtisanPayments from './ArtisanPayments';
@@ -12,6 +12,8 @@ import { paymentStatus, requestPaymentDetails } from '../../services/artisanPaym
 import AdminDialog from './AdminDialog';
 
 const currency = new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' });
+const identityStatus = (application: ArtisanApplication) => !application.identity_type ? 'Not uploaded / no ID retained'
+  : application.identity_expires_at && Date.parse(application.identity_expires_at) <= Date.now() ? 'Expired / upload needed' : 'Uploaded (not verified)';
 const statusColors: Record<ArtisanStatus, string> = {
   New: 'bg-blue-100 text-blue-900',
   Contacted: 'bg-cyan-100 text-cyan-900',
@@ -39,6 +41,14 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [identity, setIdentity] = useState<{ source: string; expiresAt: string } | null>(null);
   const [confirmRemoveIdentity, setConfirmRemoveIdentity] = useState(false);
+  const [identityFile, setIdentityFile] = useState<File | null>(null);
+  const [identityType, setIdentityType] = useState<ArtisanIdentityUpload['documentType']>('masked_aadhaar');
+  const [identityConsent, setIdentityConsent] = useState(false);
+  const [identityMessage, setIdentityMessage] = useState('');
+  const [liveReviewConfirmed, setLiveReviewConfirmed] = useState(false);
+  const [identityCheckTime] = useState(() => Date.now());
+  const identityAvailable = Boolean(application.identity_type)
+    && (!application.identity_expires_at || Date.parse(application.identity_expires_at) > identityCheckTime);
   const focusHeading = useCallback((element: HTMLHeadingElement | null) => element?.focus(), []);
   useEffect(() => {
     if (!identity) return;
@@ -81,10 +91,64 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
           : 'Not recorded (earlier application). Obtain acknowledgement before dispatch.'}</dd></div>
     </dl>
     <section aria-label="Private identity document" className="space-y-3 rounded-xl border border-mustard/40 p-4 text-sm">
-      <h3 className="font-semibold">Private identity document</h3>
-      {!application.identity_type ? <p>No ID image retained. Alternative verification can be arranged directly.</p> : <>
+      <h3 className="font-semibold">National / government ID</h3>
+      <p className="font-semibold">ID status: {identityStatus(application)}</p>
+      <div className="space-y-2 rounded-lg bg-cream p-3" aria-label="Identity verification steps">
+        <p>Document verification: {application.identity_verified_at ? `Provider-confirmed${application.identity_provider ? ` (${application.identity_provider})` : ''}` : 'Pending — a verification provider is not connected yet.'}</p>
+        <p>Live identity review: {application.identity_live_reviewed_at ? `Recorded ${new Date(application.identity_live_reviewed_at).toLocaleString('en-IN')}` : 'Not completed'}</p>
+        <p>{application.identity_verification_required
+          ? 'Provider-confirmed identity and a consented live video or in-person review are required before Trial or Approved. Uploading an ID does not complete verification.'
+          : 'Existing artisan: the new Trial/Approved verification gate is not applied retroactively.'}</p>
+        {application.identity_verified_at && !application.identity_live_reviewed_at && <form aria-label="Record live identity review" onSubmit={event => {
+          event.preventDefault(); setBusy(true); setError('');
+          void confirmArtisanLiveIdentityReview(application, liveReviewConfirmed)
+            .then(saved => { onUpdated(saved); setLiveReviewConfirmed(false); setHistoryKey(value => value + 1); })
+            .catch(failure => setError(failure instanceof Error ? failure.message : 'Unable to record live identity review.'))
+            .finally(() => setBusy(false));
+        }}>
+          <label className="flex items-start gap-3"><input type="checkbox" required disabled={busy} checked={liveReviewConfirmed}
+            onChange={event => setLiveReviewConfirmed(event.target.checked)} />
+            I completed a live video or in-person identity review with the artisan’s consent and confirmed the person matches their verified identity.</label>
+          <button type="submit" disabled={busy} className="mt-2 min-h-11 underline">Record live identity review</button>
+        </form>}
+      </div>
+      {!identityAvailable && <form aria-label="Upload artisan ID" className="space-y-3" onSubmit={event => {
+        event.preventDefault(); setError(''); setIdentityMessage('');
+        if (!identityFile || !identityConsent) { setError('Select a masked ID photo and confirm the artisan’s consent before uploading.'); return; }
+        setBusy(true);
+        void prepareArtisanIdentity(identityFile, identityType)
+          .then(prepared => saveArtisanIdentity(application, prepared, identityConsent))
+          .then(saved => {
+            onUpdated(saved); setIdentityFile(null); setIdentityConsent(false); setIdentity(null);
+            setConfirmRemoveIdentity(false); setHistoryKey(value => value + 1);
+            setIdentityMessage('Private ID uploaded. Document authenticity has not been verified.');
+          })
+          .catch(failure => setError(failure instanceof Error ? failure.message : 'Unable to upload ID.'))
+          .finally(() => setBusy(false));
+      }}>
+        <p>No current ID is available. Ask the artisan for one masked government ID and permission for private storage and manual review.</p>
+        <p>Permanently hide Aadhaar’s first 8 digits, QR/barcodes, address and unrelated details. For other IDs hide all but the last 4 document-number digits and unrelated details. Aadhaar specifically is not mandatory.</p>
+        <label className="block">ID type<select value={identityType} disabled={busy} className="mt-1 block min-h-11 w-full rounded border p-2"
+          onChange={event => {
+            if (event.target.value === 'masked_aadhaar' || event.target.value === 'alternative_id') {
+              setIdentityType(event.target.value); setIdentityConsent(false);
+            }
+          }}><option value="masked_aadhaar">Masked Aadhaar</option><option value="alternative_id">Alternative government ID</option></select></label>
+        <label className="block">Masked artisan ID photo (JPG, PNG or WebP; up to 5 MB)<input type="file" required disabled={busy}
+          accept="image/jpeg,image/png,image/webp" className="mt-1 block min-h-11 w-full max-w-full rounded border p-2"
+          onChange={event => { setIdentityFile(event.target.files?.[0] ?? null); setIdentityConsent(false); }} /></label>
+        <label className="flex items-start gap-3"><input type="checkbox" required disabled={busy} checked={identityConsent}
+          onChange={event => setIdentityConsent(event.target.checked)} />
+          I confirmed the artisan consented to private ID storage and manual review for up to 30 days, and permanently masked the unrelated details. The image is deleted by the next hourly cleanup after expiry or earlier after review; private backups may retain it longer.</label>
+        <button type="submit" disabled={busy} className="min-h-11 rounded-full border border-cocoa/30 px-4 font-semibold disabled:opacity-50">
+          {busy ? 'Uploading…' : 'Upload private ID'}
+        </button>
+      </form>}
+      {identityMessage && <p role="status">{identityMessage}</p>}
+      {application.identity_type && <>
         <p>{application.identity_type === 'masked_aadhaar' ? 'Masked Aadhaar' : 'Alternative ID'} · Access expires {application.identity_expires_at ? new Date(application.identity_expires_at).toLocaleString('en-IN') : 'after 30 days'}.</p>
-        <p>For manual review only, not Aadhaar authentication. Viewing is recorded. Do not copy or share the image. Remove it once review is complete. Preview hides after one minute or when you leave this tab.</p>
+        <p>Upload is not proof of authenticity or Aadhaar authentication. Views and download requests are recorded. Do not share the image. Remove it once review is complete. Preview hides after one minute or when you leave this tab.</p>
+        {identityAvailable && <>
         {!identity ? <button type="button" disabled={busy} className="min-h-11 underline" onClick={() => {
           setBusy(true); setError('');
           void readArtisanIdentity(application.id).then(result => {
@@ -97,6 +161,19 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
           <img src={identity.source} alt="Private artisan identity document" draggable={false} className="max-h-96 max-w-full object-contain" />
           <button type="button" className="min-h-11 underline" onClick={() => setIdentity(null)}>Hide ID</button>
         </div>}
+        <button type="button" disabled={busy} className="ml-4 min-h-11 underline" onClick={() => {
+          setBusy(true); setError('');
+          void downloadArtisanIdentity(application.id).then(result => {
+            const link = document.createElement('a');
+            link.href = result.source; link.download = `artisan-${application.id}-masked-id.webp`;
+            document.body.append(link);
+            try { link.click(); } finally { link.remove(); }
+            setHistoryKey(value => value + 1);
+          }).catch(failure => setError(failure instanceof Error ? failure.message : 'Unable to download ID.'))
+            .finally(() => setBusy(false));
+        }}>Download private ID</button>
+        <p className="text-xs">Downloads are sensitive local copies and do not expire automatically. Keep them private and delete them after review; server deletion cannot remove downloaded files.</p>
+        </>}
         {!confirmRemoveIdentity ? <button type="button" disabled={busy} className="ml-4 min-h-11 text-red-700 underline"
           onClick={() => setConfirmRemoveIdentity(true)}>Remove ID after review</button> : <div className="flex flex-wrap gap-3">
           <p>Delete the stored ID image permanently? Application details will be kept.</p>
@@ -117,6 +194,11 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
     <form aria-label="Review artisan" className="space-y-3" onSubmit={event => {
       event.preventDefault(); setBusy(true); setError('');
       void (async () => {
+        if (application.identity_verification_required && status !== application.status
+          && (status === 'Trial' || status === 'Approved')
+          && (!application.identity_verified_at || !application.identity_live_reviewed_at)) {
+          throw new Error('Complete provider identity verification and a live identity review before starting Trial or approving this artisan.');
+        }
         if (status === 'Trial' && application.status !== 'Trial') {
           const payment = await paymentStatus(application.id);
           if (!payment.verified) {
@@ -315,6 +397,8 @@ export default function ArtisanManager() {
           <p className="break-words text-sm">Preferred language / contact time: {application.details.language || 'Not provided'}</p>
           <p className="mt-1 line-clamp-2 break-words text-sm">{application.details.skills}</p>
           <p className="text-sm">Skill rating: {application.skill_rating ? `${application.skill_rating}/5` : 'Not rated'}</p>
+          <p className="mt-2 text-sm font-semibold">National / government ID: {identityStatus(application)}</p>
+          {application.identity_verification_required && <p className="text-sm">Identity verification: {application.identity_verified_at && application.identity_live_reviewed_at ? 'Completed' : 'Pending'}</p>}
           {application.capabilities && <p className="mt-1 line-clamp-2 break-words text-sm">Can create: {application.capabilities}</p>}
           <button onClick={() => { setMessage(''); setSelected(application); }} className="mt-2 min-h-11 underline">Review {application.details.fullName}</button>
           <button type="button" onClick={() => setPaymentArtisan({ id: application.id, name: application.details.fullName })}

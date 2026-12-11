@@ -4,9 +4,11 @@ import ArtisanManager from './ArtisanManager';
 import { mockNativeDialog } from './dialogTestSupport';
 import { artisanStatuses, emptyArtisanDetails } from '../../services/artisans';
 
-const { list, overview, history, update, remove, invites, create, revoke, readId, removeId } = vi.hoisted(() => ({
+const { list, overview, history, update, remove, invites, create, revoke, readId, removeId, prepareId, saveId, downloadId, confirmLive } = vi.hoisted(() => ({
   list: vi.fn(), overview: vi.fn(), history: vi.fn(), update: vi.fn(), remove: vi.fn(), invites: vi.fn(), create: vi.fn(), revoke: vi.fn(),
   readId: vi.fn(), removeId: vi.fn(),
+  prepareId: vi.fn(), saveId: vi.fn(), downloadId: vi.fn(),
+  confirmLive: vi.fn(),
 }));
 const { paymentStatus, requestPaymentDetails, readPaymentDetails, savePaymentDetails } = vi.hoisted(() => ({
   paymentStatus: vi.fn(),requestPaymentDetails: vi.fn(),readPaymentDetails: vi.fn(),savePaymentDetails: vi.fn(),
@@ -20,6 +22,8 @@ vi.mock('../../services/artisans', async importOriginal => ({
   fetchArtisanApplications: list, fetchArtisanOverview: overview, fetchArtisanHistory: history, updateArtisanApplication: update, deleteArtisanApplication: remove,
   fetchArtisanInvitations: invites, createArtisanInvitation: create, revokeArtisanInvitation: revoke,
   readArtisanIdentity: readId, removeArtisanIdentity: removeId,
+  prepareArtisanIdentity: prepareId, saveArtisanIdentity: saveId, downloadArtisanIdentity: downloadId,
+  confirmArtisanLiveIdentityReview: confirmLive,
 }));
 vi.mock('../../services/artisanProfiles', async importOriginal => ({
   ...await importOriginal<typeof import('../../services/artisanProfiles')>(),
@@ -93,7 +97,7 @@ it('requests payment details instead of starting Trial and allows manual entry a
   })));
 });
 it('fetches ID bytes only after an explicit view and requires removal confirmation', async () => {
-  const withId = { ...application, identity_type: 'masked_aadhaar', identity_expires_at: '2026-11-28T00:00:00Z' };
+  const withId = { ...application, identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86400000).toISOString() };
   list.mockResolvedValue({ applications: [withId], total: 1 });
   readId.mockResolvedValue({ source: 'data:image/webp;base64,fixture', expiresAt: withId.identity_expires_at });
   removeId.mockResolvedValue(undefined);
@@ -112,6 +116,101 @@ it('fetches ID bytes only after an explicit view and requires removal confirmati
   fireEvent.click(screen.getByRole('button', { name: 'Remove ID after review' })); expect(removeId).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Confirm ID removal' }));
   await waitFor(() => expect(removeId).toHaveBeenCalledWith(withId));
+});
+it('shows missing ID status, requires artisan consent and updates status after manual upload', async () => {
+  const identity = { documentType: 'alternative_id', contentType: 'image/webp', data: 'fixture', consent: true };
+  prepareId.mockResolvedValue(identity);
+  saveId.mockResolvedValue({ ...application, version: 2, identity_type: 'alternative_id',
+    identity_expires_at: new Date(Date.now() + 86400000).toISOString() });
+  render(<ArtisanManager />);
+  expect(await screen.findByText('National / government ID: Not uploaded / no ID retained')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review Sample Maker' }));
+  const form = screen.getByRole('form', { name: 'Upload artisan ID' });
+  fireEvent.change(within(form).getByLabelText('ID type'), { target: { value: 'alternative_id' } });
+  const file = new File(['synthetic'], 'id.png', { type: 'image/png' });
+  fireEvent.change(within(form).getByLabelText(/Masked artisan ID photo/), { target: { files: [file] } });
+  fireEvent.submit(form);
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Select a masked ID photo and confirm the artisan’s consent before uploading.');
+  expect(saveId).not.toHaveBeenCalled();
+  fireEvent.click(within(form).getByRole('checkbox', { name: /I confirmed the artisan consented/ }));
+  fireEvent.submit(form);
+  await screen.findByText('Private ID uploaded. Document authenticity has not been verified.');
+  expect(prepareId).toHaveBeenCalledWith(file, 'alternative_id');
+  expect(saveId).toHaveBeenCalledWith(application, identity, true);
+  expect(screen.getByText('ID status: Uploaded (not verified)')).toBeTruthy();
+  expect(readId).not.toHaveBeenCalled();
+  expect(downloadId).not.toHaveBeenCalled();
+});
+it('retains the upload form and shows errors when manual ID storage fails', async () => {
+  prepareId.mockRejectedValue(new Error('Choose a smaller image.'));
+  render(<ArtisanManager />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
+  const form = screen.getByRole('form', { name: 'Upload artisan ID' });
+  fireEvent.change(within(form).getByLabelText(/Masked artisan ID photo/),
+    { target: { files: [new File(['fixture'], 'id.jpg', { type: 'image/jpeg' })] } });
+  fireEvent.click(within(form).getByRole('checkbox'));
+  fireEvent.submit(form);
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Choose a smaller image.');
+  expect(screen.getByText('ID status: Not uploaded / no ID retained')).toBeTruthy();
+  expect(saveId).not.toHaveBeenCalled();
+});
+it('audits a fresh download request without automatically fetching or previewing ID bytes', async () => {
+  const withId = { ...application, identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86400000).toISOString() };
+  list.mockResolvedValue({ applications: [withId], total: 1 });
+  downloadId.mockResolvedValue({ source: 'data:image/webp;base64,fixture', expiresAt: withId.identity_expires_at });
+  const downloads: { filename: string; href: string }[] = [];
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+    downloads.push({ filename: this.download, href: this.href });
+  });
+  try {
+    render(<ArtisanManager />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
+    expect(downloadId).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Download private ID' }));
+    await waitFor(() => expect(click).toHaveBeenCalledOnce());
+    expect(downloadId).toHaveBeenCalledWith(application.id);
+    expect(downloads).toEqual([{ filename: 'artisan-reference-masked-id.webp', href: 'data:image/webp;base64,fixture' }]);
+    expect(readId).not.toHaveBeenCalled();
+    expect(screen.queryByAltText('Private artisan identity document')).toBeNull();
+  } finally { click.mockRestore(); }
+});
+it.each(['Trial', 'Approved'])('blocks %s for new artisans until provider and live checks complete', async status => {
+  list.mockResolvedValue({ applications: [{ ...application, identity_verification_required: true }], total: 1 });
+  render(<ArtisanManager />);
+  expect(await screen.findByText('Identity verification: Pending')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review Sample Maker' }));
+  fireEvent.change(screen.getByLabelText('Application status'), { target: { value: status } });
+  fireEvent.submit(screen.getByRole('form', { name: 'Review artisan' }));
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent',
+    'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.');
+  expect(update).not.toHaveBeenCalled();
+  expect(requestPaymentDetails).not.toHaveBeenCalled();
+});
+it('records a consented live review only after provider verification without marking an upload as verification', async () => {
+  const providerVerified = { ...application, identity_verification_required: true,
+    identity_provider: 'test-provider', identity_verified_at: '2026-12-11T00:00:00Z' };
+  list.mockResolvedValue({ applications: [providerVerified], total: 1 });
+  confirmLive.mockResolvedValue({ ...providerVerified, version: 2, identity_live_reviewed_at: '2026-12-11T01:00:00Z' });
+  render(<ArtisanManager />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
+  expect(screen.getByText('Document verification: Provider-confirmed (test-provider)')).toBeTruthy();
+  const form = screen.getByRole('form', { name: 'Record live identity review' });
+  fireEvent.click(within(form).getByRole('checkbox'));
+  fireEvent.submit(form);
+  await waitFor(() => expect(confirmLive).toHaveBeenCalledWith(providerVerified, true));
+  await waitFor(() => expect(screen.queryByRole('form', { name: 'Record live identity review' })).toBeNull());
+  fireEvent.change(screen.getByLabelText('Application status'), { target: { value: 'Approved' } });
+  fireEvent.submit(screen.getByRole('form', { name: 'Review artisan' }));
+  await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ identity_live_reviewed_at: '2026-12-11T01:00:00Z' }), 'Approved', '', ''));
+});
+it('shows expired ID status and prevents download while allowing a fresh upload', async () => {
+  list.mockResolvedValue({ applications: [{ ...application, identity_type: 'alternative_id', identity_expires_at: '2020-01-01T00:00:00Z' }], total: 1 });
+  render(<ArtisanManager />);
+  expect(await screen.findByText('National / government ID: Expired / upload needed')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Review Sample Maker' }));
+  expect(screen.getByRole('form', { name: 'Upload artisan ID' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Download private ID' })).toBeNull();
+  expect(downloadId).not.toHaveBeenCalled();
 });
 it('distinguishes legacy applications from recorded dispatch acknowledgement', async () => {
   const { unmount } = render(<ArtisanManager />);

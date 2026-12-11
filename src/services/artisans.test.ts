@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { checkArtisanInvitation, createArtisanInvitation, emptyArtisanDetails, fetchArtisanApplications, fetchArtisanOverview, prepareArtisanIdentity, readArtisanIdentity, removeArtisanIdentity, submitArtisanApplication, updateArtisanApplication, validateArtisanDetails } from './artisans';
+import { checkArtisanInvitation, confirmArtisanLiveIdentityReview, createArtisanInvitation, downloadArtisanIdentity, emptyArtisanDetails, fetchArtisanApplications, fetchArtisanOverview, prepareArtisanIdentity, readArtisanIdentity, removeArtisanIdentity, saveArtisanIdentity, submitArtisanApplication, updateArtisanApplication, validateArtisanDetails } from './artisans';
 
 const { session, anonymous, rpc, invoke, captcha, convert } = vi.hoisted(() => ({
   session: vi.fn(), anonymous: vi.fn(), rpc: vi.fn(), invoke: vi.fn(), captcha: vi.fn(), convert: vi.fn(),
@@ -11,25 +11,26 @@ vi.mock('./cartCaptcha', () => ({ requestCartCaptcha: captcha }));
 vi.mock('../utils/imageUploadConversion', () => ({ convertImageForUpload: convert }));
 const details = { ...emptyArtisanDetails, fullName: 'Sample Maker', email: 'Maker@Example.Test', address: 'Synthetic address', mobile: '9876543210', city: 'Gurugram',
   state: 'Haryana', pin: '122001', language: 'Hindi, evenings', skills: 'Crochet flowers', availability: '5 hours/week', adult: true, consent: true };
+const identity = { documentType: 'alternative_id' as const, contentType: 'image/webp' as const, consent: true as const, data: 'fixture' };
 beforeEach(() => {
   vi.clearAllMocks(); session.mockResolvedValue({ data: { session: {} } });
   anonymous.mockResolvedValue({ error: null }); captcha.mockResolvedValue('captcha');
   rpc.mockResolvedValue({ data: 'receipt' });
 });
 it('sends only explicit application details, consent version and invitation token', async () => {
-  expect(await submitArtisanApplication(details, 'receipt', 'private-token', true)).toBe('receipt');
+  expect(await submitArtisanApplication(details, 'receipt', 'private-token', true, identity)).toBe('receipt');
   const { email, ...applicationDetails } = details;
   expect(rpc).toHaveBeenCalledWith('submit_artisan_application', {
     request_id: 'receipt', application_details: applicationDetails, applicant_email: email.toLowerCase(),
     privacy_version: '2026-11-01.1', invitation_token: 'private-token',
-    dispatch_terms_version: '2026-10-29.1', identity_document: null, profile_photo: null,
+    dispatch_terms_version: '2026-10-29.1', identity_document: identity, profile_photo: null,
   });
   expect(anonymous).not.toHaveBeenCalled();
 });
 it('preserves Hindi and mixed-script answers and preferred language through submission and directory reads', async () => {
   const hindi = { ...details, fullName: 'परीक्षण कारीगर', address: 'परीक्षण गली', city: 'गुरुग्राम', state: 'हरियाणा',
     language: 'हिन्दी, शाम को', skills: 'क्रोशिया flowers और अमिगुरुमी', notes: 'फोन पर संपर्क करें' };
-  await submitArtisanApplication(hindi, 'receipt', 'private-token', true);
+  await submitArtisanApplication(hindi, 'receipt', 'private-token', true, identity);
   const { email, ...applicationDetails } = hindi;
   expect(rpc).toHaveBeenLastCalledWith('submit_artisan_application', expect.objectContaining({
     application_details: applicationDetails, applicant_email: email.toLowerCase(),
@@ -41,7 +42,7 @@ it('preserves Hindi and mixed-script answers and preferred language through subm
 });
 it('creates a CAPTCHA-protected guest session only if needed', async () => {
   session.mockResolvedValue({ data: { session: null } });
-  await submitArtisanApplication(details, 'receipt', 'token', true);
+  await submitArtisanApplication(details, 'receipt', 'token', true, identity);
   expect(anonymous).toHaveBeenCalledWith({ options: { captchaToken: 'captcha' } });
 });
 it.each([
@@ -61,15 +62,20 @@ it('allows beginners without portfolios, tools or trial opt-in', () => {
 });
 it('does not report success for session errors, database errors or invalid receipts', async () => {
   session.mockResolvedValueOnce({ data: { session: null }, error: { message: 'Session unavailable' } });
-  await expect(submitArtisanApplication(details, 'receipt', 'token', true)).rejects.toThrow('Session unavailable');
+  await expect(submitArtisanApplication(details, 'receipt', 'token', true, identity)).rejects.toThrow('Session unavailable');
   rpc.mockResolvedValueOnce({ error: { message: 'Invitation expired' } });
-  await expect(submitArtisanApplication(details, 'receipt', 'token', true)).rejects.toThrow('Invitation expired');
+  await expect(submitArtisanApplication(details, 'receipt', 'token', true, identity)).rejects.toThrow('Invitation expired');
   rpc.mockResolvedValueOnce({ data: 'different' });
-  await expect(submitArtisanApplication(details, 'receipt', 'token', true)).rejects.toThrow('receipt could not be confirmed');
+  await expect(submitArtisanApplication(details, 'receipt', 'token', true, identity)).rejects.toThrow('receipt could not be confirmed');
 });
 it('requires explicit dispatch acknowledgement before contacting the backend', async () => {
   await expect(submitArtisanApplication(details, 'receipt', 'token')).rejects.toThrow('courier charge terms');
   expect(rpc).not.toHaveBeenCalled(); expect(session).not.toHaveBeenCalled();
+});
+it('rejects a missing ID before starting a session or submitting an application', async () => {
+  await expect(submitArtisanApplication(details, 'receipt', 'token', true)).rejects.toThrow('Upload one masked government ID photo');
+  expect(session).not.toHaveBeenCalled();
+  expect(rpc).not.toHaveBeenCalled();
 });
 it('prepares an ID image without a watermark and submits it atomically with the application', async () => {
   const file = new File(['original'], 'identity.jpg', { type: 'image/jpeg' });
@@ -118,6 +124,37 @@ it('validates invitation status and admin directory response shapes', async () =
     rpc.mockResolvedValueOnce({ data: { applications: [{ ...row, total_paid }], total: 1 } });
     await expect(fetchArtisanApplications('', '', 0)).rejects.toThrow('Invalid artisan directory');
   }
+});
+it('requires consent, saves IDs with version checking and validates the updated artisan', async () => {
+  const application = { id: 'id', details, status: 'New' as const, admin_notes: '', version: 1, created_at: '', updated_at: '', consent_version: '' };
+  await expect(saveArtisanIdentity(application, identity, false)).rejects.toThrow('artisan consented');
+  expect(rpc).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data: { ...application, version: 2, identity_type: 'alternative_id' } });
+  await expect(saveArtisanIdentity(application, identity, true)).resolves.toMatchObject({ version: 2 });
+  expect(rpc).toHaveBeenCalledWith('save_artisan_identity_document', {
+    application_id: 'id', expected_version: 1, identity_document: identity, artisan_consent_confirmed: true,
+  });
+  rpc.mockResolvedValueOnce({ data: { ...application, id: 'other' } });
+  await expect(saveArtisanIdentity(application, identity, true)).rejects.toThrow('upload could not be confirmed');
+  rpc.mockResolvedValueOnce({ error: { message: 'Application changed' } });
+  await expect(saveArtisanIdentity(application, identity, true)).rejects.toThrow('Application changed');
+});
+it('requests downloads through the audited endpoint and reports expired or denied downloads', async () => {
+  rpc.mockResolvedValueOnce({ data: { contentType: 'image/webp', data: 'cHJlcGFyZWQ=', expiresAt: '2026-12-30' } });
+  await expect(downloadArtisanIdentity('id')).resolves.toMatchObject({ source: 'data:image/webp;base64,cHJlcGFyZWQ=' });
+  expect(rpc).toHaveBeenLastCalledWith('download_artisan_identity_document', { application_id: 'id' });
+  rpc.mockResolvedValueOnce({ error: { message: 'ID document not available or already expired.' } });
+  await expect(downloadArtisanIdentity('id')).rejects.toThrow('already expired');
+});
+it('requires explicit live-review confirmation and validates the server result', async () => {
+  const application = { id: 'id', details, status: 'New' as const, admin_notes: '', version: 1, created_at: '', updated_at: '', consent_version: '' };
+  await expect(confirmArtisanLiveIdentityReview(application, false)).rejects.toThrow('consented live');
+  expect(rpc).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data: { ...application, version: 2, identity_live_reviewed_at: '2026-12-11' } });
+  await expect(confirmArtisanLiveIdentityReview(application, true)).resolves.toMatchObject({ version: 2 });
+  expect(rpc).toHaveBeenCalledWith('confirm_artisan_live_identity_review', { application_id: 'id', expected_version: 1, confirmed: true });
+  rpc.mockResolvedValueOnce({ data: null });
+  await expect(confirmArtisanLiveIdentityReview(application, true)).rejects.toThrow('could not be confirmed');
 });
 it('validates complete overview counts and reports service failures', async () => {
   const counts = { New: 2, Contacted: 0, Trial: 1, 'More information required': 0, Approved: 3, Declined: 0, Inactive: 0 };

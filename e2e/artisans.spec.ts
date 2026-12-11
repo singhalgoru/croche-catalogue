@@ -148,7 +148,7 @@ for (const { withIdentity, nativeWebp, scalarEncoder = false } of [
   { withIdentity: true, nativeWebp: false },
   { withIdentity: true, nativeWebp: false, scalarEncoder: true },
 ]) {
-test(`invited artisan applies privately ${withIdentity ? 'with a private ID' : 'without an ID'}${nativeWebp ? '' : ' without native WebP encoding'}${scalarEncoder ? ' or WASM SIMD' : ''}`, async ({ page }) => {
+test(`invited artisan applies privately with a required ID${withIdentity ? ' and profile photo' : ''}${nativeWebp ? '' : ' without native WebP encoding'}${scalarEncoder ? ' or WASM SIMD' : ''}`, async ({ page }) => {
   if (!nativeWebp) await page.addInitScript(() => {
     const nativeToBlob = HTMLCanvasElement.prototype.toBlob;
     HTMLCanvasElement.prototype.toBlob = function (callback, type, quality) {
@@ -187,10 +187,14 @@ test(`invited artisan applies privately ${withIdentity ? 'with a private ID' : '
   await form.getByLabel('I confirm I am 18 or older.').check();
   await form.getByLabel(/I confirm my details are accurate/).check();
   await form.getByLabel(/I have read and acknowledge the material dispatch/).check();
+  await expect(form.getByLabel('Masked ID photo', { exact: false })).toHaveAttribute('required', '');
+  await form.getByRole('button', { name: 'Submit application' }).click();
+  expect(await form.getByLabel('Masked ID photo', { exact: false }).evaluate((element: HTMLInputElement) => element.validity.valueMissing)).toBe(true);
+  expect(submissions).toHaveLength(0);
+  const buffer = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#dddddd' } }).png().toBuffer();
+  await form.getByLabel('Masked ID photo', { exact: false }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer });
+  await form.getByLabel(/I have permanently masked/).check();
   if (withIdentity) {
-    const buffer = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#dddddd' } }).png().toBuffer();
-    await form.getByLabel('Masked ID photo', { exact: false }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer });
-    await form.getByLabel(/I have permanently masked/).check();
     await form.getByLabel(/^Profile photo \(/).setInputFiles({ name: 'synthetic-portrait.png', mimeType: 'image/png', buffer });
     await form.getByLabel(/I consent to private database storage of my profile photo/).check();
   }
@@ -216,8 +220,8 @@ test(`invited artisan applies privately ${withIdentity ? 'with a private ID' : '
   expect(videoUrl.href).not.toContain(token);
   await expect(page.getByText(/A video is not required/)).toBeVisible();
   expect(submissions[0]).toMatchObject({ invitation_token: token, applicant_email: 'maker@example.test', privacy_version: '2026-11-01.1',
-    dispatch_terms_version: '2026-10-29.1', identity_document: withIdentity
-      ? { documentType: 'masked_aadhaar', contentType: 'image/webp', consent: true, data: expect.any(String) } : null,
+    dispatch_terms_version: '2026-10-29.1', identity_document:
+      { documentType: 'masked_aadhaar', contentType: 'image/webp', consent: true, data: expect.any(String) },
     profile_photo: withIdentity ? { contentType: 'image/webp', consent: true, consentVersion: '2026-10-30.1', data: expect.any(String) } : null,
     application_details: { fullName: 'Sample Maker', address: 'Synthetic delivery address', paidTrial: false, portfolioUrl: '', adult: true, consent: true } });
   expect(submissions[0].application_details).not.toHaveProperty('email');
@@ -259,6 +263,9 @@ test('Hindi form preserves original answers across language switches and submiss
   await form.getByLabel('हर सप्ताह उपलब्ध समय और अनुमानित काम की क्षमता').fill('हर सप्ताह 5 घंटे');
   await page.getByLabel('Form language / फॉर्म की भाषा').selectOption('en');
   await expect(page.getByLabel('Full name')).toHaveValue('परीक्षण कारीगर');
+  const buffer = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#dddddd' } }).png().toBuffer();
+  await page.getByLabel('Masked ID photo', { exact: false }).setInputFiles({ name: 'synthetic-id.png', mimeType: 'image/png', buffer });
+  await page.getByLabel(/I have permanently masked/).check();
   await page.getByLabel('Form language / फॉर्म की भाषा').selectOption('hi');
   await form.getByLabel(/मेरी आयु 18 वर्ष/).check();
   await form.getByLabel(/जानकारी सही है/).check();
@@ -297,7 +304,7 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
     }, contact_email: 'maker@example.test', status: 'New', admin_notes: '', applicant_message: '', version: 1, created_at: '2026-10-29T00:00:00Z',
     updated_at: '2026-10-29T00:00:00Z', consent_version: '2026-11-01.1',
     dispatch_terms_version: '2026-10-29.1', dispatch_terms_accepted_at: '2026-10-29T00:00:00Z',
-    identity_type: 'masked_aadhaar', identity_expires_at: '2026-11-28T00:00:00Z',
+    identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86_400_000).toISOString(),
     delivery_address: 'Synthetic delivery address', skill_rating: null as number | null, capabilities: '', has_profile_photo: true, total_paid: 0,
   };
   await page.route('**/rest/v1/artisan_invitations*', route => route.fulfill({ json: [] }));
@@ -342,6 +349,7 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
     await route.fulfill({ json: body.payment_id });
   });
   const identityReads: unknown[] = [];
+  const identityDownloads: unknown[] = [];
   const identityRemovals: Record<string, unknown>[] = [];
   const identityImage = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#dddddd' } }).webp().toBuffer();
   await page.route('**/rest/v1/rpc/read_artisan_profile_photo', route => route.fulfill({
@@ -349,6 +357,10 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   }));
   await page.route('**/rest/v1/rpc/read_artisan_identity_document', async route => {
     identityReads.push(route.request().postDataJSON());
+    await route.fulfill({ json: { contentType: 'image/webp', data: identityImage.toString('base64'), expiresAt: application.identity_expires_at } });
+  });
+  await page.route('**/rest/v1/rpc/download_artisan_identity_document', async route => {
+    identityDownloads.push(route.request().postDataJSON());
     await route.fulfill({ json: { contentType: 'image/webp', data: identityImage.toString('base64'), expiresAt: application.identity_expires_at } });
   });
   await page.route('**/rest/v1/rpc/remove_artisan_identity_document', async route => {
@@ -464,6 +476,14 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   expect(identityReads).toHaveLength(1);
   await page.getByRole('button', { name: 'Hide ID' }).click();
   await expect(page.getByAltText('Private artisan identity document')).toHaveCount(0);
+  const idDownloadEvent = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download private ID' }).click();
+  const idDownload = await idDownloadEvent;
+  expect(idDownload.suggestedFilename()).toBe(`artisan-${application.id}-masked-id.webp`);
+  const idPath = await idDownload.path();
+  if (!idPath) throw new Error('Private ID download is unavailable.');
+  expect(readFileSync(idPath)).toEqual(identityImage);
+  expect(identityDownloads).toHaveLength(1);
   await page.getByLabel('Application status').selectOption('More information required');
   await page.getByLabel('Internal review notes').fill('Paid trial discussion arranged');
   await page.getByLabel('Message to artisan (sent by email; not an internal note)').fill('Please share a link to your crochet portfolio.');
