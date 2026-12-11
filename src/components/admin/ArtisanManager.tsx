@@ -404,6 +404,12 @@ export default function ArtisanManager() {
           <p className="text-sm">{application.details.city}, {application.details.state}</p>
           <p className="break-words text-sm">Preferred language / contact time: {application.details.language || 'Not provided'}</p>
           <p className="mt-1 line-clamp-2 break-words text-sm">{application.details.skills}</p>
+          <div className="mt-2 rounded-lg bg-cream p-3 text-sm" aria-label={`Work summary for ${application.details.fullName}`}>
+            <p className="font-semibold">Work assignments</p>
+            <p>Assigned: {application.work_assigned} · Completed: {application.work_completed} · In progress: {application.work_in_progress}</p>
+            <p>Next due (including overdue): {application.work_next_due ?? 'None'}</p>
+            <p className="text-xs">Assigned includes offers awaiting acceptance and expired offers.</p>
+          </div>
           <p className="mt-2 text-sm font-semibold">National / government ID: {identityStatus(application)}</p>
           {application.identity_verification_required && <p className="text-sm">Manual video ID review: {application.identity_live_reviewed_at ? 'Completed (not provider-verified)' : 'Pending'}</p>}
           {application.capabilities && <p className="mt-1 line-clamp-2 break-words text-sm">Can create: {application.capabilities}</p>}
@@ -432,6 +438,8 @@ export default function ArtisanManager() {
     <ArtisanInvitations />
     {paymentArtisan && <ArtisanPayments artisan={paymentArtisan} onClose={() => setPaymentArtisan(null)}
       onChanged={() => setRefresh(value => value + 1)} />}
-    {workArtisan && <ArtisanWorkAssignments artisan={workArtisan} onClose={() => setWorkArtisan(null)} />}
+    {workArtisan && <ArtisanWorkAssignments artisan={workArtisan} onClose={() => {
+      setWorkArtisan(null); setLoading(true); setRefresh(value => value + 1);
+    }} />}
   </div>;
 }

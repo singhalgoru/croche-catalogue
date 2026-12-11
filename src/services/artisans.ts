@@ -54,6 +54,10 @@ export interface ArtisanApplication {
 }
 export interface ArtisanDirectoryApplication extends ArtisanApplication {
   total_paid: number;
+  work_assigned: number;
+  work_completed: number;
+  work_in_progress: number;
+  work_next_due: string | null;
 }
 export interface ArtisanIdentityUpload {
   documentType: 'masked_aadhaar' | 'alternative_id';
@@ -309,7 +313,13 @@ export async function fetchArtisanApplications(search: string, status: string, p
   if (error) throw new Error(`Unable to load artisans: ${error.message}`);
   if (!isRecord(data) || !Array.isArray(data.applications) || !data.applications.every(
     (row: unknown): row is ArtisanDirectoryApplication => isApplication(row)
-      && isRecord(row) && typeof row.total_paid === 'number' && Number.isFinite(row.total_paid) && row.total_paid >= 0)
+      && isRecord(row) && typeof row.total_paid === 'number' && Number.isFinite(row.total_paid) && row.total_paid >= 0
+      && ['work_assigned', 'work_completed', 'work_in_progress'].every(key =>
+        typeof row[key] === 'number' && Number.isSafeInteger(row[key]) && row[key] >= 0)
+      && typeof row.work_assigned === 'number' && typeof row.work_completed === 'number' && typeof row.work_in_progress === 'number'
+      && row.work_completed + row.work_in_progress <= row.work_assigned
+      && (row.work_next_due === null || (typeof row.work_next_due === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(row.work_next_due)))
+      && (row.work_in_progress === 0 ? row.work_next_due === null : row.work_next_due !== null))
     || typeof data.total !== 'number') throw new Error('Invalid artisan directory response.');
   return { applications: data.applications, total: data.total };
 }

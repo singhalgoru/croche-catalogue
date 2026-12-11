@@ -30,7 +30,8 @@ vi.mock('../../services/artisanProfiles', async importOriginal => ({
   fetchArtisanActivity: vi.fn().mockResolvedValue({ comments: [], payments: [] }),
 }));
 const application = { id: 'reference', details: { ...emptyArtisanDetails, fullName: 'Sample Maker', city: 'Gurugram', skills: 'Flowers' },
-  contact_email: 'maker@example.test', status: 'New', admin_notes: '', version: 1, created_at: '2026-10-29T00:00:00Z', updated_at: '2026-10-29T00:00:00Z', consent_version: '2026-11-01.1', total_paid: 1250.5 };
+  contact_email: 'maker@example.test', status: 'New', admin_notes: '', version: 1, created_at: '2026-10-29T00:00:00Z', updated_at: '2026-10-29T00:00:00Z', consent_version: '2026-11-01.1', total_paid: 1250.5,
+  work_assigned: 0, work_completed: 0, work_in_progress: 0, work_next_due: null };
 let restoreDialog: () => void;
 beforeEach(() => {
   restoreDialog = mockNativeDialog();
@@ -86,6 +87,18 @@ it('shows prominent, accessible stars for rated artisans and distinguishes unrat
   expect(card).not.toBeNull();
   expect(within(card!).getByText('Not rated')).toBeTruthy();
   expect(within(card!).queryByRole('img')).toBeNull();
+});
+it('shows assignment counts and the nearest due date and refreshes after closing work history', async () => {
+  const withWork = { ...application, work_assigned: 5, work_completed: 2, work_in_progress: 1, work_next_due: '2026-12-10' };
+  list.mockResolvedValue({ applications: [withWork], total: 1 });
+  render(<ArtisanManager />);
+  const summary = await screen.findByLabelText('Work summary for Sample Maker');
+  expect(within(summary).getByText('Assigned: 5 · Completed: 2 · In progress: 1')).toBeTruthy();
+  expect(within(summary).getByText('Next due (including overdue): 2026-12-10')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Work history' }));
+  const dialog = await screen.findByRole('dialog', { name: 'Assign work - Sample Maker' });
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Close Assign work - Sample Maker' }));
+  await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
 });
 it('requests payment details instead of starting Trial and allows manual entry and confirmation', async () => {
   render(<ArtisanManager />);

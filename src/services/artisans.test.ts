@@ -36,7 +36,8 @@ it('preserves Hindi and mixed-script answers and preferred language through subm
     application_details: applicationDetails, applicant_email: email.toLowerCase(),
   }));
   const application = { id: 'receipt', details: hindi, status: 'New', admin_notes: '', version: 1,
-    created_at: '', updated_at: '', consent_version: '2026-10-29.2', total_paid: 0 };
+    created_at: '', updated_at: '', consent_version: '2026-10-29.2', total_paid: 0,
+    work_assigned: 0, work_completed: 0, work_in_progress: 0, work_next_due: null };
   rpc.mockResolvedValueOnce({ data: { applications: [application], total: 1 } });
   expect((await fetchArtisanApplications('', '', 0)).applications[0].details).toEqual(hindi);
 });
@@ -119,9 +120,16 @@ it('validates invitation status and admin directory response shapes', async () =
   expect(rpc).toHaveBeenLastCalledWith('list_artisan_applications', { search_text: '', status_filter: 'Approved', page_number: 2, skill_filter: 'amigurumi', minimum_rating: 4 });
   rpc.mockResolvedValueOnce({ data: { applications: [{}], total: 1 } });
   await expect(fetchArtisanApplications('', '', 0)).rejects.toThrow('Invalid artisan directory');
-  const row = { id: 'id', details, status: 'New', admin_notes: '', version: 1, created_at: '', updated_at: '', consent_version: '' };
+  const row = { id: 'id', details, status: 'New', admin_notes: '', version: 1, created_at: '', updated_at: '', consent_version: '',
+    work_assigned: 0, work_completed: 0, work_in_progress: 0, work_next_due: null };
   for (const total_paid of [undefined, -1, '0', null]) {
     rpc.mockResolvedValueOnce({ data: { applications: [{ ...row, total_paid }], total: 1 } });
+    await expect(fetchArtisanApplications('', '', 0)).rejects.toThrow('Invalid artisan directory');
+  }
+  for (const invalid of [
+    { work_assigned: -1 }, { work_completed: 1 }, { work_in_progress: 1 }, { work_next_due: 'bad-date' }, { work_next_due: '2026-01-01' },
+  ]) {
+    rpc.mockResolvedValueOnce({ data: { applications: [{ ...row, total_paid: 0, ...invalid }], total: 1 } });
     await expect(fetchArtisanApplications('', '', 0)).rejects.toThrow('Invalid artisan directory');
   }
 });

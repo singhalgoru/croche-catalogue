@@ -38,11 +38,16 @@ test('admin previews an assignment and completes accepted work', async ({ page }
       language: 'Hindi', skills: 'Flowers', availability: '5 hours/week', experience: '', tools: '', portfolioUrl: '', notes: '',
       adult: true, consent: true, paidTrial: true },
     contact_email: 'maker@example.test', status: 'Approved', admin_notes: '', version: 1,
-    created_at: '2026-10-29T00:00:00Z', updated_at: '2026-10-29T00:00:00Z', consent_version: '2026-11-01.1', total_paid: 1250.5 };
+    created_at: '2026-10-29T00:00:00Z', updated_at: '2026-10-29T00:00:00Z', consent_version: '2026-11-01.1', total_paid: 1250.5,
+    work_assigned: 0, work_completed: 0, work_in_progress: 0, work_next_due: null };
   const entries: Record<string, unknown>[] = [];
   await page.route('**/rest/v1/artisan_invitations*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/rpc/list_artisan_applications', route =>
-    route.fulfill({ json: { applications: [application, ...(['New', 'Trial', 'Declined'] as const).map((status, index) => ({
+    route.fulfill({ json: { applications: [{ ...application, work_assigned: entries.length,
+      work_completed: entries.filter(entry => entry.completedAt).length,
+      work_in_progress: entries.filter(entry => entry.acceptedAt && !entry.completedAt).length,
+      work_next_due: entries.some(entry => entry.acceptedAt && !entry.completedAt) ? '2099-12-01' : null },
+    ...(['New', 'Trial', 'Declined'] as const).map((status, index) => ({
       ...application, id: `00000000-0000-4000-8000-00000000000${index + 2}`,
       details: { ...application.details, fullName: `${status} Maker` }, status,
     }))], total: 4 } }));
@@ -74,6 +79,7 @@ test('admin previews an assignment and completes accepted work', async ({ page }
   const overview = page.getByRole('region', { name: 'Artisan overview' });
   await expect(overview.getByText('30', { exact: true })).toBeVisible();
   await expect(overview.getByText('7', { exact: true })).toBeVisible();
+  await expect(page.getByLabel('Work summary for Sample Maker')).toContainText('Assigned: 0 · Completed: 0 · In progress: 0');
   const badgeColors = await Promise.all(['New', 'Trial', 'Approved', 'Declined'].map(async status =>
     page.getByLabel(`Current status: ${status}`).evaluate(badge => getComputedStyle(badge).backgroundColor)));
   expect(new Set(badgeColors).size).toBe(4);
@@ -121,6 +127,8 @@ test('admin previews an assignment and completes accepted work', async ({ page }
   await modal.getByRole('button', { name: 'Mark work complete' }).click();
   await modal.getByRole('button', { name: 'Confirm completion' }).click();
   await expect(modal.getByText('Completed', { exact: true })).toBeVisible();
+  await modal.getByRole('button', { name: 'Close Assign work - Sample Maker' }).click();
+  await expect(page.getByLabel('Work summary for Sample Maker')).toContainText('Assigned: 1 · Completed: 1 · In progress: 0');
 });
 test('artisan privately submits payment details before Trial',async ({ page }) => {
   await installMockSupabase(page);
@@ -311,6 +319,7 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
     dispatch_terms_version: '2026-10-29.1', dispatch_terms_accepted_at: '2026-10-29T00:00:00Z',
     identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86_400_000).toISOString(),
     delivery_address: 'Synthetic delivery address', skill_rating: null as number | null, capabilities: '', has_profile_photo: true, total_paid: 0,
+    work_assigned: 0, work_completed: 0, work_in_progress: 0, work_next_due: null,
   };
   await page.route('**/rest/v1/artisan_invitations*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/artisan_application_history*', route => route.fulfill({ json: [] }));
