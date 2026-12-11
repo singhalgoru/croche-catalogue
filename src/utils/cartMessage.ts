@@ -1,13 +1,12 @@
 import type { Cart, CartItem } from '../types/cart';
 import { formatINR } from './currency';
-import { getCurrentDeliveryEstimate, getEstimatedShippingCharge } from './deliveryEstimate';
 import { toProductUrl } from './productLink';
 import { deliveryAddressText } from './customer';
 import { FREE_SHIPPING_THRESHOLD } from './shippingThreshold.js';
 
 const PRICE_ON_ENQUIRY = 'Price on enquiry';
 export { FREE_SHIPPING_THRESHOLD };
-export const INDICATIVE_SHIPPING_CHARGE = 100;
+export const FLAT_SHIPPING_CHARGE = 100;
 
 const productUrlFor = (item: CartItem) =>
   toProductUrl({ id: item.productId, name: item.productName, publicSlug: item.productSlug });
@@ -22,8 +21,8 @@ export interface CartTotals {
   /** Amount still needed to reach the selected coupon's minimum, 0 when met or no coupon. */
   couponShortfall: number;
   shipping: number;
-  /** Where the shipping figure came from: free threshold, a Shiprocket estimate for the saved pincode, or the flat fallback. */
-  shippingSource: 'free' | 'estimate' | 'flat';
+  /** Shipping is free at the threshold; otherwise the checkout fee is flat. */
+  shippingSource: 'free' | 'flat';
   total: number;
   hasCompletePricing: boolean;
 }
@@ -38,13 +37,10 @@ export const getCartTotals = (cart: Cart): CartTotals => {
   const priced = cart.items.filter((item) => item.unitPrice !== null);
   const subtotal = priced.reduce((sum, item) => sum + (item.unitPrice ?? 0) * item.quantity, 0);
   const discount = getCouponDiscount(cart, subtotal);
-  const estimate = getCurrentDeliveryEstimate(cart);
   const shippingSource: CartTotals['shippingSource'] = subtotal - discount >= FREE_SHIPPING_THRESHOLD
     ? 'free'
-    : estimate ? 'estimate' : 'flat';
-  const shipping = !cart.items.length || shippingSource === 'free'
-    ? 0
-    : shippingSource === 'estimate' && estimate ? getEstimatedShippingCharge(estimate) : INDICATIVE_SHIPPING_CHARGE;
+    : 'flat';
+  const shipping = !cart.items.length || shippingSource === 'free' ? 0 : FLAT_SHIPPING_CHARGE;
   return {
     subtotal,
     discount,
@@ -77,12 +73,8 @@ const couponLine = (cart: Cart, totals: CartTotals) => !cart.welcomeCouponCode ?
     : cart.coupon ? `Coupon ${cart.welcomeCouponCode}: not applied (minimum items subtotal ${formatINR(cart.coupon.minimumSubtotalRupees)})`
       : `Requested coupon: ${cart.welcomeCouponCode} (please confirm eligibility and discount)`;
 
-export const getShippingLabel = (cart: Cart, totals: CartTotals) =>
-  totals.shippingSource === 'free'
-    ? 'Shipping'
-    : totals.shippingSource === 'estimate'
-      ? `Approx. shipping to ${cart.deliveryPinCode}`
-      : 'Indicative shipping';
+export const getShippingLabel = (totals: CartTotals) =>
+  totals.shippingSource === 'free' ? 'Shipping' : 'Flat shipping';
 
 /**
  * WhatsApp renders *text* as bold. The first link in the message also gets a
@@ -114,11 +106,9 @@ export const buildWhatsAppCartMessage = (cart: Cart) => {
     ...(couponLine(cart, totals) ? [`*${couponLine(cart, totals)}*`] : []),
     shipping === 0
       ? `*Shipping: Free (orders ${formatINR(FREE_SHIPPING_THRESHOLD)}+${totals.discount ? ' after coupon discounts' : ''})*`
-      : `*${getShippingLabel(cart, totals)}: ${formatINR(shipping)}*`,
+      : `*${getShippingLabel(totals)}: ${formatINR(shipping)}*`,
     hasCompletePricing
-      ? shipping === 0
-        ? `*Total: ${formatINR(total)}*`
-        : `*Estimated total: ${formatINR(total)} (shipping indicative)*`
+      ? `*Total: ${formatINR(total)}*`
       : `*Estimated total: please confirm* (some items are ${PRICE_ON_ENQUIRY.toLowerCase()})`,
     '',
     'Please confirm availability and the final total so we can proceed.',
@@ -200,11 +190,9 @@ export const buildEmailCartBody = (
     ...(couponLine(cart, totals) ? [couponLine(cart, totals) as string] : []),
     shipping === 0
       ? `SHIPPING       : Free (orders ${formatINR(FREE_SHIPPING_THRESHOLD)}+${totals.discount ? ' after coupon discounts' : ''})`
-      : totals.shippingSource === 'estimate'
-        ? `APPROX. SHIPPING (${cart.deliveryPinCode}) : ${formatINR(shipping)}`
-        : `INDICATIVE SHIPPING : ${formatINR(shipping)}`,
+      : `SHIPPING       : ${formatINR(shipping)} (flat below ${formatINR(FREE_SHIPPING_THRESHOLD)})`,
     hasCompletePricing
-      ? `ESTIMATED TOTAL : ${formatINR(total)}${shipping === 0 ? '' : ' (shipping indicative)'}`
+      ? `ESTIMATED TOTAL : ${formatINR(total)}`
       : `ESTIMATED TOTAL : please confirm (some items are ${PRICE_ON_ENQUIRY.toLowerCase()})`,
     ...(campaignReference ? [`Ref             : ${campaignReference}`] : []),
     DIVIDER,

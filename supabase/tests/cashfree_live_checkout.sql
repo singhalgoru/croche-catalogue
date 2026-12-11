@@ -9,9 +9,9 @@ grant select on cashfree_fixture to authenticated, service_role;
 insert into auth.users(id,email,email_confirmed_at,is_anonymous)
 select owner_id,'cashfree-'||owner_id||'@example.invalid',now(),false from cashfree_fixture
 union all select other_id,'cashfree-'||other_id||'@example.invalid',now(),false from cashfree_fixture;
-insert into public.carts(id,user_id,delivery_pin_code)
-select cart_id,owner_id,'110001' from cashfree_fixture
-union all select other_cart_id,other_id,'110001' from cashfree_fixture;
+insert into public.carts(id,user_id,delivery_pin_code,delivery_estimate)
+select cart_id,owner_id,'110001','{"itemCount":1,"minCharge":61}'::jsonb from cashfree_fixture
+union all select other_cart_id,other_id,'110001','{"itemCount":1,"minCharge":61}'::jsonb from cashfree_fixture;
 insert into public.cart_items(cart_id,product_id,variant_id,product_name,variant_name,image_url,quantity,unit_price)
 select cart_id,product_id::text,variant_id::text,'Test product','Test variant','',1,500 from cashfree_fixture
 union all select other_cart_id,product_id::text,variant_id::text,'Test product','Test variant','',1,500 from cashfree_fixture;
@@ -28,6 +28,11 @@ declare f record; o public.payment_orders; late public.payment_orders; changed p
   coupon public.welcome_coupons; changed_cart uuid; result jsonb; rejected boolean;
 begin
   select * into f from cashfree_fixture;
+  if public.live_checkout_shipping_paise(49999,0)<>10000
+    or public.live_checkout_shipping_paise(50000,0)<>0
+    or public.live_checkout_shipping_paise(50000,5000)<>10000 then
+    raise exception 'FAIL: flat shipping threshold or post-discount pricing.';
+  end if;
   update public.checkout_settings set cashfree_live_enabled=false,live_enabled=true where id;
   rejected:=false;
   begin perform public.prepare_cashfree_live_checkout(f.cart_id,f.owner_id,f.request_id);

@@ -450,7 +450,7 @@ export default function CartDrawer({
                       Add {formatINR(totals.couponShortfall)} more in items to use coupon {checkoutCart.coupon.code}.
                     </p>
                   ))}                  <div className="flex items-center justify-between text-cocoa/75">
-                    <span>{totals && checkoutCart ? getShippingLabel(checkoutCart, totals) : 'Indicative shipping'}</span>
+                    <span>{totals ? getShippingLabel(totals) : 'Shipping'}</span>
                     <span>{totals?.shipping === 0 ? 'Free' : formatINR(totals?.shipping ?? 0)}</span>
                   </div>
                   {totals && totals.subtotal - totals.discount < FREE_SHIPPING_THRESHOLD && (

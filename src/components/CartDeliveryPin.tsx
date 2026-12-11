@@ -6,7 +6,6 @@ import { normalizeDeliveryPin } from '../utils/deliveryPin';
 import {
   formatDeliveryDays,
   getCurrentDeliveryEstimate,
-  getEstimatedShippingCharge,
   isDeliveryEstimateOutdated,
 } from '../utils/deliveryEstimate';
 
@@ -21,6 +20,7 @@ export default function CartDeliveryPin({ cart, busy, onSave }: {
   const showEditor = !cart.deliveryPinCode || editing;
   const estimate = getCurrentDeliveryEstimate(cart);
   const deliveryDays = estimate ? formatDeliveryDays(estimate) : null;
+  const totals = getCartTotals(cart);
   const save = async (value: string) => {
     setError(null);
     setMessage(null);
@@ -67,10 +67,10 @@ export default function CartDeliveryPin({ cart, busy, onSave }: {
         ? 'We could not confirm this PIN’s postal area. Please double-check it; Luvia will confirm delivery availability.'
         : 'Pincode not checked yet. Change and save to verify.'}
     </p>}
-    {!showEditor && estimate && <p className="mt-1 font-semibold text-cocoa">
-      {getCartTotals(cart).shippingSource === 'free'
+    {!showEditor && cart.items.length > 0 && <p className="mt-1 font-semibold text-cocoa">
+      {totals.shippingSource === 'free'
         ? 'Shipping is free for this order'
-        : `Approx. delivery charge: ${formatINR(getEstimatedShippingCharge(estimate))}`}
+        : `Flat shipping charge: ${formatINR(totals.shipping)}`}
       {deliveryDays ? <span className="font-normal"> · usually {deliveryDays}</span> : null}
     </p>}
     {!showEditor && deliveryDays && <p className="mt-1 text-xs text-cocoa/75">
@@ -80,11 +80,11 @@ export default function CartDeliveryPin({ cart, busy, onSave }: {
     {!showEditor && isDeliveryEstimateOutdated(cart) && <p className="mt-1 flex flex-wrap items-center gap-x-2 text-xs text-cocoa/75">
       Your cart changed since the delivery estimate.
       <button type="button" disabled={busy || saving} onClick={() => void save(cart.deliveryPinCode ?? '')}
-        className="min-h-11 underline disabled:opacity-50">Update estimate</button>
+        className="min-h-11 underline disabled:opacity-50">Refresh delivery estimate</button>
     </p>}
     <details className="mt-1 text-xs text-cocoa/75">
       <summary className="flex min-h-11 cursor-pointer items-center underline">How we use your pincode</summary>
-      <p id="cart-delivery-pin-help">Optional, for shipping enquiries. Your pincode is sent to our courier partner Shiprocket to check its city/state and, with an approximate parcel weight, estimate delivery charges. The result is shared with Luvia and stored with this cart for up to 30 days. This does not verify your address or guarantee delivery availability. The shipping charge for an online order is shown at checkout before payment.</p>
+      <p id="cart-delivery-pin-help">Your pincode is sent to our courier partner Shiprocket to check its city/state and estimate delivery options and transit times. Any courier charge estimate does not change the online checkout fee: shipping is flat ₹100 below ₹500 after coupon discounts, and free at ₹500 or more. The result is shared with Luvia and stored with this cart for up to 30 days. This does not verify your address or guarantee delivery availability.</p>
     </details>
     {showEditor && draft.trim() !== (cart.deliveryPinCode ?? '') && <p className="mt-1 text-xs">Unsaved pincode changes are not shared.</p>}
     {error && <p role="alert" className="mt-2 text-red-700">{error}</p>}

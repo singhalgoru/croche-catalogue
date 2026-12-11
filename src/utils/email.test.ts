@@ -66,8 +66,8 @@ describe('getCartEmailLink', () => {
       getCartEmailLink(buildCart([buildItem({ unitPrice: 300, quantity: 1 })])),
     );
     expect(body).toContain('ITEMS SUBTOTAL : ₹300');
-    expect(body).toContain('INDICATIVE SHIPPING : ₹100');
-    expect(body).toContain('ESTIMATED TOTAL : ₹400 (shipping indicative)');
+    expect(body).toContain('SHIPPING       : ₹100 (flat below ₹500)');
+    expect(body).toContain('ESTIMATED TOTAL : ₹400');
   });
 
   it('links each item to its catalogue page, where the photo is shown', () => {

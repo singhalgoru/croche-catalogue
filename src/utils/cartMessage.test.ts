@@ -56,13 +56,13 @@ describe('getCartTotals', () => {
     });
   });
 
-  it('uses a current Shiprocket estimate instead of the flat fee and labels it', () => {
+  it('uses a flat shipping fee regardless of the current Shiprocket estimate', () => {
     const estimate = { provider: 'shiprocket' as const, currency: 'INR' as const, minCharge: 61, maxCharge: 90,
       minDays: 3, maxDays: 5, weightGrams: 500, itemCount: 1, checkedAt: '2026-01-01T00:00:00.000Z' };
-    const cart = { ...buildCart([buildItem({ unitPrice: 300, quantity: 1 })]), deliveryPinCode: '110001', deliveryEstimate: estimate };
-    expect(getCartTotals(cart)).toMatchObject({ shipping: 70, total: 370, shippingSource: 'estimate' });
-    expect(buildWhatsAppCartMessage(cart)).toContain('Approx. shipping to 110001');
-    expect(buildEmailCartBody(cart)).toContain('APPROX. SHIPPING (110001)');
+    const cart = { ...buildCart([buildItem({ unitPrice: 300, quantity: 1 })]), deliveryPinCode: '122001', deliveryEstimate: estimate };
+    expect(getCartTotals(cart)).toMatchObject({ shipping: 100, total: 400, shippingSource: 'flat' });
+    expect(buildWhatsAppCartMessage(cart)).toContain('Flat shipping: ₹100');
+    expect(buildEmailCartBody(cart)).toContain('SHIPPING       : ₹100 (flat below ₹500)');
     const changed = { ...cart, items: [buildItem({ unitPrice: 200, quantity: 2 })] };
     expect(getCartTotals(changed)).toMatchObject({ shipping: 100, shippingSource: 'flat' });
     expect(getCartTotals({ ...cart, deliveryPinCode: null })).toMatchObject({ shippingSource: 'flat' });
@@ -95,13 +95,13 @@ describe('buildWhatsAppCartMessage', () => {
     expect(message).toContain('Qty 2 × ₹500 = ₹1,000');
   });
 
-  it('shows an indicative shipping charge separately below the free-shipping threshold', () => {
+  it('shows the flat shipping charge separately below the free-shipping threshold', () => {
     const message = buildWhatsAppCartMessage(
       buildCart([buildItem({ unitPrice: 300, quantity: 1 })]),
     );
     expect(message).toContain('*Items subtotal: ₹300*');
-    expect(message).toContain('*Indicative shipping: ₹100*');
-    expect(message).toContain('*Estimated total: ₹400 (shipping indicative)*');
+    expect(message).toContain('*Flat shipping: ₹100*');
+    expect(message).toContain('*Total: ₹400*');
   });
 
   it('puts a product link first so WhatsApp previews the product photo', () => {
@@ -144,19 +144,19 @@ describe('coupon discount', () => {
       welcomeCouponCode: coupon.code, coupon };
     expect(getCartTotals(cart)).toMatchObject(expected);
     if (expected.shipping) {
-      expect(buildWhatsAppCartMessage(cart)).toContain('Indicative shipping: ₹100');
-      expect(buildEmailCartBody(cart)).toContain('INDICATIVE SHIPPING : ₹100');
+      expect(buildWhatsAppCartMessage(cart)).toContain('Flat shipping: ₹100');
+      expect(buildEmailCartBody(cart)).toContain('SHIPPING       : ₹100 (flat below ₹500)');
     } else {
       expect(buildWhatsAppCartMessage(cart)).toContain('Free (orders ₹500+ after coupon discounts)');
     }
   });
-  it('uses the courier estimate when a coupon removes free-shipping eligibility', () => {
+  it('uses flat shipping when a coupon removes free-shipping eligibility', () => {
     const cart = { ...buildCart([buildItem({ unitPrice: 500, quantity: 1 })]),
       coupon, deliveryPinCode: '110001',
       deliveryEstimate: { provider: 'shiprocket' as const, currency: 'INR' as const,
         minCharge: 61, maxCharge: 90, minDays: 3, maxDays: 5, weightGrams: 500,
         itemCount: 1, checkedAt: '2026-01-01T00:00:00.000Z' } };
-    expect(getCartTotals(cart)).toMatchObject({ discount: 50, shipping: 70, shippingSource: 'estimate', total: 520 });
+    expect(getCartTotals(cart)).toMatchObject({ discount: 50, shipping: 100, shippingSource: 'flat', total: 550 });
     expect(getCartTotals({ ...cart, coupon: null })).toMatchObject({ discount: 0, shipping: 0, total: 500 });
   });
   it('applies the capped percentage once the minimum is met', () => {

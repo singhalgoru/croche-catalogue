@@ -8,7 +8,7 @@ export const getProductDeliveryBullets = (quoteUrl?: string): ProductDisclosureB
     text: 'India orders dispatch within 5 days of receipt, or earlier. Dispatch means courier handoff; delivery time after dispatch depends on the destination.',
   },
   {
-    text: 'Shipping is free when the items subtotal after coupon discounts is at least ₹500. Below ₹500, the saved courier estimate rounded up to the next ₹10 applies, or ₹100 if no current estimate is available. Review the charge at checkout.',
+    text: 'Shipping is free when the items subtotal after coupon discounts is at least ₹500. Below ₹500, a flat ₹100 shipping charge applies. Review the charge at checkout.',
   },
   {
     text: 'For international orders, share your destination country, postal code, product links and quantity. Availability, payment, shipping, tracking and estimated timelines are confirmed before payment; India shipping offers do not apply.',
