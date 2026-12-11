@@ -94,9 +94,11 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
           }`}>
           <input type="radio" name="payment-gateway" value={option} checked={activeProvider === option}
             onChange={() => setProvider(option)} className="h-5 w-5 shrink-0 accent-cocoa" />
-          {option !== 'ccavenue' && <img src={`${import.meta.env.BASE_URL}images/payments/${option}.svg`} alt=""
-            aria-hidden="true" className="h-6 w-20 shrink-0 object-contain object-left" />}
-          <span className="min-w-0 text-sm font-semibold text-cocoa">{providerNames[option]}</span>
+          {option !== 'ccavenue' && <img src={`${import.meta.env.BASE_URL}images/payments/${option}.svg`} alt={providerNames[option]}
+            className="h-6 w-20 shrink-0 object-contain object-left" />}
+          <span aria-hidden={option !== 'ccavenue' ? 'true' : undefined} className="min-w-0 text-sm font-semibold text-cocoa">
+            {providerNames[option]}
+          </span>
           {activeProvider === option && <span aria-hidden="true" className="ml-auto shrink-0 text-xs font-semibold text-green-800">Selected</span>}
         </label>)}
       </div>
