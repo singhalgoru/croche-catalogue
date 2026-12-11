@@ -39,3 +39,52 @@ jobs:
           done
           "${db[@]}" < supabase/migrations/20261211120000_easebuzz_cancelled_retry.sql
           "${db[@]}" < supabase/tests/easebuzz_cancelled_retry.sql
+      - name: Test concurrent replacement requests
+        run: |
+          set -euo pipefail
+          db=(docker exec -i -e PGPASSWORD=postgres retry-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1)
+          sed -n '1,21p' supabase/tests/easebuzz_cancelled_retry.sql | sed 's/create temporary table retry_fixture/create table public.retry_fixture/' > setup.sql
+          cat >> setup.sql <<'SQL'
+          do $$
+          declare f record; original public.payment_orders;
+          begin
+            select * into f from public.retry_fixture;
+            original := public.prepare_easebuzz_live_checkout(f.cart_id, f.owner_id, f.original_request);
+            original := public.claim_easebuzz_live_checkout(original.id);
+            perform public.register_easebuzz_live_checkout(original.id);
+          end $$;
+          reset role;
+          commit;
+          SQL
+          "${db[@]}" < setup.sql
+          cat > replace.sql <<'SQL'
+          begin;
+          select set_config('request.jwt.claims','{"role":"service_role"}',true);
+          set local role service_role;
+          select (public.replace_cancelled_easebuzz_checkout(f.cart_id, f.owner_id, f.original_request,
+            gen_random_uuid(), o.easebuzz_txnid)).id
+          from public.retry_fixture f join public.payment_orders o on o.request_key = f.original_request;
+          select pg_sleep(8);
+          commit;
+          SQL
+          docker exec -i -e PGPASSWORD=postgres -e PGAPPNAME=retry-first retry-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < replace.sql > first.log 2>&1 &
+          first=$!
+          for i in $(seq 1 50); do
+            sleeping="$("${db[@]}" -Atc "select count(*) from pg_stat_activity where application_name='retry-first' and wait_event='PgSleep'")"
+            if [ "$sleeping" = 1 ]; then break; fi
+            sleep .1
+          done
+          test "$sleeping" = 1
+          docker exec -i -e PGPASSWORD=postgres -e PGAPPNAME=retry-second retry-db psql -h 127.0.0.1 -U supabase_admin -d postgres -X -q -v ON_ERROR_STOP=1 < replace.sql > second.log 2>&1 &
+          second=$!
+          for i in $(seq 1 50); do
+            blocked="$("${db[@]}" -Atc "select count(*) from pg_stat_activity where application_name='retry-second' and wait_event_type='Lock'")"
+            if [ "$blocked" = 1 ]; then break; fi
+            sleep .1
+          done
+          test "$blocked" = 1
+          wait "$first"
+          if wait "$second"; then echo 'FAIL: concurrent second replacement succeeded'; exit 1; fi
+          grep -q 'Previous checkout already has a replacement' second.log
+          count="$("${db[@]}" -Atc "select count(*) from public.payment_orders o join public.payment_orders p on o.easebuzz_previous_order_id=p.id join public.retry_fixture f on p.request_key=f.original_request")"
+          test "$count" = 1
