@@ -174,34 +174,42 @@ it('audits a fresh download request without automatically fetching or previewing
     expect(screen.queryByAltText('Private artisan identity document')).toBeNull();
   } finally { click.mockRestore(); }
 });
-it.each(['Trial', 'Approved'])('blocks %s for new artisans until provider and live checks complete', async status => {
+it.each(['Trial', 'Approved'])('blocks %s for new artisans until the live video review is complete', async status => {
   list.mockResolvedValue({ applications: [{ ...application, identity_verification_required: true }], total: 1 });
   render(<ArtisanManager />);
-  expect(await screen.findByText('Identity verification: Pending')).toBeTruthy();
+  expect(await screen.findByText('Manual video ID review: Pending')).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Review Sample Maker' }));
   fireEvent.change(screen.getByLabelText('Application status'), { target: { value: status } });
   fireEvent.submit(screen.getByRole('form', { name: 'Review artisan' }));
   expect(await screen.findByRole('alert')).toHaveProperty('textContent',
-    'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.');
+    'Complete the consented live video ID review before starting Trial or approving this artisan.');
   expect(update).not.toHaveBeenCalled();
   expect(requestPaymentDetails).not.toHaveBeenCalled();
 });
-it('records a consented live review only after provider verification without marking an upload as verification', async () => {
-  const providerVerified = { ...application, identity_verification_required: true,
-    identity_provider: 'test-provider', identity_verified_at: '2026-12-11T00:00:00Z' };
-  list.mockResolvedValue({ applications: [providerVerified], total: 1 });
-  confirmLive.mockResolvedValue({ ...providerVerified, version: 2, identity_live_reviewed_at: '2026-12-11T01:00:00Z' });
+it('records a manual video review without a provider and allows approval', async () => {
+  const withId = { ...application, identity_verification_required: true, identity_type: 'masked_aadhaar',
+    identity_expires_at: new Date(Date.now() + 86400000).toISOString() };
+  list.mockResolvedValue({ applications: [withId], total: 1 });
+  confirmLive.mockResolvedValue({ ...withId, version: 2, identity_live_reviewed_at: '2026-12-11T01:00:00Z' });
   render(<ArtisanManager />);
   fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
-  expect(screen.getByText('Document verification: Provider-confirmed (test-provider)')).toBeTruthy();
+  expect(screen.getByText('Document verification: Pending — a verification provider is not connected yet.')).toBeTruthy();
   const form = screen.getByRole('form', { name: 'Record live identity review' });
   fireEvent.click(within(form).getByRole('checkbox'));
   fireEvent.submit(form);
-  await waitFor(() => expect(confirmLive).toHaveBeenCalledWith(providerVerified, true));
+  await waitFor(() => expect(confirmLive).toHaveBeenCalledWith(withId, true));
   await waitFor(() => expect(screen.queryByRole('form', { name: 'Record live identity review' })).toBeNull());
   fireEvent.change(screen.getByLabelText('Application status'), { target: { value: 'Approved' } });
   fireEvent.submit(screen.getByRole('form', { name: 'Review artisan' }));
   await waitFor(() => expect(update).toHaveBeenCalledWith(expect.objectContaining({ identity_live_reviewed_at: '2026-12-11T01:00:00Z' }), 'Approved', '', ''));
+});
+it('does not offer manual review without a current ID', async () => {
+  list.mockResolvedValue({ applications: [{ ...application, identity_verification_required: true,
+    identity_type: 'masked_aadhaar', identity_expires_at: '2020-01-01T00:00:00Z' }], total: 1 });
+  render(<ArtisanManager />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
+  expect(screen.queryByRole('form', { name: 'Record live identity review' })).toBeNull();
+  expect(confirmLive).not.toHaveBeenCalled();
 });
 it('shows expired ID status and prevents download while allowing a fresh upload', async () => {
   list.mockResolvedValue({ applications: [{ ...application, identity_type: 'alternative_id', identity_expires_at: '2020-01-01T00:00:00Z' }], total: 1 });

@@ -54,6 +54,7 @@ it('switches languages without changing answers and submits original Hindi with 
   expect(await screen.findByRole('region', { name: 'आवेदन की पुष्टि' })).toBeTruthy();
   expect(submit.mock.calls[0][0]).toMatchObject({ fullName: 'परीक्षण कारीगर', email: 'maker@example.test', address: 'परीक्षण गली', language: 'हिन्दी, शाम को', skills: 'फूल और अमिगुरुमी खिलौने' });
   expect(screen.getByRole('link', { name: 'WhatsApp पर काम का वीडियो साझा करें' })).toBeTruthy();
+  expect(screen.getByRole('link', { name: 'WhatsApp पर पहचान समीक्षा तय करें' })).toBeTruthy();
 });
 it('provides hover and accessible mobile guidance without changing field labels or requirements', async () => {
   render(<ArtisanApplicationForm />);
@@ -75,6 +76,7 @@ it('requires a valid invitation and displays no application for unavailable link
   expect(screen.getByRole('status').textContent).toContain('Applications are by invitation');
   expect(check).not.toHaveBeenCalled();
   expect(screen.queryByRole('link', { name: 'Share work video on WhatsApp' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Arrange ID review on WhatsApp' })).toBeNull();
 });
 it.each(['unavailable', 'submitted'])('does not expose the form for %s invitations', async status => {
   check.mockResolvedValue(status); render(<ArtisanApplicationForm />);
@@ -110,6 +112,7 @@ it('preserves details and request ID on a failed submission, then confirms persi
   expect((await screen.findByRole('alert')).textContent).toBe('Connection interrupted');
   expect(screen.getByLabelText(/Full name/)).toHaveProperty('value', 'Sample fullName');
   expect(screen.queryByRole('link', { name: 'Share work video on WhatsApp' })).toBeNull();
+  expect(screen.queryByRole('link', { name: 'Arrange ID review on WhatsApp' })).toBeNull();
   fireEvent.submit(form);
   expect((await screen.findByRole('status')).textContent).toContain('saved-reference');
   expect(screen.getByText(/Luvia will email you about the review decision/)).toBeTruthy();
@@ -129,6 +132,12 @@ it('preserves details and request ID on a failed submission, then confirms persi
   expect(link.getAttribute('rel')).toBe('noopener noreferrer');
   expect(screen.getByText(/A video is not required/).textContent).toContain('not publish it without separate permission');
   expect(screen.getByText(/Attach your video in WhatsApp/)).toBeTruthy();
+  const callUrl = new URL(screen.getByRole('link', { name: 'Arrange ID review on WhatsApp' }).getAttribute('href')!);
+  expect(callUrl.pathname).toBe('/919205907350');
+  expect(callUrl.searchParams.get('text')).toContain('Application reference: saved-reference');
+  expect(callUrl.href).not.toContain(token);
+  expect(callUrl.searchParams.get('text')).not.toContain('Sample fullName');
+  expect(screen.getByText(/the call is not booked automatically/)).toBeTruthy();
 });
 it('keeps the profile photo separate from ID, requires consent and reuses prepared bytes on retry', async () => {
   const photo = { contentType: 'image/webp', data: 'fixture', consent: true, consentVersion: '2026-10-30.1' };

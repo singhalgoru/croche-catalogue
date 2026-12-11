@@ -209,7 +209,7 @@ export async function saveArtisanIdentity(
   return data;
 }
 export async function confirmArtisanLiveIdentityReview(application: ArtisanApplication, confirmed: boolean): Promise<ArtisanApplication> {
-  if (!confirmed) throw new Error('Confirm a consented live video or in-person identity review.');
+  if (!confirmed) throw new Error('Confirm the consented live video ID review.');
   const db = await client();
   const { data, error } = await db.rpc('confirm_artisan_live_identity_review', {
     application_id: application.id, expected_version: application.version, confirmed,

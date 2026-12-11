@@ -19,8 +19,8 @@ as $$
 begin
   if new.identity_verification_required and new.status in ('Trial','Approved')
     and (tg_op = 'INSERT' or new.status is distinct from old.status)
-    and (new.identity_verified_at is null or new.identity_live_reviewed_at is null) then
-    raise exception 'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.';
+    and new.identity_live_reviewed_at is null then
+    raise exception 'Complete the consented live video ID review before starting Trial or approving this artisan.';
   end if;
   return new;
 end;
@@ -53,18 +53,21 @@ as $$
 declare saved public.artisan_applications;
 begin
   if not public.is_catalogue_admin() then raise exception 'Verified admin access required.'; end if;
-  if confirmed is distinct from true then raise exception 'Confirm a consented live video or in-person identity review.'; end if;
+  if confirmed is distinct from true then raise exception 'Confirm the consented live video ID review.'; end if;
   select * into saved from public.artisan_applications a where a.id=application_id for update;
   if not found or saved.version is distinct from expected_version then
     raise exception 'Application changed. Refresh before recording the live review.';
   end if;
-  if saved.identity_verified_at is null then raise exception 'Provider identity verification must complete before recording the live review.'; end if;
   if saved.identity_live_reviewed_at is not null then raise exception 'A live identity review is already recorded.'; end if;
+  if not exists(select 1 from public.artisan_identity_documents d
+    where d.application_id=confirm_artisan_live_identity_review.application_id and d.expires_at>now()) then
+    raise exception 'A current uploaded ID is required before recording the live video review.';
+  end if;
   update public.artisan_applications a
   set identity_live_reviewed_at=now(),identity_live_reviewed_by=auth.uid(),version=version+1,updated_at=now()
   where a.id=application_id returning * into saved;
   insert into public.artisan_application_history(application_id,actor_id,action,old_status,new_status)
-  values(application_id,auth.uid(),'Live identity review completed with artisan consent',saved.status,saved.status);
+  values(application_id,auth.uid(),'Live video ID review completed with artisan consent',saved.status,saved.status);
   return to_jsonb(saved)-'user_id';
 end;
 $$;

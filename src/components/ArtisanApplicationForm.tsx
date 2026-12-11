@@ -54,6 +54,16 @@ export default function ArtisanApplicationForm() {
     <h2 className="font-heading text-2xl font-bold" tabIndex={-1} ref={focusConfirmation}>{t('Thank you for introducing yourself')}</h2>
     <p role="status">{t('Your application has been saved. Your reference is')} <strong className="break-all">{receipt}</strong>.</p>
     <p>{t('Your application is already saved. Luvia will email you about the review decision or any information needed. Check your inbox and spam folder. Work is not guaranteed.')}</p>
+    <section aria-labelledby="artisan-id-call-heading" className="space-y-3 rounded-xl bg-cream p-4">
+      <h3 id="artisan-id-call-heading" className="font-semibold">{t('Arrange your identity review video call')}</h3>
+      <p>{t('Contact Luvia on WhatsApp to arrange a video call. With your consent, show the same masked government ID you uploaded so an authorised admin can compare it with you and your photo. This manual review does not authenticate the document. Never show a full Aadhaar number or OTP, or send an ID photo in WhatsApp messages.')}</p>
+      <a href={`https://wa.me/${getWhatsAppNumber()}?text=${encodeURIComponent(`Hi Luvia, I have submitted my artisan application.\nApplication reference: ${receipt}\nI would like to arrange a video call for my identity review.`)}`}
+        target="_blank" rel="noopener noreferrer"
+        className="inline-flex min-h-11 items-center justify-center rounded-full bg-cocoa px-5 py-3 font-semibold text-cream">
+        {t('Arrange ID review on WhatsApp')}
+      </a>
+      <p className="text-sm">{t('This opens a message draft. Press Send in WhatsApp; the call is not booked automatically.')}</p>
+    </section>
     <section aria-labelledby="artisan-work-video-heading" className="space-y-3 rounded-xl bg-cream p-4">
       <h3 id="artisan-work-video-heading" className="font-semibold">{t('Show us your craft (optional)')}</h3>
       <p>{t('If possible, send a short 30-60 second video of your own crochet or handmade work on WhatsApp. Show a finished piece or a few stitches being made; there is no need to show your face.')}</p>
@@ -172,6 +182,7 @@ export default function ArtisanApplicationForm() {
       <section aria-labelledby="artisan-id-heading" className="space-y-3 rounded-xl bg-cream p-4 text-sm sm:col-span-2">
         <h2 id="artisan-id-heading" className="font-semibold">{t('One government identity document (required)')}</h2>
         <p>{t('Upload one masked government ID photo for private manual review. You may use a masked Aadhaar or an alternative government ID; Aadhaar specifically is not mandatory.')}</p>
+        <p>{t('After submitting, arrange a video call with Luvia on WhatsApp and show the same masked ID with your consent. The review is required before a trial or approval; uploading alone does not verify your identity.')}</p>
         <p>{t('Before uploading, permanently cover the first 8 Aadhaar digits, QR/barcodes, address and unrelated details. Leave only your name, photo and last 4 digits visible. For other IDs, cover the document number except its last 4 digits and unrelated details. The website does not automatically mask or verify your ID. Never provide an OTP or full Aadhaar number.')}</p>
         <label className="block">{t('ID type')}<select value={identityType} onChange={event => {
           if (event.target.value === 'masked_aadhaar' || event.target.value === 'alternative_id') {

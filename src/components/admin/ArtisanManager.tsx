@@ -95,11 +95,11 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
       <p className="font-semibold">ID status: {identityStatus(application)}</p>
       <div className="space-y-2 rounded-lg bg-cream p-3" aria-label="Identity verification steps">
         <p>Document verification: {application.identity_verified_at ? `Provider-confirmed${application.identity_provider ? ` (${application.identity_provider})` : ''}` : 'Pending — a verification provider is not connected yet.'}</p>
-        <p>Live identity review: {application.identity_live_reviewed_at ? `Recorded ${new Date(application.identity_live_reviewed_at).toLocaleString('en-IN')}` : 'Not completed'}</p>
+        <p>Manual video ID review: {application.identity_live_reviewed_at ? `Recorded ${new Date(application.identity_live_reviewed_at).toLocaleString('en-IN')} (not provider-verified)` : 'Not completed'}</p>
         <p>{application.identity_verification_required
-          ? 'Provider-confirmed identity and a consented live video or in-person review are required before Trial or Approved. Uploading an ID does not complete verification.'
+          ? 'A consented live video ID review is required before Trial or Approved. Uploading an ID alone does not complete the review; a manual check does not prove document authenticity.'
           : 'Existing artisan: the new Trial/Approved verification gate is not applied retroactively.'}</p>
-        {application.identity_verified_at && !application.identity_live_reviewed_at && <form aria-label="Record live identity review" onSubmit={event => {
+        {!application.identity_live_reviewed_at && identityAvailable && <form aria-label="Record live identity review" onSubmit={event => {
           event.preventDefault(); setBusy(true); setError('');
           void confirmArtisanLiveIdentityReview(application, liveReviewConfirmed)
             .then(saved => { onUpdated(saved); setLiveReviewConfirmed(false); setHistoryKey(value => value + 1); })
@@ -108,7 +108,7 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
         }}>
           <label className="flex items-start gap-3"><input type="checkbox" required disabled={busy} checked={liveReviewConfirmed}
             onChange={event => setLiveReviewConfirmed(event.target.checked)} />
-            I completed a live video or in-person identity review with the artisan’s consent and confirmed the person matches their verified identity.</label>
+            With the artisan’s consent, I completed a live video call, saw their ID, and compared the person and ID with the uploaded masked ID. I understand this is a manual review, not provider authentication.</label>
           <button type="submit" disabled={busy} className="mt-2 min-h-11 underline">Record live identity review</button>
         </form>}
       </div>
@@ -196,8 +196,8 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
       void (async () => {
         if (application.identity_verification_required && status !== application.status
           && (status === 'Trial' || status === 'Approved')
-          && (!application.identity_verified_at || !application.identity_live_reviewed_at)) {
-          throw new Error('Complete provider identity verification and a live identity review before starting Trial or approving this artisan.');
+          && !application.identity_live_reviewed_at) {
+          throw new Error('Complete the consented live video ID review before starting Trial or approving this artisan.');
         }
         if (status === 'Trial' && application.status !== 'Trial') {
           const payment = await paymentStatus(application.id);
@@ -398,7 +398,7 @@ export default function ArtisanManager() {
           <p className="mt-1 line-clamp-2 break-words text-sm">{application.details.skills}</p>
           <p className="text-sm">Skill rating: {application.skill_rating ? `${application.skill_rating}/5` : 'Not rated'}</p>
           <p className="mt-2 text-sm font-semibold">National / government ID: {identityStatus(application)}</p>
-          {application.identity_verification_required && <p className="text-sm">Identity verification: {application.identity_verified_at && application.identity_live_reviewed_at ? 'Completed' : 'Pending'}</p>}
+          {application.identity_verification_required && <p className="text-sm">Manual video ID review: {application.identity_live_reviewed_at ? 'Completed (not provider-verified)' : 'Pending'}</p>}
           {application.capabilities && <p className="mt-1 line-clamp-2 break-words text-sm">Can create: {application.capabilities}</p>}
           <button onClick={() => { setMessage(''); setSelected(application); }} className="mt-2 min-h-11 underline">Review {application.details.fullName}</button>
           <button type="button" onClick={() => setPaymentArtisan({ id: application.id, name: application.details.fullName })}

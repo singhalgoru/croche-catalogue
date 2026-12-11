@@ -218,6 +218,10 @@ test(`invited artisan applies privately with a required ID${withIdentity ? ' and
   expect(videoUrl.origin).toBe('https://wa.me');
   expect(videoUrl.searchParams.get('text')).toContain(`Application reference: ${submissions[0].request_id}`);
   expect(videoUrl.href).not.toContain(token);
+  const callUrl = new URL((await page.getByRole('link', { name: 'Arrange ID review on WhatsApp' }).getAttribute('href'))!);
+  expect(callUrl.searchParams.get('text')).toContain(`Application reference: ${submissions[0].request_id}`);
+  expect(callUrl.href).not.toContain(token);
+  await expect(page.getByText(/the call is not booked automatically/)).toBeVisible();
   await expect(page.getByText(/A video is not required/)).toBeVisible();
   expect(submissions[0]).toMatchObject({ invitation_token: token, applicant_email: 'maker@example.test', privacy_version: '2026-11-01.1',
     dispatch_terms_version: '2026-10-29.1', identity_document:
@@ -278,6 +282,7 @@ test('Hindi form preserves original answers across language switches and submiss
     city: 'गुरुग्राम', state: 'हरियाणा', language: 'हिन्दी, शाम को', skills: 'फूल और अमिगुरुमी खिलौने',
     availability: 'हर सप्ताह 5 घंटे' }, applicant_email: 'maker@example.test', privacy_version: '2026-11-01.1' });
   await expect(page.getByRole('link', { name: 'WhatsApp पर काम का वीडियो साझा करें' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'WhatsApp पर पहचान समीक्षा तय करें' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
 

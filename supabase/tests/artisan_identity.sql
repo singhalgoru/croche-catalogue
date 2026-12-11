@@ -79,6 +79,12 @@ do $$ declare f record; bad_document jsonb; begin
   exception when raise_exception then
     if sqlerrm <> 'Verified admin access required.' then raise; end if;
   end;
+  begin
+    perform public.confirm_artisan_live_identity_review(f.application_id,1,true);
+    raise exception 'FAIL: applicant can record live review.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
 end $$;
 reset role;
 do $$ begin
@@ -124,6 +130,12 @@ do $$ begin
   begin
     perform public.download_artisan_identity_document((select application_id from identity_fixture));
     raise exception 'FAIL: password-only admin can download ID.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
+  begin
+    perform public.confirm_artisan_live_identity_review((select application_id from identity_fixture),1,true);
+    raise exception 'FAIL: password-only admin can record live review.';
   exception when raise_exception then
     if sqlerrm <> 'Verified admin access required.' then raise; end if;
   end;
@@ -227,20 +239,12 @@ do $$ declare f record; target text; begin
       update public.artisan_applications set status=target where id=f.application_id;
       raise exception 'FAIL: unverified artisan can start work.';
     exception when raise_exception then
-      if sqlerrm <> 'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.' then raise; end if;
+      if sqlerrm <> 'Complete the consented live video ID review before starting Trial or approving this artisan.' then raise; end if;
     end;
   end loop;
   update public.artisan_applications set identity_verification_required=false where id=f.application_id;
   update public.artisan_applications set status='Approved' where id=f.application_id;
   update public.artisan_applications set status='New',identity_verification_required=true where id=f.application_id;
-  update public.artisan_applications set identity_live_reviewed_at=now() where id=f.application_id;
-  begin
-    update public.artisan_applications set status='Approved' where id=f.application_id;
-    raise exception 'FAIL: live review alone bypasses provider verification.';
-  exception when raise_exception then
-    if sqlerrm <> 'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.' then raise; end if;
-  end;
-  update public.artisan_applications set identity_live_reviewed_at=null where id=f.application_id;
 end $$;
 set local role authenticated;
 do $$ declare f record; begin
@@ -252,9 +256,9 @@ do $$ declare f record; begin
   end;
   begin
     perform public.confirm_artisan_live_identity_review(f.application_id,5,true);
-    raise exception 'FAIL: live review recorded without provider result.';
+    raise exception 'FAIL: live review recorded without a current ID.';
   exception when raise_exception then
-    if sqlerrm <> 'Provider identity verification must complete before recording the live review.' then raise; end if;
+    if sqlerrm <> 'A current uploaded ID is required before recording the live video review.' then raise; end if;
   end;
 end $$;
 reset role;
@@ -265,7 +269,7 @@ do $$ begin
     update public.artisan_applications set status='Approved' where id=(select application_id from identity_fixture);
     raise exception 'FAIL: provider result alone bypasses live review.';
   exception when raise_exception then
-    if sqlerrm <> 'Complete provider identity verification and a live identity review before starting Trial or approving this artisan.' then raise; end if;
+    if sqlerrm <> 'Complete the consented live video ID review before starting Trial or approving this artisan.' then raise; end if;
   end;
 end $$;
 set local role authenticated;
@@ -281,27 +285,54 @@ do $$ declare f record; saved jsonb; begin
     perform public.confirm_artisan_live_identity_review(f.application_id,5,false);
     raise exception 'FAIL: live review recorded without consent confirmation.';
   exception when raise_exception then
-    if sqlerrm <> 'Confirm a consented live video or in-person identity review.' then raise; end if;
+    if sqlerrm <> 'Confirm the consented live video ID review.' then raise; end if;
   end;
-  saved:=public.confirm_artisan_live_identity_review(f.application_id,5,true);
-  if saved->>'identity_live_reviewed_at' is null or (saved->>'version')::integer<>6 then
+  saved:=public.save_artisan_identity_document(f.application_id,5,f.document,true);
+  if saved->>'identity_verified_at' is not null then
+    raise exception 'FAIL: replacing ID did not invalidate provider metadata.';
+  end if;
+  saved:=public.confirm_artisan_live_identity_review(f.application_id,6,true);
+  if saved->>'identity_live_reviewed_at' is null or saved->>'identity_verified_at' is not null
+    or (saved->>'version')::integer<>7 then
     raise exception 'FAIL: live review not persisted.';
   end if;
+  if not exists(select 1 from public.artisan_application_history where application_id=f.application_id
+    and action='Live video ID review completed with artisan consent') then
+    raise exception 'FAIL: live video review not audited.';
+  end if;
+  begin
+    perform public.confirm_artisan_live_identity_review(f.application_id,7,true);
+    raise exception 'FAIL: duplicate live review accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'A live identity review is already recorded.' then raise; end if;
+  end;
 end $$;
 reset role;
 update public.artisan_applications set status='Approved' where id=(select application_id from identity_fixture);
 update public.artisan_applications set status='New' where id=(select application_id from identity_fixture);
 set local role authenticated;
+do $$ declare f record; begin
+  select * into f from identity_fixture;
+  perform public.remove_artisan_identity_document(f.application_id,7);
+end $$;
+reset role;
+do $$ declare f record; begin
+  select * into f from identity_fixture;
+  if not exists(select 1 from public.artisan_applications where id=f.application_id and identity_live_reviewed_at is not null) then
+    raise exception 'FAIL: ID removal erased completed review.';
+  end if;
+end $$;
+set local role authenticated;
 do $$ declare f record; saved jsonb; begin
   select * into f from identity_fixture;
-  saved:=public.save_artisan_identity_document(f.application_id,6,f.document,true);
+  saved:=public.save_artisan_identity_document(f.application_id,8,f.document,true);
   if saved->>'identity_verified_at' is not null or saved->>'identity_provider' is not null
     or saved->>'identity_provider_reference' is not null or saved->>'identity_live_reviewed_at' is not null
     or saved->>'identity_live_reviewed_by' is not null then
     raise exception 'FAIL: replacement ID inherits verification of a different document.';
   end if;
 end $$;
-select public.delete_artisan_application(application_id,7) from identity_fixture;
+select public.delete_artisan_application(application_id,9) from identity_fixture;
 reset role;
 do $$ begin
   if exists(select 1 from public.artisan_identity_documents where application_id=(select application_id from identity_fixture)) then
