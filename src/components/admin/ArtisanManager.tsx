@@ -393,10 +393,17 @@ export default function ArtisanManager() {
               </button>
             </div>
           </div>
+          <div className="mt-2 flex flex-wrap items-center gap-x-2">
+            <span className="text-sm font-semibold">Skill rating</span>
+            {application.skill_rating ? <span role="img" aria-label={`Skill rating: ${application.skill_rating} out of 5 stars`}
+              className="inline-flex items-center gap-2">
+              <span aria-hidden="true" className="text-xl tracking-wider text-amber-700">{'★'.repeat(application.skill_rating)}{'☆'.repeat(5 - application.skill_rating)}</span>
+              <span aria-hidden="true" className="text-sm font-bold tabular-nums">{application.skill_rating}/5</span>
+            </span> : <span className="text-sm">Not rated</span>}
+          </div>
           <p className="text-sm">{application.details.city}, {application.details.state}</p>
           <p className="break-words text-sm">Preferred language / contact time: {application.details.language || 'Not provided'}</p>
           <p className="mt-1 line-clamp-2 break-words text-sm">{application.details.skills}</p>
-          <p className="text-sm">Skill rating: {application.skill_rating ? `${application.skill_rating}/5` : 'Not rated'}</p>
           <p className="mt-2 text-sm font-semibold">National / government ID: {identityStatus(application)}</p>
           {application.identity_verification_required && <p className="text-sm">Manual video ID review: {application.identity_live_reviewed_at ? 'Completed (not provider-verified)' : 'Pending'}</p>}
           {application.capabilities && <p className="mt-1 line-clamp-2 break-words text-sm">Can create: {application.capabilities}</p>}

@@ -74,6 +74,19 @@ it('reports overview load errors and can retry without showing false zeroes', as
   fireEvent.click(within(section).getByRole('button', { name: 'Refresh overview' }));
   expect(await within(section).findByText('Total applications')).toBeTruthy();
 });
+it('shows prominent, accessible stars for rated artisans and distinguishes unrated artisans', async () => {
+  const rated = { ...application, skill_rating: 4 };
+  const unrated = { ...application, id: 'unrated', details: { ...application.details, fullName: 'Unrated Maker' }, skill_rating: null };
+  list.mockResolvedValue({ applications: [rated, unrated], total: 2 });
+  render(<ArtisanManager />);
+  const stars = await screen.findByRole('img', { name: 'Skill rating: 4 out of 5 stars' });
+  expect(stars.textContent).toContain('★★★★☆');
+  expect(stars.textContent).toContain('4/5');
+  const card = screen.getByRole('button', { name: 'Review Unrated Maker' }).closest('li');
+  expect(card).not.toBeNull();
+  expect(within(card!).getByText('Not rated')).toBeTruthy();
+  expect(within(card!).queryByRole('img')).toBeNull();
+});
 it('requests payment details instead of starting Trial and allows manual entry and confirmation', async () => {
   render(<ArtisanManager />);
   fireEvent.click(await screen.findByRole('button',{ name: 'Review Sample Maker' }));

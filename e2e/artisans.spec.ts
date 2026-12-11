@@ -418,6 +418,7 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   await page.getByRole('button', { name: 'Add comment', exact: true }).click();
   await expect(page.getByText('Paid trial stitches reviewed', { exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Back to applications' }).click();
+  await expect(page.getByRole('img', { name: 'Skill rating: 4 out of 5 stars' })).toBeVisible();
   await page.getByRole('button', { name: 'Payments for Sample Maker' }).click();
   await expect(page.getByRole('dialog', { name: 'Payments for Sample Maker' })).toBeVisible();
   await page.getByLabel('Amount paid (INR)').fill('125.50');
