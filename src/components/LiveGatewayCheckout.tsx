@@ -29,9 +29,10 @@ interface Props {
   confirmationRequest?: string;
   stickyActions?: boolean;
   onConfirmed?: (requestId: string | undefined, purchasedCart: Cart) => void;
+  onReturnToCart?: () => void;
 }
 
-export default function LiveGatewayCheckout({ cart, settings, disabled, confirmationOnly, confirmationRequest, stickyActions, onConfirmed }: Props) {
+export default function LiveGatewayCheckout({ cart, settings, disabled, confirmationOnly, confirmationRequest, stickyActions, onConfirmed, onReturnToCart }: Props) {
   const [provider, setProvider] = useState<LivePaymentProvider>(
     () => (['razorpay', 'cashfree', 'easebuzz', 'ccavenue'] as const).find(option => settings[option]) ?? 'razorpay',
   );
@@ -125,7 +126,7 @@ export default function LiveGatewayCheckout({ cart, settings, disabled, confirma
         stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed} />
       : <CCAvenueCheckout cart={cart} disabled={disabled} allowNewPayments={settings.ccavenue} recovery={recovery}
         confirmationOnly={confirmationOnly} confirmationRequest={confirmationRequest}
-        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed}
+        stickyActions={stickyActions} onAttempt={lockProvider} onConfirmed={onConfirmed} onReturnToCart={onReturnToCart}
         onReleased={() => { setLocked(false); setRecovery(null); setAttempt(value => value + 1); }} />}
   </>;
 }

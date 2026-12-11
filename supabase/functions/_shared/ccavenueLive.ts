@@ -39,7 +39,16 @@ export async function requestCCAvenueOrderStatus(
   const statuses = wrapper.getAll('status');
   const encrypted = wrapper.getAll('enc_response');
   if (statuses.length !== 1 || encrypted.length !== 1) throw new Error('Invalid CCAvenue status API response.');
-  if (statuses[0] !== '0') throw new Error('CCAvenue status API rejected the request.');
+  if (statuses[0] !== '0') {
+    const reason = encrypted[0].trim().toLowerCase().replace(/\.$/, '');
+    if (reason === 'you are not allowed to perform this operation') {
+      throw new Error('CCAvenue status API denied permission for this operation.');
+    }
+    if (reason === 'command is mandatory') {
+      throw new Error('CCAvenue status API did not accept the command parameter.');
+    }
+    throw new Error('CCAvenue status API rejected the request.');
+  }
   let decoded: unknown;
   try {
     decoded = JSON.parse(decryptCCAvenueResponse(encrypted[0], credentials.workingKey));

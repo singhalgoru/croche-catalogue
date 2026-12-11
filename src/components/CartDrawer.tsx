@@ -582,6 +582,7 @@ export default function CartDrawer({
             {liveCheckout !== null && checkoutCart && gatewaySettings && !paymentOptionsAtTop && <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
                 stickyActions={isPage && (pageStep === 'review' || pageStep === 'confirmation')} confirmationOnly={pageStep === 'confirmation'}
                 confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
+                onReturnToCart={() => onNavigateStep?.('cart')}
                 disabled={paymentDisabled} />}
             {liveCheckout === false && pageStep !== 'confirmation' && <p role="status" className="mt-3 text-sm text-cocoa">
               Online payments are temporarily unavailable. Contact us on WhatsApp for help with payment and order confirmation.

@@ -18,10 +18,11 @@ interface Props {
   onAttempt: () => void;
   onConfirmed?: (requestId: string | undefined, purchasedCart: Cart) => void;
   onReleased?: () => void;
+  onReturnToCart?: () => void;
 }
 
 export default function CCAvenueCheckout({ cart, disabled, allowNewPayments, recovery, confirmationRequest,
-  confirmationOnly = false, stickyActions = false, onAttempt, onConfirmed, onReleased }: Props) {
+  confirmationOnly = false, stickyActions = false, onAttempt, onConfirmed, onReleased, onReturnToCart }: Props) {
   const [requestKey, setRequestKey] = useState(confirmationRequest ?? recovery?.requestKey ?? '');
   const [reference, setReference] = useState(recovery?.reference ?? '');
   const [status, setStatus] = useState(recovery?.status ?? '');
@@ -37,7 +38,7 @@ export default function CCAvenueCheckout({ cart, disabled, allowNewPayments, rec
   useEffect(() => { confirmedCallback.current = onConfirmed; }, [onConfirmed]);
 
   useEffect(() => {
-    if (!requestKey || status === 'paid' || busy) return;
+    if (!requestKey || status === 'paid' || status === 'cancelled' || busy) return;
     let active = true;
     let inFlight = false;
     const check = async () => {
@@ -132,10 +133,16 @@ export default function CCAvenueCheckout({ cart, disabled, allowNewPayments, rec
       <p className="text-xs text-cocoa/70">Pay securely online. Your order is confirmed only after payment verification.</p>
       {busy && <p role="status" className="mt-2 text-sm">Opening secure payment…</p>}
       {requestKey && !busy && <p role="status" className="mt-2 text-sm">
-        {reference && `Order ${reference}. `}Payment is not confirmed. If money was debited, contact Luvia before paying again.
+        {reference && `Order ${reference}. `}
+        {status === 'cancelled' && !error
+          ? 'CCAvenue confirmed this checkout closed without payment.'
+          : 'Payment is not confirmed. If money was debited, contact Luvia before paying again.'}
       </p>}
       {checking && <p className="mt-2 text-xs">Checking payment status…</p>}
       {error && <p role="alert" className="mt-2 text-sm text-red-700">{error}</p>}
+      {confirmationOnly && status === 'cancelled' && !error && onReturnToCart && <button type="button"
+        className="mt-3 min-h-11 w-full rounded-full bg-cocoa px-3 py-2 text-sm font-semibold text-white"
+        onClick={onReturnToCart}>Return to cart to try again</button>}
       {(requestKey || error || !allowNewPayments) && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)}
         target="_blank" rel="noopener noreferrer"
         className="mt-3 inline-flex min-h-11 items-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white">Get payment help on WhatsApp</a>}

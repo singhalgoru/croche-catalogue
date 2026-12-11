@@ -45,3 +45,20 @@ it('fails closed on malformed API replies and invalid order identifiers', async 
   fetchMock.mockResolvedValue(new Response('status=0&enc_response=invalid'));
   await expect(requestCCAvenueOrderStatus(credentials, orderId)).rejects.toThrow('decrypted');
 });
+
+it('reports known API rejection categories without exposing arbitrary provider responses', async () => {
+  const fetchMock = vi.fn();
+  vi.stubGlobal('fetch', fetchMock);
+  fetchMock.mockResolvedValue(new Response(new URLSearchParams({
+    status: '1', enc_response: 'You are not allowed to perform this operation',
+  }).toString()));
+  await expect(requestCCAvenueOrderStatus(credentials, orderId)).rejects.toThrow('denied permission');
+  fetchMock.mockResolvedValue(new Response(new URLSearchParams({
+    status: '1', enc_response: 'command is mandatory.',
+  }).toString()));
+  await expect(requestCCAvenueOrderStatus(credentials, orderId)).rejects.toThrow('command parameter');
+  fetchMock.mockResolvedValue(new Response(new URLSearchParams({
+    status: '1', enc_response: 'unknown sensitive provider response',
+  }).toString()));
+  await expect(requestCCAvenueOrderStatus(credentials, orderId)).rejects.toThrow('rejected the request');
+});

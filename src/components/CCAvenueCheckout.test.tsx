@@ -49,10 +49,31 @@ it('posts only the validated encrypted fields to the production billing page', a
 
 it('does not claim payment confirmation when the status API fails', async () => {
   mocks.check.mockRejectedValue(new Error('Status verification unavailable.'));
-  render(<CCAvenueCheckout cart={cart} disabled={false} allowNewPayments recovery={recovery} onAttempt={vi.fn()} />);
+  render(<CCAvenueCheckout cart={cart} disabled={false} allowNewPayments recovery={recovery} confirmationOnly
+    onAttempt={vi.fn()} onReturnToCart={vi.fn()} />);
   expect((await screen.findByRole('alert')).textContent).toContain('Status verification unavailable');
   expect(screen.queryByText(/Payment received/)).toBeNull();
   expect(screen.queryByRole('button', { name: 'Proceed to payment' })).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Return to cart to try again' })).toBeNull();
+});
+
+it('offers a return to the cart after a verified unsuccessful checkout on the confirmation page', async () => {
+  const returnToCart = vi.fn();
+  mocks.check.mockResolvedValue({ status: 'cancelled', reference: 'LUV-1' });
+  render(<CCAvenueCheckout cart={cart} disabled={false} allowNewPayments recovery={recovery} confirmationOnly
+    onAttempt={vi.fn()} onReturnToCart={returnToCart} />);
+  expect(await screen.findByText(/CCAvenue confirmed this checkout closed without payment/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Return to cart to try again' }));
+  expect(returnToCart).toHaveBeenCalledOnce();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('does not offer another payment when the existing checkout is still unconfirmed', async () => {
+  render(<CCAvenueCheckout cart={cart} disabled={false} allowNewPayments recovery={recovery} confirmationOnly
+    onAttempt={vi.fn()} onReturnToCart={vi.fn()} />);
+  await waitFor(() => expect(mocks.check).toHaveBeenCalled());
+  expect(screen.getByText(/Payment is not confirmed/)).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Return to cart to try again' })).toBeNull();
 });
 
 it('releases the checkout only after the provider reports a final unsuccessful status', async () => {
