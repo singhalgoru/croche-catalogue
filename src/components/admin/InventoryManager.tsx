@@ -180,14 +180,17 @@ export default function InventoryManager({ refreshKey, onChanged }: {
     <div className="mt-4 space-y-3">
       {sortedProducts.map(product => {
         const total = availableUnits(product);
-        return <details key={product.id} hidden={!visibleIds.has(product.id)} className="overflow-hidden rounded-xl border border-cocoa/15">
+        return <details key={product.id} hidden={!visibleIds.has(product.id)} className="group overflow-hidden rounded-xl border border-cocoa/15">
           <summary className="flex min-h-16 cursor-pointer items-center gap-3 px-4 py-3">
             {product.image && <img src={getProductImageUrl(product.image, 80)} alt="" className="h-12 w-12 shrink-0 rounded-lg object-cover" />}
             <span className="min-w-0 flex-1"><span className="block font-semibold text-cocoa">{product.name}</span>
               {!product.published && <span className="my-1 inline-block rounded-md bg-amber-100 px-2 py-0.5 text-xs font-bold text-amber-900">Hidden from shop</span>}
               <span className="block text-xs text-cocoa/70">{total} in stock · {product.variants.length} variant{product.variants.length === 1 ? '' : 's'}</span>
             </span>
-            <span aria-hidden="true" className="text-cocoa">⌄</span>
+            <span aria-hidden="true" className="text-xl text-cocoa">
+              <span className="group-open:hidden">+</span>
+              <span className="hidden group-open:inline">−</span>
+            </span>
           </summary>
           {product.variants.length
             ? product.variants.map(variant => <VariantInventoryRow key={variant.id} productName={product.name} variant={variant}

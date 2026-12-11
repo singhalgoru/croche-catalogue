@@ -166,11 +166,9 @@ export default function CategoryManager({ categories, onChanged }: Props) {
         </span>
         <span
           aria-hidden="true"
-          className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl text-cocoa transition-transform ${
-            isExpanded ? 'rotate-180' : ''
-          }`}
+          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl text-cocoa"
         >
-          ⌄
+          {isExpanded ? '−' : '+'}
         </span>
       </button>
 

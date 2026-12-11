@@ -60,11 +60,8 @@ export default function ProductDiscountManager({ refreshKey, onChanged }: {
     <button type="button" aria-expanded={expanded} aria-controls="product-discounts-panel"
       onClick={() => { if (!expanded) setLoading(true); setExpanded(value => !value); }} className="flex min-h-11 w-full items-center justify-between gap-4 text-left font-heading text-2xl font-bold">
       <span>Product discounts</span>
-      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20">
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2"
-          className={`h-5 w-5 transition-transform motion-reduce:transition-none ${expanded ? 'rotate-180' : ''}`}>
-          <path d="m6 9 6 6 6-6" />
-        </svg>
+      <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl">
+        {expanded ? '−' : '+'}
       </span>
     </button>
     <div id="product-discounts-panel" hidden={!expanded}>

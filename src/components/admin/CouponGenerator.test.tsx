@@ -26,11 +26,15 @@ const renderExpanded = () => {
 it('starts collapsed and preserves the form when toggled', () => {
   render(<CouponGenerator />);
   const toggle = screen.getByRole('button', { name: 'Generate discount coupons' });
+  const icon = toggle.querySelector('[aria-hidden="true"]');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(icon?.textContent).toBe('+');
   expect(screen.queryByRole('button', { name: 'Generate random coupon' })).toBeNull();
   fireEvent.click(toggle);
+  expect(icon?.textContent).toBe('−');
   fireEvent.change(screen.getByLabelText('Total coupon uses'), { target: { value: '5' } });
   fireEvent.click(toggle);
+  expect(icon?.textContent).toBe('+');
   expect(screen.queryByRole('button', { name: 'Generate random coupon' })).toBeNull();
   fireEvent.click(toggle);
   expect(screen.getByLabelText('Total coupon uses')).toHaveProperty('value', '5');

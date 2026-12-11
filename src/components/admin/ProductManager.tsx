@@ -438,12 +438,10 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
             </span>
           </span>
           <span
-            className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mustard/25 text-xl font-bold text-cocoa transition-transform ${
-              isExpanded ? 'rotate-180' : ''
-            }`}
+            className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-mustard/25 text-xl font-bold text-cocoa"
             aria-hidden="true"
           >
-            ⌄
+            {isExpanded ? '−' : '+'}
           </span>
         </button>
         {isExpanded && (

@@ -39,7 +39,7 @@ export default function CouponGenerator() {
         onClick={() => setIsExpanded(current => !current)}
         className="flex w-full items-center justify-between gap-4 text-left">
         <span className="font-heading text-xl font-bold">Generate discount coupons</span>
-        <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl transition-transform ${isExpanded ? 'rotate-180' : ''}`}>⌄</span>
+        <span aria-hidden="true" className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl">{isExpanded ? '−' : '+'}</span>
       </button>
       <div id="discount-coupon-content" hidden={!isExpanded}>
       <p className="mt-2 text-sm text-cocoa/70">Generate a random code to share with customers. Choose an exact expiry date/time and total usage limit. First-order-only codes require a verified email account.</p>

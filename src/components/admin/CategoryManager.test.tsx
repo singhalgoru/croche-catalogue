@@ -15,6 +15,20 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
+it('shows plus when collapsed and minus when expanded', () => {
+  render(<CategoryManager categories={[]} onChanged={vi.fn()} />);
+  const toggle = screen.getByRole('button', { name: /Manage categories/ });
+  const icon = toggle.querySelector('[aria-hidden="true"]');
+  expect(icon?.textContent).toBe('+');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  fireEvent.click(toggle);
+  expect(icon?.textContent).toBe('−');
+  expect(toggle.getAttribute('aria-expanded')).toBe('true');
+  fireEvent.click(toggle);
+  expect(icon?.textContent).toBe('+');
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+});
+
 it('shows sub-collections inside their parent category cards', () => {
   const categories = [
     { name: 'Hair', priority: 1, subcollections: [{ id: 'one', slug: 'roses', title: 'Roses', description: 'Roses', visible: true, productIds: ['p1'], coverImage: '', metaTitle: '', questions: [] }] },

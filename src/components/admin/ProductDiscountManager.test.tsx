@@ -37,19 +37,19 @@ it('searches names and categories without losing the selected offer or submittin
   expect(search).toHaveProperty('value', '');
   expect(screen.getByRole('option', { name: 'Rose - No discount' })).toBeTruthy();
 });
-it('rotates the decorative chevron as the panel opens and closes', async () => {
+it('shows plus when collapsed and minus when expanded', async () => {
   render(<ProductDiscountManager refreshKey={0} onChanged={vi.fn()} />);
   const toggle = screen.getByRole('button', { name: 'Product discounts' });
-  const arrow = toggle.querySelector('svg');
+  const icon = toggle.querySelector('[aria-hidden="true"]');
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(arrow?.getAttribute('class')).not.toContain('rotate-180');
+  expect(icon?.textContent).toBe('+');
   fireEvent.click(toggle);
   await screen.findByRole('option', { name: 'Rose - No discount' });
   expect(toggle.getAttribute('aria-expanded')).toBe('true');
-  expect(arrow?.getAttribute('class')).toContain('rotate-180');
+  expect(icon?.textContent).toBe('−');
   fireEvent.click(toggle);
   expect(toggle.getAttribute('aria-expanded')).toBe('false');
-  expect(arrow?.getAttribute('class')).not.toContain('rotate-180');
+  expect(icon?.textContent).toBe('+');
 });
 it('applies and removes a selected product offer', async () => {
   const changed = vi.fn().mockResolvedValue(undefined);
