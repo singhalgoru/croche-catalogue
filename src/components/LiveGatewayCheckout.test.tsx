@@ -13,8 +13,8 @@ vi.mock('./CashfreeCheckout', () => ({ default: ({ onAttempt, onReleased, recove
   <button onClick={onReleased}>Release Cashfree</button>
   {recovery && <span>Recovered {recovery.requestKey}</span>}
   {stickyActions && <span>Sticky actions</span>}</> }));
-vi.mock('./EasebuzzCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
-  <button onClick={onAttempt}>Open Easebuzz</button> }));
+vi.mock('./EasebuzzCheckout', () => ({ default: ({ onAttempt, recovery }: { onAttempt: () => void; recovery: { requestKey: string } | null }) =>
+  <><button onClick={onAttempt}>Open Easebuzz</button>{recovery && <span>Recovered {recovery.requestKey}</span>}</> }));
 vi.mock('./CCAvenueCheckout', () => ({ default: ({ onAttempt }: { onAttempt: () => void }) =>
   <button onClick={onAttempt}>Open CCAvenue</button> }));
 const cart: Cart = { id: 'cart', reference: 'CRT', status: 'active', updatedAt: '', expiresAt: '', whatsappStartedAt: null, items: [] };
@@ -90,6 +90,14 @@ it('does not use a different pending checkout for confirmation recovery', async 
   render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} confirmationOnly confirmationRequest="key" />);
   expect(await screen.findByRole('button', { name: 'Open Cashfree' })).toBeTruthy();
   expect(screen.queryByText('Recovered other')).toBeNull();
+});
+
+it('loads only the matching Easebuzz recovery on the confirmation page', async () => {
+  mocks.status.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', provider: 'easebuzz' });
+  mocks.recovery.mockResolvedValue({ requestKey: 'key', status: 'link_created', reference: 'LUV-1', cartMatches: true, provider: 'easebuzz' });
+  render(<LiveGatewayCheckout cart={cart} settings={settings} disabled={false} confirmationOnly confirmationRequest="key" />);
+  expect(await screen.findByText('Recovered key')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Open Easebuzz' })).toBeTruthy();
 });
 
 it('reloads recovery and unlocks new payment after an expired Cashfree checkout is released', async () => {

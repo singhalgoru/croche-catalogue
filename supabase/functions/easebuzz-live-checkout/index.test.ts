@@ -46,8 +46,9 @@ beforeEach(() => {
     return query;
   });
 });
-const request = (action: string) => new Request('https://example.test', {
-  method: 'POST', headers: { Authorization: 'fixture' }, body: JSON.stringify({ action, cartId: id, requestKey: id, amount: 1 }),
+const previousId = '22222222-2222-4222-8222-222222222222';
+const request = (action: string, extra: Record<string, string> = {}) => new Request('https://example.test', {
+  method: 'POST', headers: { Authorization: 'fixture' }, body: JSON.stringify({ action, cartId: id, requestKey: id, amount: 1, ...extra }),
 });
 
 it('claims a server-priced order before initiating live checkout', async () => {
@@ -94,7 +95,76 @@ it('does not settle a pending or mismatched provider transaction', async () => {
   order.status = 'link_created';
   mocks.status.mockResolvedValueOnce({ status: 'pending', easebuzzId: null, amount: 550.25, success: false })
     .mockResolvedValueOnce({ status: 'success', easebuzzId: 'EASE123', amount: 1, success: true });
-  expect(await (await handle(request('status'))).json()).toEqual({ status: 'link_created', reference: 'LUV-EXAMPLE', testMode: false });
+  expect(await (await handle(request('status'))).json()).toEqual({ status: 'link_created', reference: 'LUV-EXAMPLE', testMode: false, resumable: false });
   expect((await handle(request('status'))).status).toBe(503);
   expect(mocks.adminRpc).not.toHaveBeenCalled();
+});
+
+it('permits a replacement only after matching cart and provider-confirmed cancellation', async () => {
+  environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
+  mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
+    ? { data: { requestKey: previousId, provider: 'easebuzz', cartMatches: true }, error: null }
+    : { data: true, error: null });
+  const previous = { ...order, status: 'link_created', easebuzz_txnid: txnid };
+  mocks.from.mockImplementation(() => {
+    const query = { select: () => query, eq: () => query, maybeSingle: async () => ({ data: previous, error: null }) };
+    return query;
+  });
+  mocks.adminRpc.mockImplementation(async (name: string) => {
+    if (name === 'replace_cancelled_easebuzz_checkout') return { data: order, error: null };
+    if (name === 'claim_easebuzz_live_checkout') return { data: { ...order, easebuzz_txnid: txnid }, error: null };
+    return { data: null, error: null };
+  });
+  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(200);
+  expect(mocks.adminRpc).toHaveBeenCalledWith('replace_cancelled_easebuzz_checkout', {
+    target_cart_id: id, owner_id: id, previous_request_id: previousId, request_id: id, expected_txnid: txnid,
+  });
+  expect(mocks.create).toHaveBeenCalledOnce();
+});
+
+it.each(['pending', 'success', 'failure', 'dropped'])('blocks replacement for provider status %s', async status => {
+  environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
+  mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
+    ? { data: { requestKey: previousId, provider: 'easebuzz', cartMatches: true }, error: null }
+    : { data: true, error: null });
+  order.status = 'link_created';
+  order.easebuzz_txnid = txnid;
+  mocks.status.mockResolvedValue({ status, easebuzzId: null, amount: 550.25, success: status === 'success' });
+  expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(409);
+  expect(mocks.create).not.toHaveBeenCalled();
+  expect(mocks.adminRpc).not.toHaveBeenCalled();
+});
+
+it('does not expose cancellation retry when the feature gate is off', async () => {
+  order.status = 'link_created';
+  order.easebuzz_txnid = txnid;
+  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  const result = await (await handle(request('status'))).json();
+  expect(result.resumable).toBe(false);
+  expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(503);
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('reports a resumable cancellation only while the order is open and the retry gate is enabled', async () => {
+  environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
+  order.status = 'link_created';
+  order.easebuzz_txnid = txnid;
+  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  expect((await (await handle(request('status'))).json()).resumable).toBe(true);
+  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: true });
+  expect((await (await handle(request('status'))).json()).resumable).toBe(false);
+  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  order.expires_at = 'invalid';
+  expect((await (await handle(request('status'))).json()).resumable).toBe(false);
+});
+
+it('blocks replacement when the recovered cart does not match', async () => {
+  environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
+  mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
+    ? { data: { requestKey: previousId, provider: 'easebuzz', cartMatches: false }, error: null }
+    : { data: true, error: null });
+  expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(409);
+  expect(mocks.status).not.toHaveBeenCalled();
+  expect(mocks.create).not.toHaveBeenCalled();
 });

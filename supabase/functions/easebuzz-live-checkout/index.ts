@@ -18,7 +18,7 @@ Deno.serve(async request => {
   }
   const raw = await request.text();
   if (raw.length > 8192) return json({ error: 'Request body is too large.' }, 413);
-  let body: { action?: unknown; cartId?: unknown; requestKey?: unknown };
+  let body: { action?: unknown; cartId?: unknown; requestKey?: unknown; previousRequestKey?: unknown };
   try { body = JSON.parse(raw); } catch { return json({ error: 'Invalid request body.' }, 400); }
   if (!body || (body.action !== 'create' && body.action !== 'status') || !uuid(body.cartId) || !uuid(body.requestKey)) {
     return json({ error: 'A valid checkout and cart are required.' }, 400);
@@ -35,9 +35,38 @@ Deno.serve(async request => {
     const credentials = { merchantKey, salt, environment: 'prod' as const };
     if (body.action === 'create') {
       if (Deno.env.get('EASEBUZZ_LIVE_ENABLED') !== 'true') return json({ error: 'Online payments are not enabled yet.' }, 503);
-      const { data: order, error } = await admin.rpc('prepare_easebuzz_live_checkout', {
-        target_cart_id: body.cartId, owner_id: auth.user.id, request_id: body.requestKey,
-      });
+      let order;
+      let error;
+      if (body.previousRequestKey !== undefined) {
+        if (Deno.env.get('EASEBUZZ_LIVE_RETRY_ENABLED') !== 'true') return json({ error: 'Payment retry is unavailable. Contact Luvia before paying again.' }, 503);
+        if (!uuid(body.previousRequestKey) || body.previousRequestKey === body.requestKey) return json({ error: 'Invalid previous checkout.' }, 400);
+        const { data: recovery, error: recoveryError } = await client.rpc('get_live_checkout_recovery', { target_cart_id: body.cartId });
+        if (recoveryError || recovery?.requestKey !== body.previousRequestKey || recovery.provider !== 'easebuzz' || recovery.cartMatches !== true) {
+          return json({ error: 'Your earlier payment needs verification. Contact Luvia before paying again.' }, 409);
+        }
+        const { data: previous, error: previousError } = await admin.from('payment_orders')
+          .select('id,status,total_paise,currency,easebuzz_txnid,easebuzz_payment_id,expires_at')
+          .eq('request_key', body.previousRequestKey).eq('cart_id', body.cartId).eq('customer_user_id', auth.user.id)
+          .eq('is_live_checkout', true).eq('checkout_provider', 'easebuzz').maybeSingle();
+        if (previousError) throw new Error('Unable to read previous checkout.');
+        if (!previous || previous.status !== 'link_created' || previous.easebuzz_payment_id || !previous.easebuzz_txnid
+          || previous.currency !== 'INR' || !Number.isFinite(Date.parse(previous.expires_at))
+          || Date.parse(previous.expires_at) <= Date.now()) {
+          return json({ error: 'Your earlier payment needs verification. Contact Luvia before paying again.' }, 409);
+        }
+        const provider = await retrieveEasebuzzTransaction(credentials, previous.easebuzz_txnid);
+        if (!easebuzzAmountMatches(provider.amount, previous.total_paise) || provider.status.toLowerCase() !== 'usercancelled' || provider.success) {
+          return json({ error: 'Your earlier payment needs verification. Contact Luvia before paying again.' }, 409);
+        }
+        ({ data: order, error } = await admin.rpc('replace_cancelled_easebuzz_checkout', {
+          target_cart_id: body.cartId, owner_id: auth.user.id, previous_request_id: body.previousRequestKey,
+          request_id: body.requestKey, expected_txnid: previous.easebuzz_txnid,
+        }));
+      } else {
+        ({ data: order, error } = await admin.rpc('prepare_easebuzz_live_checkout', {
+          target_cart_id: body.cartId, owner_id: auth.user.id, request_id: body.requestKey,
+        }));
+      }
       if (error) return json({ error: error.message }, 400);
       if (!order || !Number.isSafeInteger(order.total_paise) || order.total_paise < 100 || order.total_paise > 100000000
         || typeof order.reference !== 'string' || typeof order.expires_at !== 'string'
@@ -66,7 +95,7 @@ Deno.serve(async request => {
     }
 
     const { data: order, error } = await admin.from('payment_orders')
-      .select('id,reference,status,total_paise,currency,easebuzz_txnid')
+      .select('id,reference,status,total_paise,currency,easebuzz_txnid,expires_at')
       .eq('request_key', body.requestKey).eq('cart_id', body.cartId).eq('customer_user_id', auth.user.id)
       .eq('is_live_checkout', true).eq('checkout_provider', 'easebuzz').maybeSingle();
     if (error) throw new Error('Unable to read checkout status.');
@@ -76,7 +105,10 @@ Deno.serve(async request => {
     if (order.currency !== 'INR') throw new Error('Invalid checkout currency.');
     const provider = await retrieveEasebuzzTransaction(credentials, order.easebuzz_txnid);
     if (!easebuzzAmountMatches(provider.amount, order.total_paise)) throw new Error('Provider amount does not match.');
-    if (!provider.success || !provider.easebuzzId) return json({ status: order.status, reference: order.reference, testMode: false });
+    if (!provider.success || !provider.easebuzzId) return json({ status: order.status, reference: order.reference, testMode: false,
+      resumable: Deno.env.get('EASEBUZZ_LIVE_RETRY_ENABLED') === 'true'
+        && order.status === 'link_created' && Date.parse(order.expires_at) > Date.now()
+        && !provider.success && provider.status.toLowerCase() === 'usercancelled' });
     const { data: settled, error: settleError } = await admin.rpc('settle_provider_live_checkout', {
       p_order_id: order.id, p_provider: 'easebuzz', payment_id: provider.easebuzzId,
       amount_paise: order.total_paise, payment_currency: order.currency,

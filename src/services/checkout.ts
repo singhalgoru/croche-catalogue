@@ -213,10 +213,11 @@ export async function fetchLiveCheckoutRecovery(cartId: string): Promise<LiveChe
   }
   return { ...data, provider: data.provider ?? 'razorpay' };
 }
-export async function createEasebuzzLiveCheckout(cartId: string, requestKey: string): Promise<{
+export async function createEasebuzzLiveCheckout(cartId: string, requestKey: string, previousRequestKey?: string): Promise<{
   accessKey: string; reference: string; amount: number;
 }> {
-  const data = await invoke('easebuzz-live-checkout', { action: 'create', cartId, requestKey });
+  const data = await invoke('easebuzz-live-checkout', { action: 'create', cartId, requestKey,
+    ...(previousRequestKey ? { previousRequestKey } : {}) });
   if (!data || typeof data !== 'object' || !('testMode' in data) || data.testMode !== false
     || !('accessKey' in data) || typeof data.accessKey !== 'string' || !data.accessKey || data.accessKey.length > 1024
     || !('reference' in data) || typeof data.reference !== 'string' || !data.reference
@@ -229,16 +230,18 @@ export async function createEasebuzzLiveCheckout(cartId: string, requestKey: str
 export async function checkEasebuzzLiveCheckout(cartId: string, requestKey: string): Promise<{
   status: 'creating_link' | 'link_created' | 'link_failed' | 'paid' | 'expired' | 'cancelled' | 'review_required';
   reference: string;
+  resumable: boolean;
 }> {
   const data = await invoke('easebuzz-live-checkout', { action: 'status', cartId, requestKey });
   if (!data || typeof data !== 'object' || !('testMode' in data) || data.testMode !== false
     || !('reference' in data) || typeof data.reference !== 'string' || !data.reference
     || !('status' in data) || (data.status !== 'creating_link' && data.status !== 'link_created'
       && data.status !== 'link_failed' && data.status !== 'paid' && data.status !== 'expired'
-      && data.status !== 'cancelled' && data.status !== 'review_required')) {
+      && data.status !== 'cancelled' && data.status !== 'review_required')
+    || ('resumable' in data && typeof data.resumable !== 'boolean')) {
     throw new Error('Invalid payment status. Contact Luvia before paying again.');
   }
-  return { status: data.status, reference: data.reference };
+  return { status: data.status, reference: data.reference, resumable: 'resumable' in data && data.resumable === true };
 }
 
 export async function createCCAvenueLiveCheckout(cartId: string, requestKey: string): Promise<{

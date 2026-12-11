@@ -1,4 +1,4 @@
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type { Cart } from '../types/cart';
 import EasebuzzCheckout from './EasebuzzCheckout';
@@ -40,4 +40,20 @@ it('surfaces verification errors without showing a paid confirmation', async () 
   render(<EasebuzzCheckout cart={cart} disabled={false} allowNewPayments recovery={recovery} onAttempt={vi.fn()} />);
   expect((await screen.findByRole('alert')).textContent).toContain('Verification unavailable');
   expect(screen.queryByText(/Payment received/)).toBeNull();
+});
+
+it('offers a new session only for a matching checkout and verified cancellation', async () => {
+  mocks.check.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', resumable: true });
+  mocks.create.mockRejectedValue(new Error('Retry blocked'));
+  render(<EasebuzzCheckout cart={cart} disabled={false} allowNewPayments recovery={recovery} onAttempt={vi.fn()} />);
+  const resume = await screen.findByRole('button', { name: 'Resume secure payment' });
+  fireEvent.click(resume);
+  await waitFor(() => expect(mocks.create).toHaveBeenCalledWith('cart', expect.any(String), 'key'));
+});
+
+it('blocks retry when the saved cart does not match', async () => {
+  mocks.check.mockResolvedValue({ status: 'link_created', reference: 'LUV-1', resumable: true });
+  render(<EasebuzzCheckout cart={cart} disabled={false} allowNewPayments recovery={{ ...recovery, cartMatches: false }} onAttempt={vi.fn()} />);
+  await waitFor(() => expect(mocks.check).toHaveBeenCalled());
+  expect(screen.queryByRole('button', { name: 'Resume secure payment' })).toBeNull();
 });

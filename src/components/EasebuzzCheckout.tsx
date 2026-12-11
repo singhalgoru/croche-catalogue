@@ -26,6 +26,7 @@ export default function EasebuzzCheckout({ cart, disabled, allowNewPayments, rec
   const [status, setStatus] = useState(recovery?.status ?? '');
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(false);
+  const [resumable, setResumable] = useState(false);
   const [error, setError] = useState('');
   const [checkAttempt, setCheckAttempt] = useState(0);
   const locked = useRef(false);
@@ -46,9 +47,13 @@ export default function EasebuzzCheckout({ cart, disabled, allowNewPayments, rec
         if (!active) return;
         setReference(result.reference);
         setStatus(result.status);
+        setResumable(result.resumable);
         setError('');
       } catch (failure) {
-        if (active) setError(failure instanceof Error ? failure.message : 'Unable to confirm payment. Contact Luvia before paying again.');
+        if (active) {
+          setResumable(false);
+          setError(failure instanceof Error ? failure.message : 'Unable to confirm payment. Contact Luvia before paying again.');
+        }
       } finally {
         inFlight = false;
         if (active) setChecking(false);
@@ -75,18 +80,22 @@ export default function EasebuzzCheckout({ cart, disabled, allowNewPayments, rec
     });
   }, [status, requestKey, reference]);
 
+  const canResume = Boolean(requestKey && status === 'link_created' && resumable
+    && recovery?.requestKey === requestKey && recovery.cartMatches === true);
   const start = async () => {
     if (!canOpenCheckout({ locked: locked.current, disabled, allowNewPayments, checking, needsReview: Boolean(error),
-      paymentActionAllowed: !requestKey && !confirmationOnly })) return;
+      paymentActionAllowed: (!requestKey && !confirmationOnly) || canResume })) return;
     locked.current = true;
     setBusy(true);
     setError('');
     onAttempt();
     purchaseCart.current = cart;
+    const previousKey = canResume ? requestKey : undefined;
     const key = crypto.randomUUID();
     setRequestKey(key);
+    setResumable(false);
     try {
-      const session = await createEasebuzzLiveCheckout(cart.id, key);
+      const session = await createEasebuzzLiveCheckout(cart.id, key, previousKey);
       setReference(session.reference);
       setStatus('link_created');
       if (!(await fetchLiveGatewaySettings()).easebuzz) {
@@ -116,10 +125,10 @@ export default function EasebuzzCheckout({ cart, disabled, allowNewPayments, rec
       {(requestKey || error || !allowNewPayments) && <a href={getCheckoutSupportWhatsAppLink(cart, reference || undefined)}
         target="_blank" rel="noopener noreferrer"
         className="mt-3 inline-flex min-h-11 items-center rounded-full bg-green-800 px-4 py-2 text-sm font-semibold text-white">Get payment help on WhatsApp</a>}
-      {allowNewPayments && !requestKey && !confirmationOnly && <div className={stickyActions ? 'checkout-step-actions' : undefined}>
+      {allowNewPayments && ((!requestKey && !confirmationOnly) || canResume) && <div className={stickyActions ? 'checkout-step-actions' : undefined}>
         <button type="button" disabled={busy || disabled || checking || Boolean(error)} onClick={() => void start()}
           className="mt-3 min-h-11 w-full rounded-full bg-cocoa px-3 py-2 text-sm font-semibold text-white disabled:opacity-50">
-          {busy ? 'Payment in progress…' : 'Proceed to payment'}
+          {busy ? 'Payment in progress…' : canResume ? 'Resume secure payment' : 'Proceed to payment'}
         </button>
       </div>}
       {error && requestKey && <button type="button" className="mt-2 min-h-11 underline" onClick={() => setCheckAttempt(value => value + 1)}>Retry payment status check</button>}
