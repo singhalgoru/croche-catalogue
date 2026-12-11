@@ -162,6 +162,10 @@ export default function CartDrawer({
     checkoutCart?.items.some((item) => item.unitPrice === null) ?? false;
   const paymentDisabled = isBusy || !checkoutCart?.deliveryDetails?.email?.trim()
     || hasUnpricedItems || unavailableItemIds.size > 0 || belowMinimumItemIds.size > 0 || Boolean(totals?.couponShortfall);
+  const enabledGatewayCount = gatewaySettings
+    ? [gatewaySettings.razorpay, gatewaySettings.cashfree, gatewaySettings.easebuzz, gatewaySettings.ccavenue].filter(Boolean).length
+    : 0;
+  const paymentOptionsAtTop = isPage && pageStep === 'review' && liveCheckout === true && enabledGatewayCount > 1;
   const viewedCart = useRef(false);
   useEffect(() => {
     if (pageStep && pageStep !== 'cart') { viewedCart.current = false; return; }
@@ -270,7 +274,7 @@ export default function CartDrawer({
           </button>
         </section>}
         {isPage && pageStep !== 'confirmation' && !accountName && welcomeError && <p role="alert" className="mb-4 text-sm text-red-700">{welcomeError}</p>}
-        {isPage && pageStep === 'review' && liveCheckout === true && checkoutCart && gatewaySettings && <section
+        {paymentOptionsAtTop && checkoutCart && gatewaySettings && <section
           aria-labelledby="review-payment-heading" className="mb-6 rounded-2xl border-2 border-mustard/50 bg-white p-4 sm:p-5">
           <h3 id="review-payment-heading" className="font-heading text-xl font-bold text-cocoa">Choose how to pay</h3>
           <p className="mt-1 text-sm text-cocoa/70">Select a payment provider. Your order is confirmed after we verify your payment.</p>
@@ -575,7 +579,7 @@ export default function CartDrawer({
             </div>}
             {liveCheckout === null && !checkoutError && <p role="status" className="mt-2 text-xs text-cocoa/70">Loading checkout options…</p>}
             <div hidden={isPage && pageStep !== 'review' && pageStep !== 'confirmation'}>
-            {liveCheckout !== null && checkoutCart && gatewaySettings && !(isPage && pageStep === 'review') && <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
+            {liveCheckout !== null && checkoutCart && gatewaySettings && !paymentOptionsAtTop && <LiveGatewayCheckout key={`live-${checkoutCart.id}`} cart={checkoutCart} settings={gatewaySettings}
                 stickyActions={isPage && (pageStep === 'review' || pageStep === 'confirmation')} confirmationOnly={pageStep === 'confirmation'}
                 confirmationRequest={confirmationRequest} onConfirmed={handlePaymentConfirmed}
                 disabled={paymentDisabled} />}

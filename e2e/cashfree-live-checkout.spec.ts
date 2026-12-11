@@ -63,6 +63,7 @@ test('resumes a returned Cashfree checkout and confirms only a verified payment'
   await page.getByLabel('State', { exact: true }).fill('Delhi');
   await page.getByRole('region', { name: 'Order details' }).getByLabel('Pincode', { exact: true }).fill('110001');
   await page.getByRole('button', { name: 'Save and review' }).click();
+  await expect(page.getByRole('region', { name: 'Choose how to pay' })).toBeVisible();
   const gatewayNames = ['Razorpay', 'Cashfree'];
   if (process.env.VITE_ENABLE_EASEBUZZ_LIVE_CHECKOUT === 'true') gatewayNames.push('Easebuzz');
   for (const name of gatewayNames) {

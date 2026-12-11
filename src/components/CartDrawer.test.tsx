@@ -53,15 +53,15 @@ it('does not offer assisted-order submission before the review step', async () =
   expect(screen.getByRole('button', { name: 'Continue with delivery details' })).toBeTruthy();
 });
 
-it('places payment controls before the review summary and keeps the pay action sticky', async () => {
+it('keeps one enabled gateway in the order actions without extra gateway copy', async () => {
   vi.mocked(fetchLiveCheckoutEnabled).mockResolvedValueOnce(true);
   render(<CartDrawer cart={cart} pageStep="review" products={[]} isLoading={false} isBusy={false} error={null}
     onClose={vi.fn()} onUpdateQuantity={vi.fn()} onRemove={vi.fn()} onClear={vi.fn()}
     onWhatsAppStarted={vi.fn()} onEmailStarted={vi.fn()} onOpenProduct={vi.fn()} onSaveDeliveryPin={vi.fn()} />);
-  const heading = await screen.findByRole('heading', { name: 'Choose how to pay' });
+  const paymentControls = await screen.findByTestId('live-payment-controls');
   const summary = screen.getByLabelText('Cart order actions');
-  const paymentControls = screen.getByTestId('live-payment-controls');
-  expect(heading.compareDocumentPosition(summary) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(screen.queryByRole('heading', { name: 'Choose how to pay' })).toBeNull();
+  expect(summary.contains(paymentControls)).toBe(true);
   expect(paymentControls.getAttribute('data-sticky-actions')).toBe('true');
 });
 
