@@ -265,7 +265,7 @@ describe('ProductModal touch controls', () => {
     expect(assurance.textContent).toContain('Within 5 days');
     expect(assurance.textContent).toContain('transit varies by destination');
     expect(assurance.textContent).toContain('₹500');
-    expect(assurance.textContent).toContain('check pincode in cart');
+    expect(assurance.textContent).toContain('flat ₹100');
   });
 
   it.each(['modal', 'page'] as const)('includes the currently selected variant in %s customisation enquiries, even when sold out', (presentation) => {
