@@ -92,6 +92,31 @@ it('denies unauthenticated, password-only and non-admin calls before any ledger 
   expect(fetcher).not.toHaveBeenCalled();
 });
 
+it('checks fresh admin access and explicit confirmation before reserving removal', async () => {
+  mocks.rpc.mockResolvedValueOnce({ data: false, error: null });
+  expect((await handle(request({ action: 'delete', draftId: input.draftId, confirmDelete: true }))).status).toBe(403);
+  expect(mocks.rpc).toHaveBeenCalledTimes(1);
+  expect((await handle(request({ action: 'delete', draftId: input.draftId }))).status).toBe(400);
+  expect(mocks.rpc).toHaveBeenCalledTimes(2);
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
+it('removes unsent proposals through service-only RPCs even when creation is disabled', async () => {
+  env.META_PAUSED_CREATION_ENABLED = 'false';
+  mocks.rpc.mockImplementation(async (name: string) => ({
+    data: name === 'is_catalogue_admin' ? true : name === 'begin_marketing_proposal_deletion'
+      ? { draftId: input.draftId, metaDeleted: false, creation: null } : input.draftId,
+    error: null,
+  }));
+  const result = await handle(request({ action: 'delete', draftId: input.draftId, confirmDelete: true }));
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual({ deletedDraftId: input.draftId });
+  expect(mocks.rpc).toHaveBeenCalledWith('begin_marketing_proposal_deletion', { target_id: input.draftId });
+  expect(mocks.rpc).toHaveBeenCalledWith('finish_marketing_proposal_deletion', { target_id: input.draftId });
+  expect(mocks.loadMetaAccess).not.toHaveBeenCalled();
+  expect(fetcher).not.toHaveBeenCalled();
+});
+
 it('rejects activation inputs, unapproved drafts and a disabled feature without writes', async () => {
   expect((await handle(request({ ...input, status: 'ACTIVE' })))).toHaveProperty('status', 400);
   mocks.readDraft.mockResolvedValueOnce({ data: { status: 'draft', proposal }, error: null });

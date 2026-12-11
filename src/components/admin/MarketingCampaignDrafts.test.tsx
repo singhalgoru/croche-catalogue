@@ -5,17 +5,20 @@ const { fetchManagedProducts } = vi.hoisted(() => ({ fetchManagedProducts: vi.fn
 vi.mock('../../services/products', () => ({ fetchManagedProducts }));
 
 const {
+  deleteMarketingCampaignDraft,
   generateMarketingCampaignProposal,
   listMarketingCampaignDrafts,
   reviewMarketingCampaignDraft,
   saveMarketingCampaignDraft,
 } = vi.hoisted(() => ({
+  deleteMarketingCampaignDraft: vi.fn(),
   generateMarketingCampaignProposal: vi.fn(),
   listMarketingCampaignDrafts: vi.fn(),
   reviewMarketingCampaignDraft: vi.fn(),
   saveMarketingCampaignDraft: vi.fn(),
 }));
 vi.mock('../../services/marketing', () => ({
+  deleteMarketingCampaignDraft,
   generateMarketingCampaignProposal,
   listMarketingCampaignDrafts,
   reviewMarketingCampaignDraft,
@@ -57,7 +60,33 @@ beforeEach(() => {
   generateMarketingCampaignProposal.mockResolvedValue(proposal);
   saveMarketingCampaignDraft.mockResolvedValue(draft);
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+
+it('confirms removal and removes the saved proposal only after the server succeeds', async () => {
+  listMarketingCampaignDrafts.mockResolvedValue([draft]);
+  deleteMarketingCampaignDraft.mockResolvedValue(undefined);
+  const confirm = vi.spyOn(window, 'confirm').mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(<MarketingCampaignDrafts />);
+  const remove = await screen.findByRole('button', { name: `Remove proposal ${proposal.campaignName}` });
+  fireEvent.click(remove);
+  expect(deleteMarketingCampaignDraft).not.toHaveBeenCalled();
+  fireEvent.click(remove);
+  await waitFor(() => expect(screen.queryByRole('button', { name: `Remove proposal ${proposal.campaignName}` })).toBeNull());
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining('linked Meta campaign will also be deleted'));
+  expect(deleteMarketingCampaignDraft).toHaveBeenCalledWith(draft.id);
+  expect(screen.getByRole('status').textContent).toContain('removed');
+});
+
+it('keeps a proposal visible and reports Meta deletion failure', async () => {
+  listMarketingCampaignDrafts.mockResolvedValue([draft]);
+  deleteMarketingCampaignDraft.mockRejectedValue(new Error('Meta deletion denied. The saved proposal was retained.'));
+  vi.spyOn(window, 'confirm').mockReturnValue(true);
+  render(<MarketingCampaignDrafts />);
+  fireEvent.click(await screen.findByRole('button', { name: `Remove proposal ${proposal.campaignName}` }));
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'Meta deletion denied. The saved proposal was retained.');
+  expect(screen.getByRole('button', { name: `Remove proposal ${proposal.campaignName}` })).toBeTruthy();
+  expect(screen.queryByRole('status')).toBeNull();
+});
 
 const publishedProduct = {
   id: 'flowers',

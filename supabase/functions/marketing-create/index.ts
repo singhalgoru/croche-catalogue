@@ -5,6 +5,7 @@ import {
   buildPlan, completePausedAd, createPausedObjects, creationSettings, instagramIdentity, isRecord, parseCreationInput, preflight, resolveLocations,
 } from './meta.ts';
 import { parseRecoveryInput, recoverySnapshot, verifyRecovery } from './recovery.ts';
+import { deleteProposal, parseDeletionInput } from './deletion.ts';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -33,9 +34,40 @@ export async function handler(request: Request) {
   if (userError || !user.user) return json({ error: 'Authentication is required.' }, 401);
   const { data: admin, error: adminError } = await auth.rpc('is_catalogue_admin');
   if (adminError) return json({ error: 'Unable to verify admin access.' }, 500);
-  if (!admin) return json({ error: 'Fresh admin verification is required to create paused campaigns.' }, 403);
+  if (!admin) return json({ error: 'Fresh admin verification is required to manage campaign proposals.' }, 403);
   let payload: unknown;
   try { payload = await request.json(); } catch { return json({ error: 'Invalid JSON request.' }, 400); }
+  if (isRecord(payload) && payload.action === 'delete') {
+    let draftId;
+    try { draftId = parseDeletionInput(payload); } catch (error) {
+      return json({ error: error instanceof Error ? error.message : 'Invalid removal request.' }, 400);
+    }
+    const service = createClient(url, key, { auth: { persistSession: false } });
+    const updateReservation = async (updates: { meta_deletion_confirmed: true } | { deletion_started_at: null }) => {
+      const { data, error } = await service.from('marketing_campaign_drafts')
+        .update(updates).eq('id', draftId).select('id').single();
+      if (error || data?.id !== draftId) throw new Error('Unable to save proposal removal progress. The saved proposal was retained.');
+    };
+    try {
+      return json(await deleteProposal(draftId, {
+        reserve: async () => {
+          const { data, error } = await service.rpc('begin_marketing_proposal_deletion', { target_id: draftId });
+          if (error) throw new Error(`Unable to reserve proposal removal: ${error.message}`);
+          return data;
+        },
+        confirmMeta: () => updateReservation({ meta_deletion_confirmed: true }),
+        finish: async () => {
+          const { data, error } = await service.rpc('finish_marketing_proposal_deletion', { target_id: draftId });
+          if (error) throw new Error(`Unable to remove the saved proposal: ${error.message}`);
+          return data;
+        },
+        release: () => updateReservation({ deletion_started_at: null }),
+      }, env));
+    } catch (error) {
+      console.error('Campaign proposal removal failed.');
+      return json({ error: error instanceof Error ? error.message : 'Proposal removal failed. Refresh status before retrying.' }, 409);
+    }
+  }
   const setup = isRecord(payload) && (payload.action === 'setup' || payload.action === 'setup-instagram') && Object.keys(payload).length === 1;
   let recovery;
   if (isRecord(payload) && (payload.action === 'review-recovery' || payload.action === 'recover')) {

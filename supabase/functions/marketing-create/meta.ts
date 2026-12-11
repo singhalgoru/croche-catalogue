@@ -149,7 +149,7 @@ export function buildPlan(
 
 export async function graph(
   config: MetaConfig, path: string, method: 'GET' | 'POST', parameters: Record<string, string>, fetcher: Fetcher,
-  operation: 'permission check' | 'ad account lookup' | 'Facebook Page lookup' | 'Instagram account lookup' | 'pixel lookup' | 'object request' | 'organic publishing request' = 'object request',
+  operation: 'permission check' | 'ad account lookup' | 'Facebook Page lookup' | 'Instagram account lookup' | 'pixel lookup' | 'object request' | 'organic publishing request' | 'campaign deletion' = 'object request',
 ) {
   const url = new URL(`https://graph.facebook.com/${config.graphApiVersion}/${path}`);
   if (method === 'GET') url.search = new URLSearchParams(parameters).toString();
@@ -186,7 +186,8 @@ export async function graph(
       : operation === 'Facebook Page lookup' ? 'Verify META_PAGE_ID, Page access for the connected login and the business login permissions, then reconnect Meta.'
         : operation === 'Instagram account lookup' ? 'Verify the Page-linked Instagram professional account, its ad-account assignment and granted permissions; reconnect Meta if access changed.'
         : operation === 'ad account lookup' ? 'Verify the configured ad account and access for the connected login.'
-          : operation === 'organic publishing request' ? 'Check publishing permissions and the destination Page or Instagram profile in Meta. Do not retry an uncertain publishing attempt.'
+          : operation === 'campaign deletion' ? 'Check ads_management permission and the linked campaign in Ads Manager. The saved proposal was retained.'
+            : operation === 'organic publishing request' ? 'Check publishing permissions and the destination Page or Instagram profile in Meta. Do not retry an uncertain publishing attempt.'
             : 'Check permissions and account setup in Meta.';
     const message = `Meta ${operation} failed (${diagnostic}). ${recovery}${permissions.length
       ? ` Meta mentions: ${permissions.join(', ')}.` : ''}`;

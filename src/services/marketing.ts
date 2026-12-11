@@ -389,6 +389,16 @@ export async function reviewMarketingCampaignDraft(
   return parseSavedDraft(data);
 }
 
+export async function deleteMarketingCampaignDraft(draftId: string): Promise<void> {
+  const client = await loadSupabase();
+  if (!client) throw new Error('Removing campaign proposals requires an online connection.');
+  const { data, error } = await client.functions.invoke('marketing-create', {
+    body: { action: 'delete', draftId, confirmDelete: true },
+  });
+  if (error) throw new Error(await errorMessage(error));
+  if (!isRecord(data) || data.deletedDraftId !== draftId) throw new Error('Invalid proposal removal response. Refresh the saved proposals.');
+}
+
 const creationColumns = 'draft_id,status,account_id,campaign_id,adset_id,creative_id,ad_id,error,recovery_started_at,placement:request->>placement';
 const metaId = (value: unknown): value is string => typeof value === 'string' && /^\d{1,30}$/.test(value);
 const parseCreation = (value: unknown): MetaCampaignCreation => {

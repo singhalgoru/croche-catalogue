@@ -6,6 +6,7 @@ import { richTextToPlainText } from '../../utils/richText';
 import MarketingLocationPicker from './MarketingLocationPicker';
 import MarketingMetaCreation from './MarketingMetaCreation';
 import {
+  deleteMarketingCampaignDraft,
   generateMarketingCampaignProposal,
   listMarketingCampaignDrafts,
   reviewMarketingCampaignDraft,
@@ -166,6 +167,23 @@ export default function MarketingCampaignDrafts() {
         : 'Proposal rejected; no changes were sent to Meta.');
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : 'Unable to update the draft review.');
+    } finally {
+      setBusy('');
+    }
+  };
+
+  const remove = async (draft: SavedMarketingCampaignDraft) => {
+    if (busy !== '' || !window.confirm(`Remove "${draft.proposal.campaignName}"? Its linked Meta campaign will also be deleted, including any active advertising. Meta retains reporting history. This cannot be undone.`)) return;
+    setBusy(`delete:${draft.id}`);
+    setError('');
+    setMessage('');
+    try {
+      await deleteMarketingCampaignDraft(draft.id);
+      setDrafts(current => current.filter(item => item.id !== draft.id));
+      setMetaDraftId(current => current === draft.id ? '' : current);
+      setMessage('Saved proposal removed. Any linked Meta campaign was deleted.');
+    } catch (failure) {
+      setError(failure instanceof Error ? failure.message : 'Unable to remove the proposal. It was retained; check Meta status before retrying.');
     } finally {
       setBusy('');
     }
@@ -338,6 +356,12 @@ export default function MarketingCampaignDrafts() {
           {draft.reviewedAt && <p className="mt-1 text-xs text-cocoa/65">
             Reviewed {new Date(draft.reviewedAt).toLocaleString('en-IN')}
           </p>}
+          <button type="button" disabled={busy !== '' || metaDraftId !== ''}
+            onClick={() => void remove(draft)} aria-label={`Remove proposal ${draft.proposal.campaignName}`}
+            className="mt-3 min-h-10 rounded-full border border-red-300 px-4 text-sm font-semibold text-red-700 disabled:opacity-50">
+            {busy === `delete:${draft.id}` ? 'Removing…' : 'Remove proposal'}
+          </button>
+          {metaDraftId === draft.id && <p className="mt-1 text-xs text-cocoa/65">Close Meta creation review before removing a proposal.</p>}
           {draft.status === 'draft' && <div className="mt-3 flex flex-wrap gap-2">
             <button type="button" onClick={() => void review(draft.id, 'approved')} disabled={busy !== ''}
               className="min-h-10 rounded-full bg-cocoa px-4 text-sm font-semibold text-cream disabled:opacity-50">

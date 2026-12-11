@@ -9,6 +9,7 @@ const { loadSupabase, invoke, from, rpc } = vi.hoisted(() => ({
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase }));
 
 import {
+  deleteMarketingCampaignDraft,
   generateMarketingCampaignProposal,
   listMarketingCampaignDrafts,
   reviewMarketingCampaignDraft,
@@ -54,6 +55,17 @@ const row = {
 beforeEach(() => {
   vi.clearAllMocks();
   loadSupabase.mockResolvedValue({ functions: { invoke }, from, rpc });
+});
+
+it('uses confirmed server-coordinated deletion and validates the removed proposal ID', async () => {
+  invoke.mockResolvedValueOnce({ data: { deletedDraftId: row.id }, error: null });
+  await expect(deleteMarketingCampaignDraft(row.id)).resolves.toBeUndefined();
+  expect(invoke).toHaveBeenCalledWith('marketing-create', { body: { action: 'delete', draftId: row.id, confirmDelete: true } });
+  expect(from).not.toHaveBeenCalled();
+  invoke.mockResolvedValueOnce({ data: { deletedDraftId: 'other' }, error: null });
+  await expect(deleteMarketingCampaignDraft(row.id)).rejects.toThrow('Invalid proposal removal response');
+  invoke.mockResolvedValueOnce({ data: null, error: new Error('Meta deletion failed.') });
+  await expect(deleteMarketingCampaignDraft(row.id)).rejects.toThrow('Meta deletion failed');
 });
 
 it('validates generated proposals and only invokes the draft-generation function', async () => {
