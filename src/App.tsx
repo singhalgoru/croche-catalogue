@@ -14,6 +14,7 @@ import RelatedProducts from './components/RelatedProducts';
 import Bestsellers from './components/Bestsellers';
 import CustomerLove from './components/CustomerLove';
 import InstagramFeed from './components/InstagramFeed';
+import ProductInstagramBytes from './components/ProductInstagramBytes';
 import ProductCarousel from './components/ProductCarousel';
 import { HomepageCampaignTiles, HomepageSpotlight, HomepageStyleGuide } from './components/HomepageDiscover';
 import { useSpotlightSettings } from './hooks/useSpotlightSettings';
@@ -924,6 +925,9 @@ function App() {
                 onRemoveCartItem={async (itemId) => Boolean(await cart.removeItem(itemId))}
               />
             </Suspense>
+          )}
+          {selectedProduct && (
+            <ProductInstagramBytes key={selectedProduct.id} productId={selectedProduct.id} productName={selectedProduct.name} />
           )}
           {selectedProduct && (
             <RelatedProducts product={selectedProduct} products={products.filter(product =>

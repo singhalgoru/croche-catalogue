@@ -29,7 +29,7 @@ export default function InstagramProductSettings() {
   }, [expanded]);
 
   const eligible = products.filter(product => product.published && getLatestProduct([product]));
-  const posts = feed?.posts.filter(post => post.mediaType === 'VIDEO') ?? [];
+  const posts = feed?.posts ?? [];
   const save = async (id: string) => {
     const productId = choices[id] || null;
     if (productId && !eligible.some(product => product.id === productId)) {
@@ -58,11 +58,11 @@ export default function InstagramProductSettings() {
       <span>Instagram product links</span><span aria-hidden="true">{expanded ? '−' : '+'}</span>
     </button>
     <div id="instagram-product-settings" hidden={!expanded}>
-      <p className="mt-2 text-sm text-cocoa/70">Choose a product for a recent Instagram video, or keep automatic matching.
+      <p className="mt-2 text-sm text-cocoa/70">Choose a product for a recent Instagram post, or keep automatic matching.
         Manual links take priority and remain saved if a product sells out; the shop link is hidden until it is available again.
-        Only posts from the last 30 days are shown.</p>
+        Manually linked posts can also appear in Insta Bytes on the product page. Only posts from the last 30 days are shown.</p>
       {feed?.stale && <p role="status" className="mt-2 text-sm">Showing a saved feed because Instagram is temporarily unavailable.</p>}
-      {feed && posts.length === 0 && <p className="mt-3 text-sm">No recent Instagram videos are available.</p>}
+      {feed && posts.length === 0 && <p className="mt-3 text-sm">No recent Instagram posts are available.</p>}
       {feed && <ul className="mt-4 grid gap-3">
         {posts.map(post => {
           const choice = choices[post.id] ?? '';
@@ -73,13 +73,13 @@ export default function InstagramProductSettings() {
               <img src={post.previewUrl} alt="" className="h-20 w-16 shrink-0 rounded-lg object-cover" />
               <div className="min-w-0 text-sm">
                 <a href={post.permalink} target="_blank" rel="noopener noreferrer" className="font-semibold underline">View on Instagram</a>
-                <p className="line-clamp-2 break-words">{post.caption || 'Instagram video'}</p>
+                <p className="line-clamp-2 break-words">{post.caption || 'Instagram post'}</p>
                 <p className="text-xs text-cocoa/70">{saved[post.id] ? 'Manual selection'
                   : post.productMatchSource === 'manual' ? 'Automatic matching will update on refresh'
                     : matched ? `Automatic match: ${matched.name}` : 'No automatic product match'}</p>
               </div>
             </div>
-            <label className="mt-3 block text-sm font-semibold">Product for Instagram video {post.id}
+            <label className="mt-3 block text-sm font-semibold">Product for Instagram post {post.id}
               <select value={choice} disabled={busy}
                 onChange={event => setChoices(current => ({ ...current, [post.id]: event.target.value }))}
                 className="mt-1 min-h-11 w-full rounded-xl border border-mustard/60 bg-white px-3 py-2">

@@ -7,6 +7,8 @@ import storeContent from './content/storeContent.json';
 import styleGuide from './content/styleGuide.json';
 vi.mock('./components/MobileNavigation', () => ({ default: () => null }));
 vi.mock('./components/InstagramFeed', () => ({ default: () => <section aria-label="Instagram feed test stub" /> }));
+vi.mock('./components/ProductInstagramBytes', () => ({ default: ({ productId }: { productId: string }) =>
+  <section aria-label="Product Instagram test stub">{productId}</section> }));
 vi.mock('./components/CustomerLove', () => ({ default: () => <section aria-label="Customer Love test stub" /> }));
 vi.mock('./components/admin/AdminPage', () => ({ default: () => <div>Admin route test stub</div> }));
 vi.mock('./services/artisans', async importOriginal => ({
@@ -439,6 +441,7 @@ describe('Hybrid product navigation', () => {
     expect(links[0].getAttribute('href')).toBe('/');
     expect(links[1].getAttribute('href')).toBe('/collections/home/');
     expect(breadcrumb.getByText('Test Coaster').getAttribute('aria-current')).toBe('page');
+    expect(screen.getByRole('region', { name: 'Product Instagram test stub' }).textContent).toBe(product.id);
   });
 
   it('opens category URLs with the matching catalogue filter', () => {

@@ -19,7 +19,7 @@ insert into public.product_variants(id,product_id,name,color,image_path,image_ur
 select variant_id,product_id,'Default','#ffffff','fixture/'||variant_id,'https://example.test/image.png',true,1
 from instagram_override_fixture;
 insert into public.instagram_feed_cache(id,username,posts,fetched_at)
-values (true,'fixture','[{"id":"123","mediaType":"VIDEO"},{"id":"456","mediaType":"IMAGE"}]',now())
+values (true,'fixture','[{"id":"123","mediaType":"VIDEO"},{"id":"456","mediaType":"IMAGE"},{"id":"789","mediaType":"CAROUSEL_ALBUM"},{"id":"999","mediaType":"UNKNOWN"}]',now())
 on conflict (id) do update set username=excluded.username,posts=excluded.posts,fetched_at=excluded.fetched_at;
 
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2',
@@ -34,9 +34,19 @@ begin
   if not exists(select 1 from public.instagram_product_overrides where media_id='123' and product_id=product) then
     raise exception 'Override not saved.';
   end if;
-  begin perform public.set_instagram_product_override('456', product);
+  if not public.set_instagram_product_override('456', product) or not public.set_instagram_product_override('789', product) then
+    raise exception 'Photo or carousel save failed.';
+  end if;
+  if (select count(*) from public.instagram_product_overrides where media_id in ('456', '789') and product_id=product) <> 2 then
+    raise exception 'Photo or carousel override not saved.';
+  end if;
+  begin perform public.set_instagram_product_override('999', product);
   exception when invalid_parameter_value then denied := true; end;
-  if not denied then raise exception 'Non-video post accepted.'; end if;
+  if not denied then raise exception 'Unsupported post accepted.'; end if;
+  denied := false;
+  begin perform public.set_instagram_product_override('111', product);
+  exception when invalid_parameter_value then denied := true; end;
+  if not denied then raise exception 'Post outside the feed accepted.'; end if;
   denied := false;
   begin perform public.set_instagram_product_override('123', gen_random_uuid());
   exception when invalid_parameter_value then denied := true; end;
