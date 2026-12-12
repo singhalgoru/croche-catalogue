@@ -48,6 +48,8 @@ export interface ProductVariant {
   /** Optional price override in whole rupees. Falls back to the product price. */
   price: number | null;
   regularPrice?: number | null;
+  /** Private optional cost overrides. Blank fields inherit the main product inputs. */
+  priceDiscoveryInputs?: Partial<ProductPricingInputs> | null;
   inStock: boolean;
   availableQuantity: number;
   image: string;

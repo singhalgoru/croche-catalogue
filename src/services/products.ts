@@ -15,6 +15,7 @@ import { PRODUCT_COLUMNS } from './productColumns';
 import { mapMakingVideo, type MakingVideoRow } from '../utils/makingVideo';
 import { getNewProductSortOrder } from './catalogueOrder';
 import { getProductPublishError } from '../utils/productPublishValidation';
+import { normalizeVariantPricingInputs } from '../utils/variantPricing';
 import { parseSpotlightSettings, type SpotlightSettings } from './spotlightSettings';
 import {
   deleteImagesFromR2,
@@ -48,6 +49,7 @@ interface ProductVariantImageRow {
 }
 
 interface ProductVariantRow {
+  product_variant_pricing?: { inputs: Partial<ProductPricingInputs> } | { inputs: Partial<ProductPricingInputs> }[] | null;
   id: string;
   public_slug: string;
   name: string;
@@ -105,6 +107,7 @@ export interface NewVariant {
   name: string;
   color: string;
   price: number | null;
+  priceDiscoveryInputs?: Partial<ProductPricingInputs> | null;
   inStock: boolean;
   availableQuantity: number;
   imageFile: File;
@@ -153,6 +156,7 @@ export interface VariantUpdate {
   name: string;
   color: string;
   price: number | null;
+  priceDiscoveryInputs?: Partial<ProductPricingInputs> | null;
   inStock: boolean;
   availableQuantity: number;
   imageFile?: File | null;
@@ -233,6 +237,8 @@ const mapVariantRow = (row: ProductVariantRow): ProductVariant => ({
   color: row.color,
   price: row.price,
   regularPrice: row.regular_price,
+  priceDiscoveryInputs: (Array.isArray(row.product_variant_pricing)
+    ? row.product_variant_pricing[0] : row.product_variant_pricing)?.inputs ?? null,
   inStock: row.in_stock && row.available_quantity > 0,
   availableQuantity: row.available_quantity,
   image: normalizeProductImageUrl(row.image_url),
@@ -519,6 +525,7 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
   }
   const pricingInputs = product.priceDiscoveryInputs === undefined
     ? undefined : priceDiscoveryColumns(product.priceDiscoveryInputs);
+  const variantPricing = product.variants.map(variant => normalizeVariantPricingInputs(variant.priceDiscoveryInputs));
   if (product.profitMarginPercent !== undefined &&
       (!Number.isFinite(product.profitMarginPercent) || product.profitMarginPercent > 100)) {
     throw new Error('Enter a valid profit margin no greater than 100%.');
@@ -614,6 +621,16 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
       }
 
       const variantId = (variantData as { id: string }).id;
+      if (Object.keys(variantPricing[index]).length) {
+        const { error: pricingError } = await client.from('product_variant_pricing').insert({
+          variant_id: variantId, inputs: variantPricing[index],
+        });
+        if (pricingError) {
+          const { error: cleanupError } = await client.from('products').delete().eq('id', productId);
+          throw new Error(`Unable to save variant price discovery: ${pricingError.message}${cleanupError
+            ? `. Product cleanup failed: ${cleanupError.message}` : '. The product was not published.'}`);
+        }
+      }
       const galleryFiles = variant.galleryFiles ?? [];
       for (const [galleryIndex, file] of galleryFiles.entries()) {
         const galleryUpload = await uploadProductImage(file);
@@ -790,6 +807,7 @@ export async function addProductVariant(
   product: ManagedProduct,
   variant: NewVariant,
 ): Promise<ManagedProduct> {
+  const pricingInputs = normalizeVariantPricingInputs(variant.priceDiscoveryInputs);
   const { client } = await getCurrentUser();
   const upload = await uploadProductImage(variant.imageFile);
   const galleryUploads: Array<{ imagePath: string; imageUrl: string }> = [];
@@ -813,6 +831,16 @@ export async function addProductVariant(
     if (error) throw new Error(`Unable to add the variant: ${error.message}`);
 
     const variantId = (data as { id: string }).id;
+    if (Object.keys(pricingInputs).length) {
+      const { error: pricingError } = await client.from('product_variant_pricing').insert({
+        variant_id: variantId, inputs: pricingInputs,
+      });
+      if (pricingError) {
+        const { error: cleanupError } = await client.from('product_variants').delete().eq('id', variantId);
+        throw new Error(`Unable to save variant price discovery: ${pricingError.message}${cleanupError
+          ? `. Variant cleanup failed: ${cleanupError.message}` : '. The variant was not added.'}`);
+      }
+    }
     const galleryFiles = variant.galleryFiles ?? [];
     for (const [galleryIndex, file] of galleryFiles.entries()) {
       const galleryUpload = await uploadProductImage(file);
@@ -958,6 +986,11 @@ export async function updateProductVariant(
   variant: ProductVariant,
   update: VariantUpdate,
 ): Promise<ManagedProduct> {
+  if (update.priceDiscoveryInputs !== undefined) {
+    const saved = await saveProductVariantEdits(product, [{ original: variant, update }]);
+    if (!saved.product) throw new Error(saved.warning ?? 'Unable to reload the saved variant.');
+    return saved.product;
+  }
   const { client } = await getCurrentUser();
   const upload = update.imageFile ? await uploadProductImage(update.imageFile) : null;
   const { error } = await client
@@ -986,6 +1019,8 @@ export async function saveProductVariantEdits(
   product: ManagedProduct,
   changes: StagedVariantUpdate[],
 ): Promise<{ product: ManagedProduct | null; warning: string | null }> {
+  const pricingInputs = changes.map(({ update }) => update.priceDiscoveryInputs === undefined
+    ? undefined : normalizeVariantPricingInputs(update.priceDiscoveryInputs));
   const { client } = await getCurrentUser();
   const uploads: Array<{ imagePath: string; imageUrl: string } | null> = [];
   try {
@@ -1015,6 +1050,10 @@ export async function saveProductVariantEdits(
     quantity: update.availableQuantity,
     image_path: uploads[index]?.imagePath ?? original.imagePath,
     image_url: uploads[index]?.imageUrl ?? original.image,
+    ...(pricingInputs[index] === undefined ? {} : {
+      expected_pricing_inputs: original.priceDiscoveryInputs ?? {},
+      pricing_inputs: pricingInputs[index],
+    }),
   }));
   let result: Awaited<ReturnType<typeof client.rpc>>;
   try {

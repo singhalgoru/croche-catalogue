@@ -5,12 +5,16 @@ import VariantNameSuggestButton from './VariantNameSuggestButton';
 import { suggestVariantColor } from './variantColor';
 import { createEmptyVariant, type VariantDraft } from './variantDraft';
 import { MAX_PRODUCT_IMAGE_SOURCE_SIZE, PRODUCT_IMAGE_SOURCE_LIMIT_MB } from '../../utils/imageUploadLimits';
+import VariantPriceDiscovery from './VariantPriceDiscovery';
+import { createDefaultPriceInputs, DEFAULT_PRICE_DISCOVERY_DEFAULTS } from './priceDiscovery';
+import type { ProductDraft } from './productDraftStore';
 
 interface Props {
   variants: VariantDraft[];
   onChange: (variants: VariantDraft[]) => void;
   disabled?: boolean;
   productName?: string;
+  product?: ProductDraft;
 }
 
 const MAX_IMAGE_SIZE = MAX_PRODUCT_IMAGE_SOURCE_SIZE;
@@ -29,6 +33,7 @@ export default function VariantDraftFields({
   onChange,
   disabled = false,
   productName,
+  product,
 }: Props) {
   const [activeGalleryEditor, setActiveGalleryEditor] = useState<{
     variantKey: string;
@@ -296,6 +301,16 @@ export default function VariantDraftFields({
                   <option value="out-of-stock">Out of stock</option>
                 </select>
               </label>
+              {product && <VariantPriceDiscovery
+                product={product}
+                variantName={variant.name}
+                mainInputs={product.priceDiscoveryInputs ?? createDefaultPriceInputs()}
+                overrides={variant.priceDiscoveryInputs}
+                defaults={DEFAULT_PRICE_DISCOVERY_DEFAULTS}
+                sellingPrice={variant.price.trim() || product.price}
+                onChange={priceDiscoveryInputs => updateVariant(variant.key, { priceDiscoveryInputs })}
+                onApplyPrice={price => updateVariant(variant.key, { price: String(price) })}
+              />}
               <label className="min-w-0 text-sm font-semibold text-cocoa">
                 Available quantity
                 <input

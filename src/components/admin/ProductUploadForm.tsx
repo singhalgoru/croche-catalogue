@@ -289,6 +289,7 @@ export default function ProductUploadForm({ categories, onPublished, onCategoryC
           name: variant.name.trim(),
           color: variant.color,
           price: variantPrices[index]!,
+          priceDiscoveryInputs: variant.priceDiscoveryInputs,
           inStock: variant.inStock,
           availableQuantity: variant.availableQuantity,
           imageFile: variant.imageFile!,
@@ -472,6 +473,7 @@ export default function ProductUploadForm({ categories, onPublished, onCategoryC
             onChange={setVariants}
             disabled={isAnalyzing || isPublishing}
             productName={draft.name}
+            product={draft}
           />
         </div>
       </section>

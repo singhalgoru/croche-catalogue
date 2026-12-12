@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { normalizeVariantPricingInputs, resolveVariantPricingInputs } from '../../utils/variantPricing';
 import {
   DEFAULT_PRICE_DISCOVERY_DEFAULTS,
   createDefaultPriceInputs,
@@ -12,6 +13,31 @@ import {
 } from './priceDiscovery';
 
 describe('price discovery calculations', () => {
+  it('inherits variant costs field by field, preserves zero and calculates distinct margins at variant prices', () => {
+    const main = { ...createDefaultPriceInputs(), timeSpent: '1', materialCost: '50', gstPercent: '0' };
+    const defaults = { ...DEFAULT_PRICE_DISCOVERY_DEFAULTS, gatewayFeePercent: 0,
+      marketingPercent: 0, returnsReservePercent: 0, overheadPercent: 0 };
+    expect(resolveVariantPricingInputs(main)).toEqual(main);
+    expect(resolveVariantPricingInputs(main, { materialCost: ' ', labourRate: '' })).toEqual(main);
+    const variant = resolveVariantPricingInputs(main, { materialCost: '150', shippingCost: '0' });
+    expect(variant).toEqual({ ...main, materialCost: '150', shippingCost: '0' });
+    expect(calculatePriceAtSellingPrice(main, defaults, '1000')?.profitMarginPercent).toBe(74);
+    expect(calculatePriceAtSellingPrice(variant, defaults, '500')?.profitMarginPercent).toBe(48);
+    expect(resolveVariantPricingInputs({ ...main, materialCost: '90' }, { shippingCost: '0' }).materialCost).toBe('90');
+    expect(main.materialCost).toBe('50');
+  });
+
+  it('inherits time with its unit and removes blank overrides without discarding zero', () => {
+    const main = { ...createDefaultPriceInputs(), timeSpent: '90', timeUnit: 'minutes' as const };
+    expect(resolveVariantPricingInputs(main, { timeSpent: '', timeUnit: 'hours' }).timeUnit).toBe('minutes');
+    expect(calculateLabourCost(resolveVariantPricingInputs(main, { timeSpent: '2', timeUnit: 'hours' }))).toBe(200);
+    expect(normalizeVariantPricingInputs({ materialCost: '', shippingCost: ' 0 ', timeSpent: '', timeUnit: 'hours' }))
+      .toEqual({ shippingCost: '0' });
+    for (const materialCost of ['-1', 'Infinity', 'NaN']) {
+      expect(() => normalizeVariantPricingInputs({ materialCost })).toThrow('variant price discovery');
+    }
+    expect(() => normalizeVariantPricingInputs({ targetMarginPercent: '100' })).toThrow();
+  });
   it('uses the default or product rate for labour, suggested prices, margins and minimum quantities', () => {
     const inputs = { ...createDefaultPriceInputs(), timeSpent: '90', timeUnit: 'minutes' as const,
       materialCost: '50', targetMarginPercent: '35' };

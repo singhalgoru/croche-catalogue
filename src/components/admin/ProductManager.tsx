@@ -1164,6 +1164,7 @@ export default function ProductManager({ categories, refreshKey, salesRefreshKey
                   </form>
                   <fieldset disabled={isBusy || isAnalyzing || saveBlocked}>
                     <ProductVariantManager ref={variantEditor} product={product} onSaved={handleVariantSaved}
+                      mainPriceInputs={inputsForProduct} mainPrice={draft.price} priceDefaults={priceDefaults}
                       onPendingChange={setHasVariantChanges} onBusyChange={setVariantBusy} onAddingChange={setAddingVariant} />
                   </fieldset>
                   </div>

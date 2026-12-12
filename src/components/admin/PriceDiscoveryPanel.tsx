@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useState, type ReactNode } from 'react';
 import type { ManagedProduct } from '../../services/products';
 import MarginLabel from './MarginLabel';
 import {
@@ -27,8 +27,12 @@ interface Props {
     gstPercent: number,
     minimumOrderQuantity: number | null,
   ) => void;
-  onSaveInputs: (inputs: PriceDiscoveryInputs) => Promise<void>;
+  onSaveInputs?: (inputs: PriceDiscoveryInputs) => Promise<void>;
   isNewProduct?: boolean;
+  saveMode?: 'standalone' | 'parent';
+  heading?: string;
+  summary?: string;
+  intro?: ReactNode;
 }
 
 const formatRupees = (amount: number) =>
@@ -42,6 +46,10 @@ export default function PriceDiscoveryPanel({
   onApplyPrice,
   onSaveInputs,
   isNewProduct = false,
+  saveMode = 'standalone',
+  heading = 'Price discovery',
+  summary,
+  intro,
 }: Props) {
   const [isExpanded, setIsExpanded] = useState(false);
   const [roundingIncrement, setRoundingIncrement] = useState(5);
@@ -88,6 +96,7 @@ export default function PriceDiscoveryPanel({
     setSaveInputsError(null);
     setSaveInputsMessage(null);
     try {
+      if (!onSaveInputs) throw new Error('Saving price discovery values is unavailable.');
       await onSaveInputs(inputs);
       setSaveInputsMessage(isNewProduct
         ? 'Price discovery values saved in this draft. They will be stored with the product when published.'
@@ -132,13 +141,13 @@ export default function PriceDiscoveryPanel({
         className="flex w-full items-center justify-between gap-3 p-3 text-left"
       >
         <span className="min-w-0">
-          <span className="block font-semibold text-cocoa">Price discovery</span>
+          <span className="block font-semibold text-cocoa">{heading}</span>
           <span className="block text-xs text-cocoa/60">
-            {suggestedPrice === null
+            {summary ?? (suggestedPrice === null
               ? 'Estimate costs and a selling price'
               : `Suggested ${formatRupees(suggestedPrice)} including GST${suggestedPriceOutcome?.profitMarginPercent == null
                 ? ''
-                : ` · ${suggestedPriceOutcome.profitMarginPercent.toFixed(1)}% estimated margin`}`}
+                : ` · ${suggestedPriceOutcome.profitMarginPercent.toFixed(1)}% estimated margin`}`)}
           </span>
         </span>
         <span aria-hidden="true" className="text-lg font-bold text-cocoa">
@@ -147,11 +156,11 @@ export default function PriceDiscoveryPanel({
       </button>
       {isExpanded && (
         <div id={panelId} className="space-y-4 border-t border-mustard/30 p-3">
-          <p className="text-xs leading-relaxed text-cocoa/70">
+          {intro ?? <p className="text-xs leading-relaxed text-cocoa/70">
             Search actual HSN and GST entries using the product details. Crochet alone does not decide
             classification; review the provider match, rate conditions, and CBIC notification before use.
             Nothing changes the live catalogue price until you apply and save it.
-          </p>
+          </p>}
 
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
@@ -399,7 +408,7 @@ export default function PriceDiscoveryPanel({
                   Suggest price
                 </button>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-cocoa/10 pt-3">
+              {saveMode === 'standalone' && <div className="mt-3 flex flex-wrap items-center gap-3 border-t border-cocoa/10 pt-3">
                 <button
                   type="button"
                   disabled={isSavingInputs}
@@ -410,7 +419,7 @@ export default function PriceDiscoveryPanel({
                 </button>
                 {saveInputsMessage && <span role="status" className="text-sm text-green-800">{saveInputsMessage}</span>}
                 {saveInputsError && <span role="alert" className="text-sm text-red-700">{saveInputsError}</span>}
-              </div>
+              </div>}
             </div>
           ) : estimate && suggestedPrice !== null && hasSuggestedPrice ? (
             <div className="rounded-xl bg-cream p-3 sm:p-4">
@@ -511,10 +520,10 @@ export default function PriceDiscoveryPanel({
                   disabled={!priceOutcome || priceOutcome.profitMarginPercent === null}
                   className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream"
                 >
-                  Use in product editor
+                  {saveMode === 'parent' ? 'Use variant price' : 'Use in product editor'}
                 </button>
               </div>
-              <div className="mt-3 flex flex-wrap items-center gap-3">
+              {saveMode === 'standalone' && <div className="mt-3 flex flex-wrap items-center gap-3">
                 <button
                   type="button"
                   disabled={isSavingInputs}
@@ -525,7 +534,7 @@ export default function PriceDiscoveryPanel({
                 </button>
                 {saveInputsMessage && <span role="status" className="text-sm text-green-800">{saveInputsMessage}</span>}
                 {saveInputsError && <span role="alert" className="text-sm text-red-700">{saveInputsError}</span>}
-              </div>
+              </div>}
             </div>
           ) : (
             <p role="status" className="rounded-xl bg-mustard/15 p-3 text-sm text-cocoa">

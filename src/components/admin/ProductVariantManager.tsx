@@ -15,7 +15,7 @@ import {
   type ManagedProduct,
   type StagedVariantUpdate,
 } from '../../services/products';
-import type { ProductVariant, ProductVariantImage } from '../../types/product';
+import type { ProductPricingInputs, ProductVariant, ProductVariantImage } from '../../types/product';
 import ImageGenerationPanel from './ImageGenerationPanel';
 import PinterestVariantImage from './PinterestVariantImage';
 import ImageFilePicker from './ImageFilePicker';
@@ -25,6 +25,10 @@ import { suggestVariantColor } from './variantColor';
 import { formatINR } from '../../utils/currency';
 import { getVariantPrice } from '../../utils/productPrice';
 import { MAX_PRODUCT_IMAGE_SOURCE_SIZE, PRODUCT_IMAGE_SOURCE_LIMIT_MB } from '../../utils/imageUploadLimits';
+import VariantPriceDiscovery from './VariantPriceDiscovery';
+import MarginLabel from './MarginLabel';
+import { calculatePriceAtSellingPrice, createDefaultPriceInputs, DEFAULT_PRICE_DISCOVERY_DEFAULTS, type PriceDiscoveryDefaults } from './priceDiscovery';
+import { normalizeVariantPricingInputs, resolveVariantPricingInputs } from '../../utils/variantPricing';
 
 const MAX_IMAGE_SIZE = MAX_PRODUCT_IMAGE_SOURCE_SIZE;
 const MAX_GALLERY_IMAGES = 6;
@@ -37,6 +41,9 @@ interface Props {
   onBusyChange?: (busy: boolean) => void;
   onAddingChange?: (adding: boolean) => void;
   ref?: Ref<VariantEditorHandle>;
+  mainPriceInputs?: ProductPricingInputs;
+  mainPrice?: string;
+  priceDefaults?: PriceDiscoveryDefaults;
 }
 
 export interface VariantEditorHandle {
@@ -48,6 +55,7 @@ interface Draft {
   name: string;
   color: string;
   price: string;
+  priceDiscoveryInputs?: Partial<ProductPricingInputs> | null;
   inStock: boolean;
   availableQuantity: number;
   imageFile: File | null;
@@ -99,6 +107,7 @@ const draftFromVariant = (variant: ProductVariant): Draft => ({
   name: variant.name,
   color: variant.color,
   price: variant.price === null ? '' : String(variant.price),
+  priceDiscoveryInputs: variant.priceDiscoveryInputs,
   inStock: variant.inStock,
   availableQuantity: variant.availableQuantity,
   imageFile: null,
@@ -115,7 +124,25 @@ const moveItem = <T,>(items: T[], fromIndex: number, toIndex: number) => {
   return next;
 };
 
-export default function ProductVariantManager({ product, onSaved, onPendingChange, onBusyChange, onAddingChange, ref }: Props) {
+function VariantMargin({ productInputs, variant, defaults, mainPrice }: {
+  productInputs: ProductPricingInputs;
+  variant: ProductVariant;
+  defaults: PriceDiscoveryDefaults;
+  mainPrice: string;
+}) {
+  const margin = calculatePriceAtSellingPrice(
+    resolveVariantPricingInputs(productInputs, variant.priceDiscoveryInputs),
+    defaults, variant.price === null ? mainPrice : String(variant.price),
+  )?.profitMarginPercent ?? null;
+  return <MarginLabel margin={margin} className="inline-flex flex-wrap text-xs">
+    Variant margin{margin === null ? '' : ` ${margin.toFixed(1)}%`}
+  </MarginLabel>;
+}
+
+export default function ProductVariantManager({ product, onSaved, onPendingChange, onBusyChange, onAddingChange, ref,
+  mainPriceInputs, mainPrice, priceDefaults = DEFAULT_PRICE_DISCOVERY_DEFAULTS }: Props) {
+  const inheritedInputs = mainPriceInputs ?? createDefaultPriceInputs(product, priceDefaults);
+  const inheritedPrice = mainPrice ?? (product.price === null ? '' : String(product.price));
   const [editingId, setEditingId] = useState<string | null>(null);
   const [isAdding, setIsAdding] = useState(false);
   const [deleteId, setDeleteId] = useState<string | null>(null);
@@ -149,6 +176,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
   const changed = (base: ProductVariant, value: Draft) =>
     value.name !== base.name || value.color !== base.color
     || value.price !== (base.price === null ? '' : String(base.price))
+    || JSON.stringify(value.priceDiscoveryInputs ?? {}) !== JSON.stringify(base.priceDiscoveryInputs ?? {})
     || value.inStock !== base.inStock || value.availableQuantity !== base.availableQuantity
     || value.imageFile !== null;
 
@@ -177,6 +205,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
         update: {
           name: value.name.trim(), color: value.color, price, inStock: value.inStock,
           availableQuantity: value.availableQuantity, imageFile: value.imageFile,
+          priceDiscoveryInputs: normalizeVariantPricingInputs(value.priceDiscoveryInputs),
         },
       };
     }),
@@ -789,6 +818,22 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
             : 'Leave blank to use the product price.'}
         </span>
       </label>
+      <VariantPriceDiscovery
+        product={product}
+        variantName={draft.name}
+        mainInputs={inheritedInputs}
+        overrides={draft.priceDiscoveryInputs}
+        defaults={priceDefaults}
+        sellingPrice={draft.price.trim() || inheritedPrice}
+        onChange={priceDiscoveryInputs => setDraft(current => ({ ...current, priceDiscoveryInputs }))}
+        onApplyPrice={price => {
+          if (product.discountPercent && !isAdding) {
+            setError('Remove the product discount before changing the variant price.');
+            return;
+          }
+          setDraft(current => ({ ...current, price: String(price) }));
+        }}
+      />
       <label className="min-w-0 text-sm font-semibold text-cocoa">
         Stock status
         <select
@@ -1036,6 +1081,8 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
                       ? `Product price${product.price === null ? ' not set' : `: ${formatINR(product.price)}`}`
                       : `Variant price: ${formatINR(getVariantPrice(product, variant)!)}`}
                   </p>
+                  <VariantMargin productInputs={inheritedInputs} variant={variant}
+                    defaults={priceDefaults} mainPrice={inheritedPrice} />
                 </div>
               </div>
               <div className="flex w-full flex-wrap gap-x-4 gap-y-2 sm:w-auto sm:justify-end">

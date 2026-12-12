@@ -77,6 +77,7 @@ export const isProductDraftEmpty = (draft: ProductDraft, variants: VariantDraft[
       variant.imageFile === null &&
       variant.galleryFiles.length === 0 &&
       variant.price.trim() === '' &&
+      !Object.values(variant.priceDiscoveryInputs ?? {}).some(value => value.trim()) &&
       variant.inStock &&
       variant.availableQuantity === 1 &&
       variant.color === '#f6c453' &&

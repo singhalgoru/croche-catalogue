@@ -45,6 +45,36 @@ const expectNoHorizontalOverflow = async (page: Page) => {
     .toBe(true);
 };
 
+test('variant price discovery is compact, inherits product inputs and remains usable on mobile', async ({ page }) => {
+  await installMockSupabase(page);
+  await signIn(page, 'add');
+  const dialog = page.getByRole('dialog', { name: 'Add product', exact: true });
+  await dialog.getByLabel('Product name', { exact: true }).fill('Pricing Rose');
+  const mainPanel = dialog.getByRole('button', { name: /^Price discovery/ });
+  await mainPanel.click();
+  await dialog.getByLabel('Pricing Rose time spent', { exact: true }).fill('1');
+  await dialog.getByLabel('Pricing Rose materials cost', { exact: true }).fill('50');
+  await mainPanel.click();
+  const variantPanel = dialog.getByRole('button', { name: /^Variant price discovery/ });
+  await expect(variantPanel).toHaveAttribute('aria-expanded', 'false');
+  await expect(dialog.getByLabel('Pricing Rose Standard materials cost', { exact: true })).toHaveCount(0);
+  await variantPanel.click();
+  await expect(dialog.getByLabel('Pricing Rose Standard materials cost', { exact: true })).toHaveValue('50');
+  await dialog.getByLabel('Pricing Rose Standard materials cost', { exact: true }).fill('80');
+  await dialog.getByRole('button', { name: 'Suggest price', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Use variant price', exact: true }).click();
+  await expect(dialog.getByLabel('Variant price (₹)', { exact: true })).not.toHaveValue('');
+  await expect(dialog.getByText(/Variant profit margin \d/)).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
+  await variantPanel.click();
+  await expect(variantPanel).toHaveAttribute('aria-expanded', 'false');
+  await variantPanel.click();
+  await dialog.getByRole('button', { name: 'Use main product price discovery values' }).click();
+  await expect(dialog.getByLabel('Pricing Rose Standard materials cost', { exact: true })).toHaveValue('50');
+  await expectNoHorizontalOverflow(page);
+});
+
 test('admin can copy images with right-click only while the verified console is open', async ({ page }) => {
   const state = await installMockSupabase(page);
   await page.goto('/');

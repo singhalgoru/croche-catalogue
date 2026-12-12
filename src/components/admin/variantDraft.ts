@@ -1,8 +1,11 @@
+import type { ProductPricingInputs } from '../../types/product';
+
 export interface VariantDraft {
   key: string;
   name: string;
   color: string;
   price: string;
+  priceDiscoveryInputs?: Partial<ProductPricingInputs>;
   inStock: boolean;
   availableQuantity: number;
   imageFile: File | null;

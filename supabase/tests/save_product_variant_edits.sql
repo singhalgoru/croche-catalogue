@@ -72,6 +72,38 @@ begin
   begin perform public.save_product_variant_edits(f.product_id, jsonb_build_array(changes->0, changes->0));
   exception when invalid_parameter_value then denied := true; end;
   if not denied then raise exception 'Duplicate variant accepted.'; end if;
+
+  -- Pricing and details must commit or roll back together.
+  changes := jsonb_build_array((changes->0) || jsonb_build_object(
+    'expected_pricing_inputs', '{}'::jsonb,
+    'pricing_inputs', jsonb_build_object('materialCost', '80', 'shippingCost', '0')));
+  if not public.save_product_variant_edits(f.product_id, changes) then raise exception 'Pricing save not confirmed.'; end if;
+  if (select inputs from public.product_variant_pricing where variant_id = (changes->0->>'id')::uuid)
+    <> '{"materialCost":"80","shippingCost":"0"}'::jsonb then
+    raise exception 'Pricing overrides were not saved.';
+  end if;
+  changes := jsonb_build_array((changes->0) || jsonb_build_object(
+    'expected_name', changes->0->>'name', 'name', 'Pricing conflict'));
+  denied := false;
+  begin perform public.save_product_variant_edits(f.product_id, changes);
+  exception when others then denied := true; end;
+  if not denied or exists(select 1 from public.product_variants where product_id=f.product_id and name='Pricing conflict') then
+    raise exception 'Stale pricing did not roll back details.';
+  end if;
+  changes := jsonb_set(changes, '{0,expected_pricing_inputs}', '{"materialCost":"80","shippingCost":"0"}');
+  denied := false;
+  begin perform public.save_product_variant_edits(f.product_id, jsonb_set(changes, '{0,pricing_inputs}', '{"gstPercent":"101"}'));
+  exception when invalid_parameter_value then denied := true; end;
+  if not denied or exists(select 1 from public.product_variants where product_id=f.product_id and name='Pricing conflict') then
+    raise exception 'Invalid pricing did not roll back details.';
+  end if;
+  if not public.save_product_variant_edits(f.product_id, jsonb_set(changes, '{0,pricing_inputs}', '{}')) then
+    raise exception 'Pricing reset not confirmed.';
+  end if;
+  if exists(select 1 from public.product_variant_pricing where variant_id=(changes->0->>'id')::uuid) then
+    raise exception 'Reset did not remove overrides.';
+  end if;
+  insert into public.product_variant_pricing(variant_id,inputs) values (f.variant_a,'{"materialCost":"80"}');
 end $$;
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1')::text,true)
@@ -89,6 +121,7 @@ set local role anon;
 do $$
 declare denied boolean := false;
 begin
+  if exists(select 1 from public.product_variant_pricing) then raise exception 'Anonymous pricing read allowed.'; end if;
   begin perform public.save_product_variant_edits(gen_random_uuid(), '[]');
   exception when insufficient_privilege then denied := true; end;
   if not denied then raise exception 'Anonymous save allowed.'; end if;

@@ -2,6 +2,7 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { fetchManagedProducts, setProductDiscount, type ManagedProduct } from '../../services/products';
 import { formatINR } from '../../utils/currency';
 import { calculatePriceAtSellingPrice, DEFAULT_PRICE_DISCOVERY_DEFAULTS } from './priceDiscovery';
+import { resolveVariantPricingInputs } from '../../utils/variantPricing';
 import MarginLabel from './MarginLabel';
 
 export default function ProductDiscountManager({ refreshKey, onChanged }: {
@@ -39,7 +40,8 @@ export default function ProductDiscountManager({ refreshKey, onChanged }: {
       const offerPrice = regularPrice !== null
         ? Math.max(1, Math.round(regularPrice * (100 - previewPercent) / 100)) : null;
       const outcome = product.priceDiscoveryInputs && offerPrice !== null
-        ? calculatePriceAtSellingPrice(product.priceDiscoveryInputs, DEFAULT_PRICE_DISCOVERY_DEFAULTS, String(offerPrice))
+        ? calculatePriceAtSellingPrice(resolveVariantPricingInputs(product.priceDiscoveryInputs, variant?.priceDiscoveryInputs),
+          DEFAULT_PRICE_DISCOVERY_DEFAULTS, String(offerPrice))
         : null;
       return { id: variant?.id ?? product.id, name: variant?.name ?? 'Product', regularPrice, offerPrice, outcome };
     }) : [];
@@ -109,7 +111,7 @@ export default function ProductDiscountManager({ refreshKey, onChanged }: {
         {marginPreview.length > 0 && <section aria-label="Post-discount margin preview" className="min-w-0 rounded-xl border border-mustard/40 bg-cream p-3 sm:col-span-2">
           <h3 className="font-semibold">After {previewPercent}% discount (preview)</h3>
           <p className="mt-1 text-xs text-cocoa/70">
-            Estimated per-piece profit and margin using saved product costs, labour at ₹100/hour and payment fees of 2% + 18% GST on fees. Saved shipping and packaging costs are included. Extra coupon discounts are not included.
+            Estimated per-piece profit and margin using variant costs where provided, otherwise saved product costs, and default pricing fees and reserves. Saved shipping and packaging costs are included. Extra coupon discounts are not included.
           </p>
           <div className="mt-3 space-y-3">
             {marginPreview.map(row => <div key={row.id} className="rounded-xl bg-white p-3 text-sm">

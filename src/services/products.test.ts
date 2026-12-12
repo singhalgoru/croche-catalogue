@@ -103,6 +103,40 @@ describe('atomic bulk descriptions', () => {
 });
 
 describe('shared variant saving', () => {
+  it('loads private variant overrides and saves them with optimistic pricing checks', async () => {
+    const variantRow = { ...draft.variants[0], id: 'v1', public_slug: 'pink', sort_order: 0,
+      in_stock: true, available_quantity: 2, image_path: row.image_path, image_url: row.image_url,
+      product_variant_pricing: [{ inputs: { materialCost: '80' } }] };
+    queueQuery([{ ...row, product_variants: [variantRow] }]);
+    const [product] = await fetchManagedProducts();
+    const original = product.variants[0];
+    expect(original.priceDiscoveryInputs).toEqual({ materialCost: '80' });
+    rpc.mockResolvedValueOnce({ data: true, error: null });
+    queueQuery({ ...row, product_variants: [{ ...variantRow, product_variant_pricing: { inputs: { shippingCost: '0' } } }] });
+    const saved = await saveProductVariantEdits(product, [{ original, update: {
+      name: original.name, color: original.color, price: original.price, inStock: true,
+      availableQuantity: 2, priceDiscoveryInputs: { materialCost: '', shippingCost: '0' },
+    } }]);
+    expect(rpc).toHaveBeenCalledWith('save_product_variant_edits', expect.objectContaining({
+      p_edits: [expect.objectContaining({
+        expected_pricing_inputs: { materialCost: '80' }, pricing_inputs: { shippingCost: '0' },
+      })],
+    }));
+    expect(saved.product?.variants[0].priceDiscoveryInputs).toEqual({ shippingCost: '0' });
+  });
+
+  it('rejects invalid variant costs before uploads or database writes', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const original = product.variants[0];
+    await expect(saveProductVariantEdits(product, [{ original, update: {
+      name: original.name, color: original.color, price: null, inStock: true,
+      availableQuantity: 2, priceDiscoveryInputs: { gstPercent: '101' },
+      imageFile: draft.variants[0].imageFile,
+    } }])).rejects.toThrow('variant price discovery');
+    expect(rpc).not.toHaveBeenCalled();
+    expect(upload).not.toHaveBeenCalled();
+  });
   it('submits all variants in one guarded request and reloads the confirmed product', async () => {
     queueQuery([row]);
     const [product] = await fetchManagedProducts();

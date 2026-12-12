@@ -5,6 +5,48 @@ import ProductVariantManager, { type VariantEditorHandle } from './ProductVarian
 import { addVariantGalleryImage, reduceVariantStock, recordVariantSale, setVariantMainImage, type ManagedProduct } from '../../services/products';
 import VariantDraftFields from './VariantDraftFields';
 import { createEmptyVariant } from './variantDraft';
+import { createDefaultPriceInputs } from './priceDiscovery';
+
+it('keeps variant pricing collapsed, auto-populates inherited costs and stages only overrides', () => {
+  const ref = createRef<VariantEditorHandle>();
+  const main = { ...createDefaultPriceInputs(), timeSpent: '2', materialCost: '80', labourRate: '150' };
+  const { rerender } = render(<ProductVariantManager ref={ref}
+    product={{ ...product, priceDiscoveryInputs: main }} onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  const toggle = screen.getByRole('button', { name: /Variant price discovery/ });
+  expect(toggle.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByLabelText('Rose Pink materials cost')).toBeNull();
+  fireEvent.click(toggle);
+  expect(screen.getByLabelText('Rose Pink materials cost')).toHaveProperty('value', '80');
+  expect(screen.getByLabelText('Rose Pink labour rate per hour')).toHaveProperty('value', '150');
+  expect(ref.current?.prepare()).toEqual([]);
+  fireEvent.change(screen.getByLabelText('Rose Pink materials cost'), { target: { value: '0' } });
+  expect(ref.current?.prepare()[0].update.priceDiscoveryInputs).toEqual({ materialCost: '0' });
+  rerender(<ProductVariantManager ref={ref}
+    product={{ ...product, priceDiscoveryInputs: { ...main, shippingCost: '200' } }} onSaved={vi.fn()} />);
+  expect(screen.getByLabelText('Rose Pink shipping cost')).toHaveProperty('value', '200');
+  fireEvent.change(screen.getByLabelText('Rose Pink materials cost'), { target: { value: '' } });
+  expect(screen.getByLabelText('Rose Pink materials cost')).toHaveProperty('value', '80');
+  expect(ref.current?.prepare()).toEqual([]);
+});
+
+it('restores main-product values for saved variant overrides and applies a recommendation only to that variant', () => {
+  const ref = createRef<VariantEditorHandle>();
+  render(<ProductVariantManager ref={ref} product={{ ...product,
+    priceDiscoveryInputs: { ...createDefaultPriceInputs(), timeSpent: '1', materialCost: '50' },
+    variants: [{ ...product.variants[0], priceDiscoveryInputs: { materialCost: '150' } }],
+  }} onSaved={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Edit' }));
+  fireEvent.click(screen.getByRole('button', { name: /Variant price discovery/ }));
+  expect(screen.getByLabelText('Rose Pink materials cost')).toHaveProperty('value', '150');
+  fireEvent.click(screen.getByRole('button', { name: 'Use main product price discovery values' }));
+  expect(screen.getByLabelText('Rose Pink materials cost')).toHaveProperty('value', '50');
+  fireEvent.click(screen.getByRole('button', { name: 'Suggest price' }));
+  expect(screen.queryByRole('button', { name: 'Save values for this product' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Use variant price' }));
+  expect(ref.current?.prepare()[0].update).toEqual(expect.objectContaining({ price: expect.any(Number), priceDiscoveryInputs: {} }));
+  expect(product.price).toBe(100);
+});
 
 vi.mock('../../services/products', async original => ({
   ...await original<typeof import('../../services/products')>(),
