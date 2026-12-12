@@ -7,10 +7,16 @@ alter table public.product_variant_images add column library_image_path text
 
 create function public.set_product_library_image()
 returns trigger language plpgsql security definer set search_path = '' as $$
-declare registered_url text;
+declare
+  registered_url text;
+  requested_library_image text := new.library_image_path;
 begin
   select a.image_path, a.image_url into new.library_image_path, registered_url
-    from public.admin_image_assets a where a.image_path = new.image_path;
+    from public.admin_image_assets a where a.image_path = new.image_path for share;
+  if tg_op = 'INSERT' and requested_library_image is not null
+    and (new.library_image_path is null or requested_library_image <> new.image_path) then
+    raise exception 'The selected library image is no longer available.';
+  end if;
   if new.library_image_path is not null and new.image_url is distinct from registered_url then
     raise exception 'The library image path and URL do not match.';
   end if;

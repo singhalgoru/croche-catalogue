@@ -14,6 +14,12 @@ select image_id, 'sharing-test', 'fixture.webp',
   'https://images.luviacreations.com/products/sharing-test/' || admin_id || '/' || image_id || '.webp',
   admin_id from image_sharing_fixture;
 
+create temporary table image_sharing_insert_fixture (
+  image_path text not null, image_url text not null, library_image_path text
+);
+create trigger set_product_library_image before insert or update of image_path, image_url, library_image_path
+  on image_sharing_insert_fixture for each row execute function public.set_product_library_image();
+
 do $$
 declare
   table_name text;
@@ -29,6 +35,20 @@ begin
   select a.image_path, a.image_url into shared_path, shared_url
     from public.admin_image_assets a join image_sharing_fixture f on a.id = f.image_id;
   if shared_path is null then raise exception 'A catalogue admin is required for the image-sharing fixture.'; end if;
+
+  insert into image_sharing_insert_fixture values (shared_path, shared_url, shared_path);
+  begin
+    insert into image_sharing_insert_fixture values ('missing-path', 'https://example.test/missing.webp', 'missing-path');
+    raise exception 'A missing selected library image was accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'The selected library image is no longer available.' then raise; end if;
+  end;
+  begin
+    insert into image_sharing_insert_fixture values ('other-path', shared_url, shared_path);
+    raise exception 'A different selected library image was accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'The selected library image is no longer available.' then raise; end if;
+  end;
 
   foreach table_name in array array['products', 'product_variants', 'product_variant_images'] loop
     execute format('select id, image_path, image_url from public.%I where library_image_path is null order by id limit 1', table_name)
