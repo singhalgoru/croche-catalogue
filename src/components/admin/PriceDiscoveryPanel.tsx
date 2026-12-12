@@ -162,7 +162,7 @@ export default function PriceDiscoveryPanel({
             Nothing changes the live catalogue price until you apply and save it.
           </p>}
 
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label htmlFor={`${panelId}-time`} className="text-sm font-semibold text-cocoa">
                 Time spent
@@ -423,7 +423,7 @@ export default function PriceDiscoveryPanel({
             </div>
           ) : estimate && suggestedPrice !== null && hasSuggestedPrice ? (
             <div className="rounded-xl bg-cream p-3 sm:p-4">
-              <div className="grid gap-3 sm:grid-cols-2 sm:items-end">
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 sm:items-end">
                 <label className="text-sm font-semibold text-cocoa">
                   Customer price including GST (₹)
                   <input

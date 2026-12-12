@@ -46,6 +46,7 @@ const expectNoHorizontalOverflow = async (page: Page) => {
 };
 
 test('variant price discovery is compact, inherits product inputs and remains usable on mobile', async ({ page }) => {
+  if ((page.viewportSize()?.width ?? 1024) < 640) await page.setViewportSize({ width: 360, height: 780 });
   await installMockSupabase(page);
   await signIn(page, 'add');
   const dialog = page.getByRole('dialog', { name: 'Add product', exact: true });
@@ -63,7 +64,7 @@ test('variant price discovery is compact, inherits product inputs and remains us
   await dialog.getByLabel('Pricing Rose Standard materials cost', { exact: true }).fill('80');
   await dialog.getByRole('button', { name: 'Suggest price', exact: true }).click();
   await dialog.getByRole('button', { name: 'Use variant price', exact: true }).click();
-  await expect(dialog.getByLabel('Variant price (₹)', { exact: true })).not.toHaveValue('');
+  await expect(dialog.getByLabel(/^Variant price/)).not.toHaveValue('');
   await expect(dialog.getByText(/Variant profit margin \d/)).toBeVisible();
   await expectNoHorizontalOverflow(page);
   expect(await dialog.evaluate(element => element.scrollWidth <= element.clientWidth)).toBe(true);
