@@ -1,4 +1,10 @@
 begin;
+do $$ begin
+  if has_table_privilege('anon', 'public.admin_image_assets', 'select')
+    or has_table_privilege('authenticated', 'public.admin_image_assets', 'insert,update,delete') then
+    raise exception 'FAIL: image library grants allow unauthorized access.';
+  end if;
+end $$;
 create temporary table image_usage_fixture as
 select gen_random_uuid() admin_id, gen_random_uuid() session_id, gen_random_uuid() factor_id,
   gen_random_uuid() image_id, gen_random_uuid() cart_id, gen_random_uuid() order_id,
@@ -48,6 +54,9 @@ do $$
 declare fixture record; count_found integer;
 begin
   select * into fixture from image_usage_fixture;
+  if not exists (select 1 from public.admin_image_assets where id = fixture.image_id) then
+    raise exception 'FAIL: verified admin cannot inspect the image library.';
+  end if;
   select count(*) into count_found from public.admin_image_usage(
     'r2:products/usage-test/' || fixture.admin_id || '/' || fixture.image_id,
     'https://images.luviacreations.com/products/usage-test/' || fixture.admin_id || '/' || fixture.image_id || '.webp'
@@ -64,6 +73,9 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role',
 set local role authenticated;
 do $$
 begin
+  if exists (select 1 from public.admin_image_assets where id = (select image_id from image_usage_fixture)) then
+    raise exception 'FAIL: unverified session inspected the image library.';
+  end if;
   begin
     perform public.admin_image_usage('r2:products/usage-test/example','https://example.test/example.webp');
     raise exception 'FAIL: unverified session inspected asset usage.';
