@@ -20,7 +20,7 @@ export default function ProductInstagramBytes({ productId, productName }: { prod
   }, []);
 
   const posts = (feed?.posts ?? []).filter(post =>
-    (post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id]) === productId,
+    (post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id] ?? post.productId) === productId,
   ).slice(0, 2);
   if (!posts.length) return null;
 

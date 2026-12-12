@@ -39,7 +39,13 @@ it('shows up to two curated posts as lightweight Instagram links', async () => {
   }));
 });
 
-it('honours curated IDs and manual overrides without showing automatic matches', async () => {
+it('shows automatically matched posts for their product', async () => {
+  mocks.fetchFeed.mockResolvedValue({ ...feed, posts: [{ ...post, productMatchSource: undefined }] });
+  render(<ProductInstagramBytes productId="rose" productName="Rose" />);
+  expect((await screen.findByRole('link', { name: /View Rose video on Instagram/ })).getAttribute('href')).toBe(post.permalink);
+});
+
+it('honours curated IDs and manual overrides over automatic matches', async () => {
   const curated = { ...post, id: '18098446496682883', productId: 'automatic', productMatchSource: undefined };
   mocks.fetchFeed.mockResolvedValue({ ...feed, posts: [curated, { ...post, id: '126', productMatchSource: undefined }] });
   const view = render(<ProductInstagramBytes productId="1012411c-0ac7-434c-a020-095b79b93c11" productName="Scarf" />);
@@ -51,8 +57,8 @@ it('honours curated IDs and manual overrides without showing automatic matches',
   expect(screen.queryByRole('region', { name: 'Insta Bytes' })).toBeNull();
 });
 
-it('hides the section when no curated post exists or the feed fails', async () => {
-  mocks.fetchFeed.mockResolvedValueOnce({ ...feed, posts: [{ ...post, productMatchSource: undefined }] });
+it('hides the section when no product match exists or the feed fails', async () => {
+  mocks.fetchFeed.mockResolvedValueOnce({ ...feed, posts: [{ ...post, productId: null, productMatchSource: undefined }] });
   const view = render(<ProductInstagramBytes productId="rose" productName="Rose" />);
   await waitFor(() => expect(mocks.fetchFeed).toHaveBeenCalledTimes(1));
   expect(screen.queryByRole('region', { name: 'Insta Bytes' })).toBeNull();

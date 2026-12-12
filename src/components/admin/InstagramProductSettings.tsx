@@ -60,7 +60,7 @@ export default function InstagramProductSettings() {
     <div id="instagram-product-settings" hidden={!expanded}>
       <p className="mt-2 text-sm text-cocoa/70">Choose a product for a recent Instagram post, or keep automatic matching.
         Manual links take priority and remain saved if a product sells out; the shop link is hidden until it is available again.
-        Manually linked posts can also appear in Insta Bytes on the product page. Only posts from the last 30 days are shown.</p>
+        Matched posts can also appear in Insta Bytes on the product page. Only posts from the last 30 days are shown.</p>
       {feed?.stale && <p role="status" className="mt-2 text-sm">Showing a saved feed because Instagram is temporarily unavailable.</p>}
       {feed && posts.length === 0 && <p className="mt-3 text-sm">No recent Instagram posts are available.</p>}
       {feed && <ul className="mt-4 grid gap-3">

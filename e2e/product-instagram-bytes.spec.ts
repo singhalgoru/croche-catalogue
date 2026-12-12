@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test';
 import { installMockSupabase } from './mockSupabase';
 
-test('shows compact curated Instagram posts on product pages', async ({ page }) => {
+test('shows compact matched Instagram posts on product pages', async ({ page }) => {
   await installMockSupabase(page);
   await page.route('**/functions/v1/instagram-feed', route => route.fulfill({
     json: {
@@ -10,7 +10,7 @@ test('shows compact curated Instagram posts on product pages', async ({ page }) 
         id, permalink: `https://www.instagram.com/p/post${id}/`,
         previewUrl: 'https://cdninstagram.com/test.jpg', caption: 'Handmade crochet',
         mediaType: index ? 'IMAGE' : 'VIDEO', timestamp: new Date().toISOString(),
-        productId: 'product-1', productMatchStatus: 'matched', productMatchSource: 'manual',
+        productId: 'product-1', productMatchStatus: 'matched', ...(index ? { productMatchSource: 'manual' } : {}),
       })),
     },
   }));
