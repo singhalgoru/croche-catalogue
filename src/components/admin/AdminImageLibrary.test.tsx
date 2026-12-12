@@ -4,6 +4,7 @@ import AdminImageLibrary from './AdminImageLibrary';
 import { mockNativeDialog } from './dialogTestSupport';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn(), sizes: vi.fn() }));
+const docs = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), download: vi.fn(), validate: vi.fn() }));
 vi.mock('../../services/adminImageAssets', () => ({
   LEGACY_ASSET_FOLDER: '__existing_product_images__',
   listAdminImageAssets: mocks.list,
@@ -12,13 +13,39 @@ vi.mock('../../services/adminImageAssets', () => ({
   getAdminImageSizes: mocks.sizes,
   organizeAdminImageAssets: mocks.organize,
 }));
+vi.mock('../../services/adminDocuments', () => ({
+  PDF_TYPE: 'application/pdf',
+  DOCX_TYPE: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  listAdminDocuments: docs.list, uploadAdminDocument: docs.upload,
+  downloadAdminDocument: docs.download, validateDocument: docs.validate,
+}));
 
 let restoreDialog: () => void;
 beforeEach(() => {
   restoreDialog = mockNativeDialog();
   mocks.sizes.mockResolvedValue([]);
+  docs.list.mockResolvedValue([]);
 });
 afterEach(() => { cleanup(); restoreDialog(); vi.clearAllMocks(); });
+
+it('browses and filters private documents alongside images and downloads them', async () => {
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
+    image_path: 'one', image_url: 'https://example.test/one.webp' }]);
+  docs.list.mockResolvedValue([
+    { id: 'a', folder: 'roses', filename: 'guide.pdf', media_type: 'application/pdf', size_bytes: 1024 },
+    { id: 'b', folder: 'roses', filename: 'notes.docx', media_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size_bytes: 2048 },
+  ]);
+  render(<AdminImageLibrary />);
+  expect(await screen.findByText('3.0 KiB registered document storage')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Open folder roses' }));
+  expect(screen.getByText('rose.jpg')).toBeTruthy();
+  expect(screen.getByText(/guide.pdf/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Asset type'), { target: { value: 'pdf' } });
+  expect(screen.queryByText('rose.jpg')).toBeNull();
+  expect(screen.queryByText(/notes.docx/)).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Download guide.pdf' }));
+  await waitFor(() => expect(docs.download).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' })));
+});
 
 it('opens folders to browse one thumbnail per logical image', async () => {
   mocks.list.mockResolvedValue([

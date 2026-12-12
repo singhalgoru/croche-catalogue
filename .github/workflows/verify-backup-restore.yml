@@ -16,6 +16,10 @@ on:
         description: Test the image library migration and permissions on the restored database
         type: boolean
         default: false
+      test_document_library:
+        description: Test private document library migration and permissions on the restored database
+        type: boolean
+        default: false
   schedule:
     - cron: '30 22 1 * *' # monthly, 90 minutes after the daily backup
 
@@ -93,6 +97,15 @@ jobs:
           psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-image-usage.sql
           psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-image-sharing.sql
           psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/save_product_variant_edits.sql
+
+      - name: Test private document library migration and permissions
+        if: ${{ inputs.test_document_library == true }}
+        run: |
+          set -euo pipefail
+          if [ "$(psql "$RESTORED_DB" -Atq -c "select to_regclass('public.admin_document_assets') is not null")" != "t" ]; then
+            psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212221500_admin_document_library.sql
+          fi
+          psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-document-library.sql
 
       - name: Compare with production
         env:

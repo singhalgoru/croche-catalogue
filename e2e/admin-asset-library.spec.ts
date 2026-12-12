@@ -10,6 +10,7 @@ test('browses nested folders and selects multiple local images on desktop and mo
   const imagePath = `r2:products/flowers/${nestedFolder}/${owner}/${id}`;
   let folders: Array<{ image_path: string; folder: string }> = [];
   await installMockSupabase(page);
+  await page.route('**/rest/v1/admin_document_assets*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/admin_image_assets*', route => route.fulfill({ json: [{
     id, folder: `flowers/${nestedFolder}`,
     filename: 'red-rose.webp', image_path: imagePath,
@@ -24,6 +25,7 @@ test('browses nested folders and selects multiple local images on desktop and mo
     folders = body.p_image_paths.map(image_path => ({ image_path, folder: body.p_folder }));
     return route.fulfill({ json: folders.length });
   });
+
   await page.route('https://images.luviacreations.com/products/**', route => route.fulfill({
     contentType: 'image/png',
     body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII=', 'base64'),
@@ -116,5 +118,44 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await page.getByRole('button', { name: 'Continue Library rose', exact: true }).click();
   await expect(form.getByText('Library: red-rose.webp')).toBeVisible();
   await expect(form.getByRole('button', { name: 'Remove additional photo 1' })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('uploads and filters private documents in nested folders', async ({ page }) => {
+  const documents: Array<{ id: string; folder: string; filename: string; media_type: string; size_bytes: number }> = [];
+  await installMockSupabase(page);
+  await page.route('**/rest/v1/admin_image_assets*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_image_folders*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_document_assets*', route => route.fulfill({ json: documents }));
+  await page.route('**/functions/v1/admin-documents', async route => {
+    const request = route.request();
+    if (request.headers()['content-type']?.startsWith('multipart/form-data')) {
+      expect(request.postData()).toContain('flowers/roses');
+      documents.push({ id: '11111111-1111-4111-8111-111111111111', folder: 'flowers/roses',
+        filename: 'guide.pdf', media_type: 'application/pdf', size_bytes: 8 });
+      await route.fulfill({ json: { uploaded: true, id: documents[0].id } });
+    } else {
+      expect(request.postDataJSON()).toEqual({ action: 'download', id: documents[0].id });
+      await route.fulfill({ contentType: 'application/octet-stream', body: '%PDF-1.7' });
+    }
+  });
+  await page.goto('./#admin');
+  await page.getByLabel('Email').fill('admin@luvia.test');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await goToAdminSection(page, 'Asset library');
+  await page.getByLabel('Document folder').fill('flowers/roses');
+  await page.getByLabel('Documents', { exact: true }).setInputFiles({
+    name: 'guide.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7'),
+  });
+  await page.getByRole('button', { name: 'Upload 1 document' }).click();
+  await expect(page.getByText('1 document uploaded privately.')).toBeVisible();
+  await expect(page.getByText(/guide.pdf/)).toBeVisible();
+  await page.getByLabel('Asset type').selectOption('images');
+  await expect(page.getByText(/guide.pdf/)).not.toBeVisible();
+  await page.getByLabel('Asset type').selectOption('pdf');
+  const download = page.waitForEvent('download');
+  await page.getByRole('button', { name: 'Download guide.pdf' }).click();
+  expect((await download).suggestedFilename()).toBe('guide.pdf');
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
