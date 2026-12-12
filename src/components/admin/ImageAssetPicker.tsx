@@ -57,6 +57,8 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
           return <button type="button" key={asset.id} aria-pressed={checked}
             aria-label={`Select ${asset.filename}`}
             onClick={() => toggle(asset)}
+            onDoubleClick={() => onSelect(maxSelection === 1 ? [asset]
+              : selected.some(item => item.image_path === asset.image_path) ? selected : [...selected, asset])}
             disabled={!checked && maxSelection > 1 && selected.length >= maxSelection}
             className={`min-w-0 rounded-lg border-2 p-1 text-left disabled:opacity-50 ${checked ? 'border-cocoa' : 'border-transparent'}`}>
             <img src={getProductImageUrl(asset.image_url, 480)} srcSet={getProductCardSrcSet(asset.image_url)}
@@ -66,7 +68,7 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
         })}
       </div>}
       {!loading && !error && !selectableAssets.length && <p>No reusable images are available in the library.</p>}
-      <p className="text-sm">{selected.length} of {maxSelection} selected.</p>
+      <p className="text-sm">{selected.length} of {maxSelection} selected. Double-click an image to use it immediately.</p>
       <button type="button" disabled={!selected.length} onClick={() => onSelect(selected)}
         className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
         Use selected images

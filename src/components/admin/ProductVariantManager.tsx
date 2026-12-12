@@ -29,6 +29,8 @@ import VariantPriceDiscovery from './VariantPriceDiscovery';
 import MarginLabel from './MarginLabel';
 import { calculatePriceAtSellingPrice, createDefaultPriceInputs, DEFAULT_PRICE_DISCOVERY_DEFAULTS, type PriceDiscoveryDefaults } from './priceDiscovery';
 import { normalizeVariantPricingInputs, resolveVariantPricingInputs } from '../../utils/variantPricing';
+import ImageAssetPicker from './ImageAssetPicker';
+import type { AdminImageAsset } from '../../services/adminImageAssets';
 
 const MAX_IMAGE_SIZE = MAX_PRODUCT_IMAGE_SOURCE_SIZE;
 const MAX_GALLERY_IMAGES = 6;
@@ -59,6 +61,7 @@ interface Draft {
   inStock: boolean;
   availableQuantity: number;
   imageFile: File | null;
+  imageAsset: AdminImageAsset | null;
   previewUrl: string | null;
   galleryFiles: File[];
   galleryPreviewUrls: string[];
@@ -66,7 +69,8 @@ interface Draft {
 
 interface PendingGalleryImage {
   variantId: string;
-  file: File;
+  file: File | null;
+  asset: AdminImageAsset | null;
   previewUrl: string;
 }
 
@@ -98,6 +102,7 @@ const emptyDraft = (): Draft => ({
   inStock: true,
   availableQuantity: 1,
   imageFile: null,
+  imageAsset: null,
   previewUrl: null,
   galleryFiles: [],
   galleryPreviewUrls: [],
@@ -111,6 +116,7 @@ const draftFromVariant = (variant: ProductVariant): Draft => ({
   inStock: variant.inStock,
   availableQuantity: variant.availableQuantity,
   imageFile: null,
+  imageAsset: null,
   previewUrl: null,
   galleryFiles: [],
   galleryPreviewUrls: [],
@@ -151,6 +157,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
   const [staged, setStaged] = useState<Record<string, { original: ProductVariant; draft: Draft }>>({});
   const [activeDraftGalleryIndex, setActiveDraftGalleryIndex] = useState<number | null>(null);
   const [pendingGalleryImage, setPendingGalleryImage] = useState<PendingGalleryImage | null>(null);
+  const [libraryTarget, setLibraryTarget] = useState<'main' | { variantId: string } | null>(null);
   const [galleryError, setGalleryError] = useState<{ variantId: string; message: string } | null>(null);
   const [existingVariantEnhancement, setExistingVariantEnhancement] =
     useState<ExistingVariantEnhancement | null>(null);
@@ -178,7 +185,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
     || value.price !== (base.price === null ? '' : String(base.price))
     || JSON.stringify(value.priceDiscoveryInputs ?? {}) !== JSON.stringify(base.priceDiscoveryInputs ?? {})
     || value.inStock !== base.inStock || value.availableQuantity !== base.availableQuantity
-    || value.imageFile !== null;
+    || value.imageFile !== null || value.imageAsset !== null;
 
   const pending = () => {
     const all = { ...staged };
@@ -204,7 +211,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
         original: base,
         update: {
           name: value.name.trim(), color: value.color, price, inStock: value.inStock,
-          availableQuantity: value.availableQuantity, imageFile: value.imageFile,
+          availableQuantity: value.availableQuantity, imageFile: value.imageFile, imageAsset: value.imageAsset,
           priceDiscoveryInputs: normalizeVariantPricingInputs(value.priceDiscoveryInputs),
         },
       };
@@ -263,6 +270,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
       return {
         ...current,
         imageFile: file,
+        imageAsset: null,
         previewUrl: file ? URL.createObjectURL(file) : null,
       };
     });
@@ -346,10 +354,11 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
       setGalleryError({ variantId: variant.id, message: 'Choose a non-empty image no larger than 20 MB.' });
       return;
     }
-    if (pendingGalleryImage) URL.revokeObjectURL(pendingGalleryImage.previewUrl);
+    if (pendingGalleryImage?.file) URL.revokeObjectURL(pendingGalleryImage.previewUrl);
     setPendingGalleryImage({
       variantId: variant.id,
       file,
+      asset: null,
       previewUrl: URL.createObjectURL(file),
     });
     setGalleryError(null);
@@ -357,7 +366,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
   };
 
   const discardPendingGalleryImage = () => {
-    if (pendingGalleryImage) URL.revokeObjectURL(pendingGalleryImage.previewUrl);
+    if (pendingGalleryImage?.file) URL.revokeObjectURL(pendingGalleryImage.previewUrl);
     setPendingGalleryImage(null);
     setGalleryError(null);
   };
@@ -365,10 +374,11 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
   const replacePendingGalleryImage = (file: File) => {
     setPendingGalleryImage((current) => {
       if (!current) return current;
-      URL.revokeObjectURL(current.previewUrl);
+      if (current.file) URL.revokeObjectURL(current.previewUrl);
       return {
         ...current,
         file,
+        asset: null,
         previewUrl: URL.createObjectURL(file),
       };
     });
@@ -380,7 +390,9 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
     setGalleryError(null);
     setError(null);
     try {
-      const saved = await addVariantGalleryImage(product, variant, pendingGalleryImage.file);
+      const image = pendingGalleryImage.file ?? pendingGalleryImage.asset;
+      if (!image) throw new Error('Choose an angle photo.');
+      const saved = await addVariantGalleryImage(product, variant, image);
       discardPendingGalleryImage();
       await onSaved(saved, `Added an angle photo to “${variant.name}”.`);
     } catch (addError) {
@@ -632,7 +644,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
 
   const saveNewVariant = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!draft.imageFile) {
+    if (!draft.imageFile && !draft.imageAsset) {
       setError('Choose an image for the new variant.');
       return;
     }
@@ -758,6 +770,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
       <VariantNameSuggestButton
         getImageFile={async () => {
           if (draft.imageFile) return draft.imageFile;
+          if (draft.imageAsset) return fileFromExistingImage(draft.imageAsset.image_url, draft.imageAsset.filename);
           const editingVariant = product.variants.find((variant) => variant.id === editingId);
           return editingVariant
             ? fileFromExistingImage(editingVariant.image, `variant-${editingVariant.id}`)
@@ -771,14 +784,21 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
         disabled={isBusy}
       />
       </div>
-      <ImageFilePicker maxSizeMB={PRODUCT_IMAGE_SOURCE_LIMIT_MB}
+      <div>
+      <ImageFilePicker key={draft.imageAsset?.id ?? 'file'} maxSizeMB={PRODUCT_IMAGE_SOURCE_LIMIT_MB}
         label={requiresImage ? 'Variant image' : 'Replace image (optional)'}
         file={draft.imageFile}
         onChange={selectImage}
-        required={requiresImage && !draft.imageFile}
+        required={requiresImage && !draft.imageFile && !draft.imageAsset}
         showRequiredMark={requiresImage}
         disabled={isBusy}
       />
+      <button type="button" disabled={isBusy} onClick={() => setLibraryTarget('main')}
+        className="mt-2 min-h-11 w-full rounded-xl border-2 border-cocoa/60 bg-mustard/20 px-4 py-2 text-sm font-semibold text-cocoa hover:bg-mustard/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa disabled:opacity-50">
+        Choose from asset library
+      </button>
+      {draft.imageAsset && <p className="mt-1 break-all text-sm">Library: {draft.imageAsset.filename}</p>}
+      </div>
       <label className="min-w-0 text-sm font-semibold text-cocoa">
         Colour <RequiredMark />
         <div className="mt-1 flex gap-2">
@@ -882,6 +902,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
               return {
                 ...current,
                 imageFile: file,
+                imageAsset: null,
                 previewUrl: URL.createObjectURL(file),
               };
             })
@@ -1348,6 +1369,11 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
                   </label>
                 )}
               </div>
+              {variant.gallery.length < MAX_GALLERY_IMAGES && <button type="button" disabled={isBusy}
+                onClick={() => setLibraryTarget({ variantId: variant.id })}
+                className="mt-2 min-h-11 rounded-full border border-cocoa/30 px-4 py-2 text-sm font-semibold text-cocoa disabled:opacity-50">
+                Choose angle from asset library
+              </button>}
               {existingGalleryEnhancement?.variantId === variant.id && (
                 <div className="mt-3 rounded-xl border border-mustard/30 bg-cream/40 p-3">
                   <div className="flex items-center justify-between gap-3">
@@ -1392,10 +1418,14 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
                     />
                     <div className="min-w-0 flex-1">
                       <p role="status" className="break-all text-sm font-semibold text-cocoa">
-                        {pendingGalleryImage.file.name} selected — not uploaded yet.
+                        {pendingGalleryImage.file
+                          ? `${pendingGalleryImage.file.name} selected — not uploaded yet.`
+                          : `${pendingGalleryImage.asset?.filename} selected — not added yet.`}
                       </p>
                       <p className="text-xs text-cocoa/55">
-                        Choose Upload angle photo to save it. AI editing is optional.
+                        {pendingGalleryImage.file
+                          ? 'Choose Upload angle photo to save it. AI editing is optional.'
+                          : 'Choose Add library photo to save it without uploading again.'}
                       </p>
                     </div>
                   </div>
@@ -1406,7 +1436,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
                       disabled={isBusy}
                       className="rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50"
                     >
-                      {isBusy ? 'Preparing and uploading…' : 'Upload angle photo'}
+                      {isBusy ? 'Saving…' : pendingGalleryImage.file ? 'Upload angle photo' : 'Add library photo'}
                     </button>
                     <button
                       type="button"
@@ -1417,13 +1447,15 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
                       Cancel
                     </button>
                   </div>
-                  {isBusy && <p role="status" className="mt-2 text-sm">Preparing and uploading the angle photo. Large images may take longer; please keep this page open.</p>}
-                  <ImageGenerationPanel
+                  {isBusy && <p role="status" className="mt-2 text-sm">{pendingGalleryImage.file
+                    ? 'Preparing and uploading the angle photo. Large images may take longer; please keep this page open.'
+                    : 'Adding the selected library photo; please keep this page open.'}</p>}
+                  {pendingGalleryImage.file && <ImageGenerationPanel
                     sourceFile={pendingGalleryImage.file}
                     sourceUrl={pendingGalleryImage.previewUrl}
                     disabled={isBusy}
                     onUseImage={replacePendingGalleryImage}
-                  />
+                  />}
                 </div>
               )}
             </div>
@@ -1558,6 +1590,21 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
           </div>
         ))}
       </div>
+      {libraryTarget && <ImageAssetPicker maxSelection={1} onClose={() => setLibraryTarget(null)}
+        onSelect={([asset]) => {
+          if (!asset) return;
+          if (libraryTarget === 'main') {
+            setDraft(current => {
+              if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
+              return { ...current, imageFile: null, previewUrl: null, imageAsset: asset };
+            });
+          } else {
+            if (pendingGalleryImage?.file) URL.revokeObjectURL(pendingGalleryImage.previewUrl);
+            setPendingGalleryImage({ variantId: libraryTarget.variantId, file: null, asset, previewUrl: asset.image_url });
+            setGalleryError(null);
+          }
+          setLibraryTarget(null);
+        }} />}
     </section>
   );
 }

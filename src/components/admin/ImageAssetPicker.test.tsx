@@ -37,6 +37,37 @@ it('shows load errors instead of an empty successful selection', async () => {
   render(<ImageAssetPicker maxSelection={1} onSelect={() => {}} onClose={() => {}} />);
   expect((await screen.findByRole('alert')).textContent).toBe('Library unavailable');
 });
+it('uses a double-clicked image immediately without requiring confirmation', async () => {
+  const asset = { id: '1', folder: 'flowers', filename: 'rose.jpg',
+    image_path: 'r2:library', image_url: 'https://example.test/library.webp' };
+  mocks.list.mockResolvedValue([asset]);
+  const onSelect = vi.fn();
+  render(<ImageAssetPicker maxSelection={1} onSelect={onSelect} onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+  const image = screen.getByRole('button', { name: 'Select rose.jpg' });
+  fireEvent.click(image);
+  fireEvent.click(image);
+  fireEvent.doubleClick(image);
+  expect(onSelect).toHaveBeenCalledOnce();
+  expect(onSelect).toHaveBeenCalledWith([asset]);
+});
+
+it('retains other selections when double-clicking in a multi-select picker', async () => {
+  const assets = [
+    { id: '1', folder: 'flowers', filename: 'one.jpg', image_path: 'r2:one', image_url: 'https://example.test/one.webp' },
+    { id: '2', folder: 'flowers', filename: 'two.jpg', image_path: 'r2:two', image_url: 'https://example.test/two.webp' },
+  ];
+  mocks.list.mockResolvedValue(assets);
+  const onSelect = vi.fn();
+  render(<ImageAssetPicker maxSelection={2} onSelect={onSelect} onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Select one.jpg' }));
+  const second = screen.getByRole('button', { name: 'Select two.jpg' });
+  fireEvent.click(second);
+  fireEvent.click(second);
+  fireEvent.doubleClick(second);
+  expect(onSelect).toHaveBeenCalledWith(assets);
+});
 it('does not offer legacy product images, even after they are organized into a library folder', async () => {
   mocks.list.mockResolvedValue([
     { id: '1', folder: 'flowers', filename: 'library.jpg', image_path: 'r2:library', image_url: 'https://example.test/library.webp' },

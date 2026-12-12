@@ -250,7 +250,7 @@ export default function VariantDraftFields({
               />
               {variant.imageAsset && <p className="mt-1 break-all text-xs text-cocoa/75">Library: {variant.imageAsset.filename}</p>}
               <button type="button" disabled={disabled} onClick={() => setAssetPickerKey(variant.key)}
-                className="mt-2 min-h-11 text-sm font-semibold text-cocoa underline disabled:opacity-50">
+                className="mt-2 min-h-11 w-full rounded-xl border-2 border-cocoa/60 bg-mustard/20 px-4 py-2 text-sm font-semibold text-cocoa hover:bg-mustard/30 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa disabled:opacity-50">
                 Choose from asset library
               </button>
               {assetPickerKey === variant.key && <ImageAssetPicker maxSelection={1}

@@ -87,8 +87,12 @@ jobs:
           if [ "$(psql "$RESTORED_DB" -Atq -c "select count(*) from information_schema.columns where table_schema='public' and table_name='products' and column_name='library_image_path'")" != "1" ]; then
             psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212150000_shared_library_images.sql
           fi
+          if [ "$(psql "$RESTORED_DB" -Atq -c "select to_regprocedure('public.save_product_variant_edits_internal(uuid,jsonb)') is not null")" != "t" ]; then
+            psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212163000_guard_library_variant_edits.sql
+          fi
           psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-image-usage.sql
           psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-image-sharing.sql
+          psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/save_product_variant_edits.sql
 
       - name: Compare with production
         env:

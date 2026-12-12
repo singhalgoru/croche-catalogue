@@ -1,7 +1,8 @@
 begin;
 create temporary table variant_edit_fixture as
 select gen_random_uuid() admin_id, gen_random_uuid() session_id, gen_random_uuid() factor_id,
-  gen_random_uuid() product_id, gen_random_uuid() variant_a, gen_random_uuid() variant_b, gen_random_uuid() order_id;
+  gen_random_uuid() product_id, gen_random_uuid() variant_a, gen_random_uuid() variant_b, gen_random_uuid() order_id,
+  gen_random_uuid() image_id;
 grant select on variant_edit_fixture to authenticated;
 insert into auth.users(id) select admin_id from variant_edit_fixture;
 insert into public.catalogue_admins(user_id) select admin_id from variant_edit_fixture;
@@ -18,6 +19,10 @@ insert into public.product_variants(id,product_id,name,color,image_path,image_ur
 select variant_a,product_id,'First','#ffffff','fixture/first','https://example.test/first',true,5,0 from variant_edit_fixture
 union all
 select variant_b,product_id,'Second','#ffffff','fixture/second','https://example.test/second',true,4,1 from variant_edit_fixture;
+insert into public.admin_image_assets(id, folder, filename, image_path, image_url, uploaded_by)
+select image_id, 'variant-test', 'photo.webp',
+  'r2:products/variant-test/' || admin_id || '/' || image_id,
+  'https://example.test/variant-test/' || image_id || '.webp', admin_id from variant_edit_fixture;
 insert into public.payment_orders(id,reference,request_key,created_by,customer_name,customer_contact,
   subtotal_paise,shipping_paise,total_paise,expires_at)
 select order_id,'fixture-'||order_id,gen_random_uuid(),admin_id,'Test customer','+919876543210',
@@ -104,6 +109,37 @@ begin
     raise exception 'Reset did not remove overrides.';
   end if;
   insert into public.product_variant_pricing(variant_id,inputs) values (f.variant_a,'{"materialCost":"80"}');
+
+  select jsonb_build_array(jsonb_build_object(
+    'id', v.id, 'expected_name', v.name, 'expected_color', v.color, 'expected_price', v.price,
+    'expected_in_stock', v.in_stock, 'expected_quantity', v.available_quantity, 'expected_image_path', v.image_path,
+    'name', v.name, 'color', v.color, 'price', v.price, 'in_stock', v.in_stock,
+    'quantity', v.available_quantity, 'image_path', a.image_path, 'image_url', a.image_url,
+    'library_image_path', a.image_path))
+  into changes from public.product_variants v, public.admin_image_assets a
+  where v.id = f.variant_b and a.id = f.image_id;
+  if not public.save_product_variant_edits(f.product_id, changes) then
+    raise exception 'Library image save not confirmed.';
+  end if;
+  if (select library_image_path from public.product_variants where id = f.variant_b)
+    is distinct from changes->0->>'library_image_path' then
+    raise exception 'Selected library image was not retained.';
+  end if;
+  changes := jsonb_build_array((changes->0) || jsonb_build_object(
+    'expected_image_path', changes->0->>'image_path',
+    'image_path', 'missing-library-image', 'library_image_path', 'missing-library-image'));
+  denied := false;
+  begin perform public.save_product_variant_edits(f.product_id, changes);
+  exception when raise_exception then
+    if sqlerrm <> 'The selected library image is no longer available.' then raise; end if;
+    denied := true;
+  end;
+  if not denied or (select image_path from public.product_variants where id = f.variant_b) = 'missing-library-image' then
+    raise exception 'A missing selected library image was accepted.';
+  end if;
+  if has_function_privilege('authenticated', 'public.save_product_variant_edits_internal(uuid,jsonb)', 'execute') then
+    raise exception 'The internal variant edit function can be called directly.';
+  end if;
 end $$;
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1')::text,true)

@@ -186,6 +186,51 @@ it('selects a library image for a new variant and allows switching back to a fil
   }
 });
 
+it('stages an existing variant library image and preserves it when switching variants', async () => {
+  const restoreDialog = mockNativeDialog();
+  const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+    image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+  vi.mocked(listAdminImageAssets).mockResolvedValue([asset]);
+  const second = { ...product.variants[0], id: 'v2', name: 'Blue' };
+  const ref = createRef<VariantEditorHandle>();
+  try {
+    render(<ProductVariantManager ref={ref} product={{ ...product, variants: [...product.variants, second] }} onSaved={vi.fn()} />);
+    fireEvent.click(within(screen.getByRole('group', { name: 'Pink variant' })).getByRole('button', { name: 'Edit' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from asset library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select rose.jpg' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use selected images' }));
+    expect(screen.getByText('Library: rose.jpg')).toBeTruthy();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Blue variant' })).getByRole('button', { name: 'Edit' }));
+    expect(ref.current?.prepare()).toEqual([expect.objectContaining({
+      original: product.variants[0], update: expect.objectContaining({ imageAsset: asset, imageFile: null }),
+    })]);
+  } finally {
+    cleanup();
+    restoreDialog();
+  }
+});
+
+it('selects a library angle and adds it to the correct existing variant', async () => {
+  const restoreDialog = mockNativeDialog();
+  const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+    image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+  vi.mocked(listAdminImageAssets).mockResolvedValue([asset]);
+  vi.mocked(addVariantGalleryImage).mockResolvedValue(product);
+  try {
+    render(<ProductVariantManager product={product} onSaved={vi.fn().mockResolvedValue(undefined)} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose angle from asset library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select rose.jpg' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use selected images' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Add library photo' }));
+    await waitFor(() => expect(addVariantGalleryImage).toHaveBeenCalledWith(product, product.variants[0], asset));
+  } finally {
+    cleanup();
+    restoreDialog();
+  }
+});
+
 it('accepts a 20 MB managed gallery photo and explicitly rejects one byte over the source limit', () => {
   vi.stubGlobal('URL', class extends URL {
     static createObjectURL = vi.fn(() => 'blob:source');

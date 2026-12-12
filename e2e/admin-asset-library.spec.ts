@@ -91,8 +91,13 @@ test('browses nested folders and selects multiple local images on desktop and mo
   const picker = page.getByRole('dialog', { name: 'Select library images' });
   await picker.getByRole('button', { name: 'organized' }).click();
   await picker.getByRole('button', { name: 'roses' }).click();
-  await picker.getByRole('button', { name: 'Select red-rose.webp' }).click();
-  await picker.getByRole('button', { name: 'Use selected images' }).click();
+  if (testInfo.project.name === 'mobile-chromium') {
+    await picker.getByRole('button', { name: 'Select red-rose.webp' }).click();
+    await picker.getByRole('button', { name: 'Use selected images' }).click();
+  } else {
+    await picker.getByRole('button', { name: 'Select red-rose.webp' }).dblclick();
+  }
+  await expect(picker).not.toBeVisible();
   await expect(form.getByText('Library: red-rose.webp')).toBeVisible();
   await expect(form.getByLabel('Variant image')).not.toHaveAttribute('required', '');
   await form.getByRole('button', { name: 'Save draft', exact: true }).click();

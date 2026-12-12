@@ -9,6 +9,8 @@ import {
   updateVariantInventory,
   setProductDiscount,
   saveProductVariantEdits,
+  addProductVariant,
+  addVariantGalleryImage,
   VariantSaveUncertainError,
   type NewProduct, type ProductUpdate,
 } from './products';
@@ -103,6 +105,51 @@ describe('atomic bulk descriptions', () => {
 });
 
 describe('shared variant saving', () => {
+  const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+    image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+
+  it('passes the selected library path to the guarded atomic variant save without uploading', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const original = product.variants[0];
+    rpc.mockResolvedValueOnce({ data: true, error: null });
+    queueQuery(row);
+    await saveProductVariantEdits(product, [{ original, update: {
+      name: original.name, color: original.color, price: original.price,
+      inStock: original.inStock, availableQuantity: original.availableQuantity, imageAsset: asset,
+    } }]);
+    expect(rpc).toHaveBeenCalledWith('save_product_variant_edits', expect.objectContaining({
+      p_edits: [expect.objectContaining({ image_path: asset.image_path, image_url: asset.image_url,
+        library_image_path: asset.image_path })],
+    }));
+    expect(upload).not.toHaveBeenCalled();
+  });
+
+  it('adds a registered image to an existing gallery without uploading or cleaning it', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const insert = queueQuery(null);
+    queueQuery(row);
+    await addVariantGalleryImage(product, product.variants[0], asset);
+    expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({
+      image_path: asset.image_path, image_url: asset.image_url, library_image_path: asset.image_path,
+    }));
+    expect(upload).not.toHaveBeenCalled();
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
+  it('retains the selected library image if an incomplete new variant is rolled back', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    const insert = queueQuery({ id: 'new-variant' });
+    queueQuery(null, { message: 'Gallery insert failed' });
+    queueQuery([{ id: 'new-variant' }]);
+    await expect(addProductVariant(product, { ...draft.variants[0], imageFile: null, imageAsset: asset,
+      galleryFiles: [new File(['image'], 'angle.png', { type: 'image/png' })] })).rejects.toThrow('variant was not added');
+    expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({ library_image_path: asset.image_path }));
+    expect(deleteImages).not.toHaveBeenCalledWith(expect.arrayContaining([asset.image_path]));
+  });
+
   it('loads private variant overrides and saves them with optimistic pricing checks', async () => {
     const variantRow = { ...draft.variants[0], id: 'v1', public_slug: 'pink', sort_order: 0,
       in_stock: true, available_quantity: 2, image_path: row.image_path, image_url: row.image_url,

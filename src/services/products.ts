@@ -162,6 +162,7 @@ export interface VariantUpdate {
   inStock: boolean;
   availableQuantity: number;
   imageFile?: File | null;
+  imageAsset?: AdminImageAsset | null;
 }
 
 export interface StagedVariantUpdate {
@@ -838,13 +839,19 @@ export async function addProductVariant(
   product: ManagedProduct,
   variant: NewVariant,
 ): Promise<ManagedProduct> {
-  if (!variant.imageFile || variant.imageAsset) throw new Error('Choose an image file for the new variant.');
+  if ((!variant.imageFile && !variant.imageAsset) || (variant.imageFile && variant.imageAsset)) {
+    throw new Error('Choose an image for the new variant.');
+  }
   const pricingInputs = normalizeVariantPricingInputs(variant.priceDiscoveryInputs);
   const { client } = await getCurrentUser();
-  const upload = await uploadProductImage(variant.imageFile);
+  const upload = variant.imageFile ? await uploadProductImage(variant.imageFile)
+    : { imagePath: variant.imageAsset!.image_path, imageUrl: variant.imageAsset!.image_url };
   const galleryUploads: Array<{ imagePath: string; imageUrl: string }> = [];
+  let createdVariantId: string | null = null;
+  let insertStarted = false;
 
   try {
+    insertStarted = true;
     const { data, error } = await client
       .from('product_variants')
       .insert({
@@ -856,6 +863,7 @@ export async function addProductVariant(
         available_quantity: variant.availableQuantity,
         image_path: upload.imagePath,
         image_url: upload.imageUrl,
+        ...(variant.imageAsset ? { library_image_path: upload.imagePath } : {}),
         sort_order: product.variants.length,
       })
       .select('id')
@@ -863,14 +871,13 @@ export async function addProductVariant(
     if (error) throw new Error(`Unable to add the variant: ${error.message}`);
 
     const variantId = (data as { id: string }).id;
+    createdVariantId = variantId;
     if (Object.keys(pricingInputs).length) {
       const { error: pricingError } = await client.from('product_variant_pricing').insert({
         variant_id: variantId, inputs: pricingInputs,
       });
       if (pricingError) {
-        const { error: cleanupError } = await client.from('product_variants').delete().eq('id', variantId);
-        throw new Error(`Unable to save variant price discovery: ${pricingError.message}${cleanupError
-          ? `. Variant cleanup failed: ${cleanupError.message}` : '. The variant was not added.'}`);
+        throw new Error(`Unable to save variant price discovery: ${pricingError.message}`);
       }
     }
     const galleryFiles = variant.galleryFiles ?? [];
@@ -886,32 +893,61 @@ export async function addProductVariant(
       if (galleryError) throw new Error(`Unable to add the gallery image: ${galleryError.message}`);
     }
   } catch (error) {
-    await cleanupUploadedImages([upload.imagePath, ...galleryUploads.map((item) => item.imagePath)]);
-    throw error;
+    const reason = error instanceof Error ? error.message : 'Unable to add the variant.';
+    if (insertStarted && !createdVariantId) {
+      throw new Error(`${reason}. ${variant.imageFile ? 'The uploaded image was retained for safety. ' : ''}Reopen the product before retrying.`);
+    }
+    if (createdVariantId) {
+      let rollback;
+      try {
+        rollback = await client.from('product_variants').delete().eq('id', createdVariantId).select('id');
+      } catch (rollbackFailure) {
+        throw new Error(`${reason}. Unable to confirm removal of the incomplete variant: ${rollbackFailure instanceof Error ? rollbackFailure.message : 'Connection failed'}. Reopen the product before retrying.`);
+      }
+      const { data, error: rollbackError } = rollback;
+      if (rollbackError || !Array.isArray(data) || data.length !== 1) {
+        throw new Error(`${reason}. Unable to confirm removal of the incomplete variant${rollbackError ? `: ${rollbackError.message}` : '.'} Reopen the product before retrying.`);
+      }
+    }
+    await cleanupUploadedImages([
+      ...(variant.imageFile ? [upload.imagePath] : []),
+      ...galleryUploads.map((item) => item.imagePath),
+    ]);
+    throw new Error(`${reason}. The variant was not added.`);
   }
 
-  await syncProductSummary(product.id);
-  return fetchProductById(product.id);
+  try {
+    await syncProductSummary(product.id);
+    return await fetchProductById(product.id);
+  } catch (error) {
+    throw new Error(`The variant was added but could not be refreshed: ${error instanceof Error ? error.message : 'Unknown error'}. Reopen the product; do not add it again.`);
+  }
 }
 
 export async function addVariantGalleryImage(
   product: ManagedProduct,
   variant: ProductVariant,
-  imageFile: File,
+  image: File | AdminImageAsset,
 ): Promise<ManagedProduct> {
   const { client } = await getCurrentUser();
-  const upload = await uploadProductImage(imageFile);
+  const isFile = image instanceof File;
+  const upload = isFile ? await uploadProductImage(image)
+    : { imagePath: image.image_path, imageUrl: image.image_url };
   const { error } = await client.from('product_variant_images').insert({
     variant_id: variant.id,
     image_path: upload.imagePath,
     image_url: upload.imageUrl,
+    ...(!isFile ? { library_image_path: upload.imagePath } : {}),
     sort_order: variant.gallery.length,
   });
   if (error) {
-    await cleanupUploadedImages([upload.imagePath]);
-    throw new Error(`Unable to add the gallery image: ${error.message}`);
+    throw new Error(`Unable to confirm the gallery image was added: ${error.message}. ${isFile ? 'The uploaded image was retained for safety. ' : ''}Reopen the product before retrying.`);
   }
-  return fetchProductById(product.id);
+  try {
+    return await fetchProductById(product.id);
+  } catch (error) {
+    throw new Error(`The gallery image was added but the product could not be refreshed: ${error instanceof Error ? error.message : 'Unknown error'}. Reopen the product; do not add it again.`);
+  }
 }
 
 export async function deleteVariantGalleryImage(
@@ -1018,7 +1054,7 @@ export async function updateProductVariant(
   variant: ProductVariant,
   update: VariantUpdate,
 ): Promise<ManagedProduct> {
-  if (update.priceDiscoveryInputs !== undefined) {
+  if (update.priceDiscoveryInputs !== undefined || update.imageAsset) {
     const saved = await saveProductVariantEdits(product, [{ original: variant, update }]);
     if (!saved.product) throw new Error(saved.warning ?? 'Unable to reload the saved variant.');
     return saved.product;
@@ -1057,6 +1093,7 @@ export async function saveProductVariantEdits(
   const uploads: Array<{ imagePath: string; imageUrl: string } | null> = [];
   try {
     for (const { update } of changes) {
+      if (update.imageFile && update.imageAsset) throw new Error('Choose either a file or a library image for each variant.');
       uploads.push(update.imageFile ? await uploadProductImage(update.imageFile) : null);
     }
   } catch (failure) {
@@ -1080,8 +1117,9 @@ export async function saveProductVariantEdits(
     price: update.price,
     in_stock: update.inStock,
     quantity: update.availableQuantity,
-    image_path: uploads[index]?.imagePath ?? original.imagePath,
-    image_url: uploads[index]?.imageUrl ?? original.image,
+    image_path: uploads[index]?.imagePath ?? update.imageAsset?.image_path ?? original.imagePath,
+    image_url: uploads[index]?.imageUrl ?? update.imageAsset?.image_url ?? original.image,
+    ...(update.imageAsset ? { library_image_path: update.imageAsset.image_path } : {}),
     ...(pricingInputs[index] === undefined ? {} : {
       expected_pricing_inputs: original.priceDiscoveryInputs ?? {},
       pricing_inputs: pricingInputs[index],
