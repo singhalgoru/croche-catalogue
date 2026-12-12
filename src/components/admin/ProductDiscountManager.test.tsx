@@ -110,3 +110,19 @@ it('does not reuse the saved regular-price margin when cost inputs are missing',
   expect(screen.getByText(/Cost details needed/)).toBeTruthy();
   expect(screen.queryByText('Post-discount margin: 45.0%')).toBeNull();
 });
+
+it.each([false, true])('uses variant costs in discount margins with saved product costs: %s', async hasMainCosts => {
+  const inputs = { timeSpent: '1', timeUnit: 'hours' as const, materialCost: '50',
+    shippingCost: '50', packagingCost: '10', gstPercent: '5', targetMarginPercent: '45' };
+  vi.mocked(fetchManagedProducts).mockResolvedValue([{
+    ...product, discountPercent: 20, priceDiscoveryInputs: hasMainCosts ? inputs : null,
+    variants: [{ id: 'v1', name: 'Pink', price: 600, regularPrice: 750, color: '',
+      inStock: true, availableQuantity: 5, image: '', imagePath: '', gallery: [],
+      priceDiscoveryInputs: { ...inputs, materialCost: '150' } }],
+  }]);
+  render(<ProductDiscountManager refreshKey={0} onChanged={vi.fn()} />);
+  fireEvent.click(screen.getByRole('button', { name: 'Product discounts' }));
+  await screen.findByRole('option', { name: 'Rose - 20% off applied' });
+  fireEvent.change(screen.getByLabelText('Discount product'), { target: { value: 'p1' } });
+  expect(screen.getByText('Post-discount margin: 18.7%')).toBeTruthy();
+});

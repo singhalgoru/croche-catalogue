@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { fetchManagedProducts, setProductDiscount, type ManagedProduct } from '../../services/products';
 import { formatINR } from '../../utils/currency';
-import { calculatePriceAtSellingPrice, DEFAULT_PRICE_DISCOVERY_DEFAULTS } from './priceDiscovery';
+import { calculatePriceAtSellingPrice, createDefaultPriceInputs, DEFAULT_PRICE_DISCOVERY_DEFAULTS } from './priceDiscovery';
 import { resolveVariantPricingInputs } from '../../utils/variantPricing';
 import MarginLabel from './MarginLabel';
 
@@ -39,8 +39,8 @@ export default function ProductDiscountManager({ refreshKey, onChanged }: {
         ? variant.regularPrice ?? variant.price : product.regularPrice ?? product.price;
       const offerPrice = regularPrice !== null
         ? Math.max(1, Math.round(regularPrice * (100 - previewPercent) / 100)) : null;
-      const outcome = product.priceDiscoveryInputs && offerPrice !== null
-        ? calculatePriceAtSellingPrice(resolveVariantPricingInputs(product.priceDiscoveryInputs, variant?.priceDiscoveryInputs),
+      const outcome = (product.priceDiscoveryInputs || variant?.priceDiscoveryInputs) && offerPrice !== null
+        ? calculatePriceAtSellingPrice(resolveVariantPricingInputs(createDefaultPriceInputs(product), variant?.priceDiscoveryInputs),
           DEFAULT_PRICE_DISCOVERY_DEFAULTS, String(offerPrice))
         : null;
       return { id: variant?.id ?? product.id, name: variant?.name ?? 'Product', regularPrice, offerPrice, outcome };
