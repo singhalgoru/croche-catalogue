@@ -30,12 +30,20 @@ export const getImageStorageErrorMessage = async (error: { message: string; cont
  * Uploads the full image plus fixed display widths to Cloudflare R2.
  * Fails explicitly when R2 is unavailable; never uploads to Supabase Storage.
  */
-export async function uploadImageToR2(file: File, imageId?: string): Promise<StoredImage> {
+export async function uploadImageToR2(
+  file: File,
+  imageId?: string,
+  library?: { folder: string; filename: string },
+): Promise<StoredImage> {
   const supabase = await loadSupabase();
   if (!supabase) throw new Error('Supabase is not configured.');
 
   const form = new FormData();
   if (imageId) form.append('imageId', imageId);
+  if (library) {
+    form.append('libraryFolder', library.folder);
+    form.append('libraryFilename', library.filename);
+  }
   form.append('full', file, 'full.webp');
   for (const width of R2_IMAGE_WIDTHS) {
     form.append(`w${width}`, await createResizedWebp(file, width), `w${width}.webp`);

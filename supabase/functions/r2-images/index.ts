@@ -10,7 +10,8 @@ const SIZE_FIELDS = ['w160', 'w480', 'w960'] as const;
 const MAX_FILE_BYTES = 6 * 1024 * 1024;
 const MAX_DELETE_PATHS = 50;
 const IMAGE_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-const R2_PATH = /^r2:(products\/[A-Za-z0-9_-]+\/[A-Za-z0-9._-]+)$/;
+const LIBRARY_FOLDER = /^[a-z0-9][a-z0-9_-]{0,59}(\/[a-z0-9][a-z0-9_-]{0,59})*$/;
+const R2_PATH = /^r2:(products\/(?:[A-Za-z0-9_-]+\/)+[A-Za-z0-9._-]+)$/;
 // Every upload uses a fresh random key and is never overwritten.
 const IMMUTABLE_CACHE = 'public, max-age=31536000, immutable';
 
@@ -124,6 +125,14 @@ Deno.serve(async (request) => {
     }
 
     if (bases.length > 0) {
+      const { data: assets, error: assetError } = await authClient.from('admin_image_assets')
+        .select('id').in('image_path', bases.map(base => `r2:${base}`));
+      if (assetError) {
+        return jsonResponse({ error: `Unable to check media library references: ${assetError.message}` }, 500);
+      }
+      if (assets?.length) {
+        return jsonResponse({ error: 'Media library images cannot be deleted through product cleanup.' }, 409);
+      }
       const { data: references, error: referenceError } = await authClient.from('categories')
         .select('name').in('cover_image_url', bases.map(base => `${r2.publicUrl}/${base}.webp`));
       if (referenceError) {
@@ -190,7 +199,19 @@ Deno.serve(async (request) => {
   if (typeof imageId !== 'string' || !IMAGE_ID.test(imageId)) {
     return jsonResponse({ error: 'Invalid image identifier.' }, 400);
   }
-  const base = `products/${userData.user.id}/${imageId}`;
+  const folder = form.get('libraryFolder');
+  const filename = form.get('libraryFilename');
+  const isLibrary = folder !== null || filename !== null;
+  if (isLibrary && (typeof folder !== 'string' || folder.length > 240 || !LIBRARY_FOLDER.test(folder)
+    || typeof filename !== 'string' || filename.trim() !== filename || !filename
+    || filename.length > 255)) {
+    return jsonResponse({ error: 'A valid library folder and filename are required.' }, 400);
+  }
+  const serviceKey = isLibrary ? Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') : null;
+  if (isLibrary && !serviceKey) {
+    return jsonResponse({ error: 'Media library storage is not configured.' }, 503);
+  }
+  const base = `products/${isLibrary ? `${folder}/${userData.user.id}` : userData.user.id}/${imageId}`;
   if (imageId) {
     const checks = await Promise.all(['jpg', 'png', 'webp'].map((extension) =>
       r2.client.fetch(`${originalsEndpoint}/${userData.user.id}/${imageId}/original.${extension}`, { method: 'HEAD' })));
@@ -211,11 +232,26 @@ Deno.serve(async (request) => {
     ...SIZE_FIELDS.map((field): [string, File] => [`${base}-${field}.webp`, files.get(field)!]),
   ];
 
-  try {
-    await Promise.all(uploads.map(([key, file]) => putObject(r2, key, file)));
-  } catch (error) {
-    await deleteObjects(r2, objectKeys(base)).catch(() => {});
-    return jsonResponse({ error: error instanceof Error ? error.message : 'R2 upload failed.' }, 502);
+  const results = await Promise.allSettled(uploads.map(([key, file]) => putObject(r2, key, file)));
+  const failure = results.find((result): result is PromiseRejectedResult => result.status === 'rejected');
+  if (failure) {
+    try {
+      await deleteObjects(r2, objectKeys(base));
+    } catch (cleanupError) {
+      return jsonResponse({ error: `R2 upload failed and cleanup failed: ${cleanupError instanceof Error ? cleanupError.message : 'Unknown error'}.` }, 502);
+    }
+    return jsonResponse({ error: failure.reason instanceof Error ? failure.reason.message : 'R2 upload failed.' }, 502);
+  }
+
+  if (isLibrary && serviceKey && typeof folder === 'string' && typeof filename === 'string') {
+    const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+    const { error } = await service.from('admin_image_assets').insert({
+      id: imageId, folder, filename, image_path: `r2:${base}`,
+      image_url: `${r2.publicUrl}/${base}.webp`, uploaded_by: userData.user.id,
+    });
+    if (error) {
+      return jsonResponse({ error: `Unable to confirm media library registration for ${base}: ${error.message}. Check the library before retrying; the uploaded R2 files were retained.` }, 502);
+    }
   }
 
   return jsonResponse({ imagePath: `r2:${base}`, imageUrl: `${r2.publicUrl}/${base}.webp` });

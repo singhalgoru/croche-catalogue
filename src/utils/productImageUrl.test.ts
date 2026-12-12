@@ -53,4 +53,10 @@ describe('product image delivery', () => {
       'https://pub-1.r2.dev/products/admin/abc-w960.webp',
     );
   });
+
+  it('resolves renditions for images in nested R2 folders', () => {
+    const image = 'https://images.luviacreations.com/products/summer/flowers/rose.webp';
+    expect(getProductImageUrl(image, 480)).toBe('https://images.luviacreations.com/products/summer/flowers/rose-w480.webp');
+    expect(getProductCardSrcSet(image)).toContain('rose-w960.webp 960w');
+  });
 });

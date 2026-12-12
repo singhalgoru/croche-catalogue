@@ -101,6 +101,7 @@ export default function CustomerLovePreview() {
         <h1 className="font-heading text-3xl font-bold">Luvia Admin</h1>
         <AdminWorkspace initialSection="Customer Love">{{
           Products: <p>Product management is not connected in this isolated demo.</p>,
+          'Asset library': <p>Asset management is not connected in this isolated demo.</p>,
           Orders: <p>Orders are not connected in this isolated demo.</p>, Customers: <p>Customer accounts are not connected in this demo.</p>,
           'Customer Love': <CustomerLoveManager repository={repository} products={products} />,
           Artisans: <p>Artisans are not connected in this isolated demo.</p>, Sales: <p>Sales are not connected in this demo.</p>,

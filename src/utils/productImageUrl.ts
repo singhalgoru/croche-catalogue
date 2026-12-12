@@ -40,7 +40,7 @@ const transformedImageUrl = (source: string, width: number): string | null => {
 // R2 has no on-the-fly resizing, so uploads store fixed widths next to the
 // full image: products/<user>/<id>.webp plus <id>-w160.webp, -w480, -w960.
 export const R2_IMAGE_WIDTHS = [160, 480, 960] as const;
-const R2_IMAGE_PATH = /^\/products\/[^/]+\/[^/]+\.webp$/;
+const R2_IMAGE_PATH = /^\/products\/(?:[^/]+\/)+[^/]+\.webp$/;
 
 export const isR2ImageHost = (hostname: string) =>
   hostname === 'images.luviacreations.com' || hostname.endsWith('.r2.dev');

@@ -128,7 +128,7 @@ export const getProductImageUrl = (source, width) => {
   if (
     url.protocol === 'https:' &&
     (url.hostname === 'images.luviacreations.com' || url.hostname.endsWith('.r2.dev')) &&
-    /^\/products\/[^/]+\/[^/]+\.webp$/.test(url.pathname)
+    /^\/products\/(?:[^/]+\/)+[^/]+\.webp$/.test(url.pathname)
   ) {
     const size = R2_IMAGE_WIDTHS.find((candidate) => candidate >= width);
     if (size) url.pathname = url.pathname.replace(/\.webp$/, `-w${size}.webp`);

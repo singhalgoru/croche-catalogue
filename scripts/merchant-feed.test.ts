@@ -204,6 +204,12 @@ describe('Merchant Center feed', () => {
     expect(cleanImageKey(product.image)).toBe('admin/photo/original.webp');
     expect(cleanImageKey('https://images.luviacreations.com/products/static/rose-wm3.webp')).toBe('static/rose/original.webp');
     expect(cleanImageKey('https://images.luviacreations.com/products/admin/new.webp')).toBe('admin/new/original.webp');
+    const owner = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+    const id = 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb';
+    for (const folder of ['flowers', 'flowers/roses']) {
+      expect(cleanImageKey(`https://images.luviacreations.com/products/${folder}/${owner}/${id}.webp`))
+        .toBe(`${owner}/${id}/original.webp`);
+    }
     expect(() => cleanImageKey('https://example.com/products/admin/new.webp')).toThrow('Unsupported');
     expect(() => cleanImageKey('https://images.luviacreations.com/products/admin/a/b.webp')).toThrow('Unsupported');
   });

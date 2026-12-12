@@ -16,6 +16,7 @@ import InventoryManager from './InventoryManager';
 import HamperDraftManager from './HamperDraftManager';
 import ProductDiscountManager from './ProductDiscountManager';
 import ProductUploadForm from './ProductUploadForm';
+import AdminImageLibrary from './AdminImageLibrary';
 import SellerSalesDashboard from './SellerSalesDashboard';
 import TickerManager from './TickerManager';
 import AdminWorkspace from './AdminWorkspace';
@@ -61,6 +62,7 @@ export default function AdminPage({ onProductPublished }: Props) {
 
   const [productRefreshKey, setProductRefreshKey] = useState(0);
   const [productSection, setProductSection] = useState<'products' | 'inventory' | 'hampers'>('products');
+  const [imageLibraryOpened, setImageLibraryOpened] = useState(false);
   const [inventoryOpened, setInventoryOpened] = useState(false);
   const [hampersOpened, setHampersOpened] = useState(false);
   const [pricingRefreshKey, setPricingRefreshKey] = useState(0);
@@ -317,6 +319,7 @@ export default function AdminPage({ onProductPublished }: Props) {
           if (section === 'Customer Love') setCustomerLoveOpened(true);
           if (section === 'Marketing') setMarketingOpened(true);
           if (section === 'Materials') setMaterialsOpened(true);
+          if (section === 'Asset library') setImageLibraryOpened(true);
         }}>{{
           Products: <>
             <nav aria-label="Product tools" className="flex flex-wrap gap-2 rounded-2xl bg-white p-2 shadow-sm">
@@ -341,6 +344,7 @@ export default function AdminPage({ onProductPublished }: Props) {
               {hampersOpened && <HamperDraftManager />}
             </div>
           </>,
+          'Asset library': imageLibraryOpened ? <AdminImageLibrary /> : null,
           Orders: <><CustomerOrders loadOrders={fetchAdminLiveOrders} admin /><CartManager /></>,
           Customers: <CustomerSummary />,
           'Customer Love': customerLoveOpened ? <CustomerLoveManager /> : null,

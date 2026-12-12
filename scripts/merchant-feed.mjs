@@ -36,11 +36,13 @@ const PINTEREST_RIGHTS_REVIEW = new Set([
 
 export const cleanImageKey = (source) => {
   const url = new URL(source);
-  if (url.origin !== 'https://images.luviacreations.com' ||
-      !/^\/products\/[a-zA-Z0-9-]+\/[a-zA-Z0-9-]+\.webp$/.test(url.pathname)) {
+  const legacy = /^\/products\/([a-zA-Z0-9-]+)\/([a-zA-Z0-9-]+)\.webp$/.exec(url.pathname);
+  const library = /^\/products\/(?:[a-z0-9][a-z0-9_-]{0,59}\/)+([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\/([0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12})\.webp$/i.exec(url.pathname);
+  if (url.origin !== 'https://images.luviacreations.com' || (!legacy && !library)) {
     throw new Error(`Unsupported Merchant image URL: ${source}`);
   }
-  return url.pathname.slice('/products/'.length).replace(/(?:-wm\d*)?\.webp$/, '/original.webp');
+  const match = library ?? legacy;
+  return `${match[1]}/${match[2].replace(/-wm\d*$/, '')}/original.webp`;
 };
 
 export const merchantItems = (products, categories = []) => {

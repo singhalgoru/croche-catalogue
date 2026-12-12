@@ -7,12 +7,15 @@ afterEach(cleanup);
 it('shows only one workspace while preserving entries when switching sections', () => {
   render(<AdminWorkspace>{{
     Products: <input aria-label="Product draft" defaultValue="" />,
+    'Asset library': <p>Media assets</p>,
     'Customer Love': <p>Customer stories</p>,
     Orders: <p>Cart orders</p>, Customers: <p>Registered customers</p>, Artisans: <p>Artisan applications</p>, Sales: <p>Monthly sales</p>, Materials: <p>Material purchases</p>, 'Financial snapshots': <p>Sales snapshots</p>, Marketing: <p>Marketing overview</p>, Settings: <p>Store settings</p>,
   }}</AdminWorkspace>);
   fireEvent.change(screen.getByLabelText('Product draft'), { target: { value: 'Rose' } });
   expect(screen.getByRole('region', { name: 'Products workspace' })).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Sales workspace' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Asset library' }));
+  expect(screen.getByRole('region', { name: 'Asset library workspace' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Customers' }));
   expect(screen.getByRole('region', { name: 'Customers workspace' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Artisans' }));
@@ -37,6 +40,7 @@ it('provides a touch-friendly mobile section picker and notifies the workspace o
   const onSectionChange = vi.fn();
   render(<AdminWorkspace onSectionChange={onSectionChange}>{{
     Products: <p>Product tools</p>,
+    'Asset library': <p>Media assets</p>,
     'Customer Love': <p>Customer stories</p>,
     Orders: <p>Cart orders</p>, Customers: <p>Registered customers</p>, Artisans: <p>Artisan applications</p>, Sales: <p>Monthly sales</p>, Materials: <p>Material purchases</p>, 'Financial snapshots': <p>Sales snapshots</p>, Marketing: <p>Marketing overview</p>, Settings: <p>Store settings</p>,
   }}</AdminWorkspace>);
@@ -45,4 +49,7 @@ it('provides a touch-friendly mobile section picker and notifies the workspace o
   fireEvent.change(picker, { target: { value: 'Marketing' } });
   expect(onSectionChange).toHaveBeenCalledWith('Marketing');
   expect(screen.getByRole('region', { name: 'Marketing workspace' })).toBeTruthy();
+  fireEvent.change(picker, { target: { value: 'Asset library' } });
+  expect(onSectionChange).toHaveBeenCalledWith('Asset library');
+  expect(screen.getByRole('region', { name: 'Asset library workspace' })).toBeTruthy();
 });

@@ -411,8 +411,10 @@ describe('parity with the app helpers', () => {
 
   it('builds the same R2 sized image URL as the catalogue', () => {
     for (const width of [96, 480, 960, 1600]) {
-      const r2Image = 'https://images.luviacreations.com/products/admin/abc.webp';
-      expect(prerenderImageUrl(r2Image, width)).toBe(getProductImageUrl(r2Image, width));
+      for (const path of ['admin/abc.webp', 'flowers/roses/abc.webp']) {
+        const r2Image = `https://images.luviacreations.com/products/${path}`;
+        expect(prerenderImageUrl(r2Image, width)).toBe(getProductImageUrl(r2Image, width));
+      }
     }
   });
 

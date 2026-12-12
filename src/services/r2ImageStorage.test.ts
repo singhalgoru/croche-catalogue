@@ -64,9 +64,22 @@ describe('r2ImageStorage', () => {
       data: { imagePath: 'r2:products/user-1/abc', imageUrl: 'https://images.luviacreations.com/products/user-1/abc.webp' },
       error: null,
     });
+
     await uploadImageToR2(webpFile(), 'original-id');
     const form = mockInvoke.mock.calls[0][1].body as FormData;
     expect(form.get('imageId')).toBe('original-id');
+  });
+
+  it('sends the folder and original filename for a library image', async () => {
+    mockInvoke.mockResolvedValue({
+      data: { imagePath: 'r2:products/summer/abc', imageUrl: 'https://images.luviacreations.com/products/summer/abc.webp' },
+      error: null,
+    });
+    await uploadImageToR2(webpFile(), 'original-id', { folder: 'summer', filename: 'flower.jpg' });
+    const form = mockInvoke.mock.calls[0][1].body as FormData;
+    expect(form.get('libraryFolder')).toBe('summer');
+    expect(form.get('libraryFilename')).toBe('flower.jpg');
+    expect([...form.keys()]).toEqual(['imageId', 'libraryFolder', 'libraryFilename', 'full', 'w160', 'w480', 'w960']);
   });
 
   it('surfaces network failures without falling back', async () => {

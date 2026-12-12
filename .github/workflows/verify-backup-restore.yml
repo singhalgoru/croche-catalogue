@@ -11,6 +11,11 @@ name: Verify Backup Restore
 # error messages only, never row data, because this repository is public.
 on:
   workflow_dispatch:
+    inputs:
+      test_image_library:
+        description: Test the image library migration and permissions on the restored database
+        type: boolean
+        default: false
   schedule:
     - cron: '30 22 1 * *' # monthly, 90 minutes after the daily backup
 
@@ -23,6 +28,9 @@ jobs:
     env:
       RESTORED_DB: postgresql://supabase_admin:postgres@localhost:54329/postgres
     steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
       - name: Start throwaway Supabase Postgres
         # Same major/minor version as production (PostgreSQL 17.6).
         run: docker run -d --name restore-db -e POSTGRES_PASSWORD=postgres -p 54329:5432 supabase/postgres:17.6.1.178
@@ -65,6 +73,15 @@ jobs:
           echo "Restore finished with ${errors} statement errors (Supabase-managed objects that already exist are expected)."
           # Message text only: DETAIL lines, which can contain values, are skipped.
           grep -o 'ERROR: .*' restore.log | sort | uniq -c | sort -rn | head -40 || true
+
+      - name: Test image library migration and usage
+        if: ${{ inputs.test_image_library == true }}
+        run: |
+          set -euo pipefail
+          if [ "$(psql "$RESTORED_DB" -Atq -c "select to_regclass('public.admin_image_assets') is not null")" != "t" ]; then
+            psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212130000_admin_image_library.sql
+          fi
+          psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-image-usage.sql
 
       - name: Compare with production
         env:

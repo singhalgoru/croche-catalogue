@@ -1,0 +1,164 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { getAdminImageUsage, listAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset } from '../../services/adminImageAssets';
+import { assetFolderLabel, childAssetFolders, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
+import { getProductImageUrl } from '../../utils/productImageUrl';
+import { MAX_PRODUCT_IMAGE_SOURCE_SIZE } from '../../utils/imageUploadLimits';
+
+export default function AdminImageLibrary() {
+  const [assets, setAssets] = useState<AdminImageAsset[]>([]);
+  const [folder, setFolder] = useState('');
+  const [selectedFolder, setSelectedFolder] = useState('');
+  const [files, setFiles] = useState<File[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [dragging, setDragging] = useState(false);
+  const [inputKey, setInputKey] = useState(0);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [message, setMessage] = useState('');
+  const [usage, setUsage] = useState<{ asset: AdminImageAsset; locations: Array<{ kind: string; location: string }> } | null>(null);
+  const [checkingUsage, setCheckingUsage] = useState(false);
+  const refresh = async () => setAssets(await listAdminImageAssets());
+  const chooseFiles = (selected: File[]) => {
+    if (selected.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
+      || !file.size || file.size > MAX_PRODUCT_IMAGE_SOURCE_SIZE)) {
+      setFiles([]);
+      setInputKey(value => value + 1);
+      setError('Choose non-empty JPG, PNG or WebP images no larger than 20 MB each.');
+      return;
+    }
+    setError('');
+    setFiles(selected);
+  };
+
+  useEffect(() => {
+    let active = true;
+    void listAdminImageAssets().then(
+      data => { if (active) { setAssets(data); setLoading(false); } },
+      reason => { if (active) { setError(reason instanceof Error ? reason.message : 'Unable to load the library.'); setLoading(false); } },
+    );
+    return () => { active = false; };
+  }, []);
+
+  const upload = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!files.length) { setError('Choose at least one image.'); return; }
+    setBusy(true);
+    setError('');
+    setMessage('');
+    let completed = 0;
+    try {
+      for (const file of files) {
+        await uploadAdminImageAsset(folder, file);
+        completed += 1;
+      }
+      setFiles([]);
+      setInputKey(value => value + 1);
+      setSelectedFolder(folder);
+      setMessage(`${completed} image${completed === 1 ? '' : 's'} uploaded.`);
+    } catch (reason) {
+      setFiles([]);
+      setInputKey(value => value + 1);
+      setError(`${completed} image${completed === 1 ? '' : 's'} uploaded before the error. ${reason instanceof Error ? reason.message : 'Upload failed.'} Review the library before retrying.`);
+    } finally {
+      try { await refresh(); }
+      catch (reason) { setError(current => `${current} ${reason instanceof Error ? reason.message : 'Unable to refresh the library.'}`.trim()); }
+      setBusy(false);
+    }
+  };
+  const folders = childAssetFolders(assets, selectedFolder);
+  const checkUsage = async (asset: AdminImageAsset) => {
+    setCheckingUsage(true);
+    setError('');
+    setUsage(null);
+    try { setUsage({ asset, locations: await getAdminImageUsage(asset) }); }
+    catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to check image usage.'); }
+    finally { setCheckingUsage(false); }
+  };
+  return <section aria-label="Asset library" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
+    <h2 className="font-heading text-xl font-bold text-cocoa">Asset library</h2>
+    {loading && <p role="status">Loading folders…</p>}
+    {!loading && <div>
+      {selectedFolder && <div>
+        <button type="button" onClick={() => { setSelectedFolder(''); setUsage(null); }}
+          className="min-h-11 text-sm font-semibold text-cocoa underline">All folders</button>
+        {selectedFolder.includes('/') && <button type="button" onClick={() => {
+          setSelectedFolder(selectedFolder.slice(0, selectedFolder.lastIndexOf('/')));
+          setUsage(null);
+        }} className="ml-3 min-h-11 text-sm font-semibold text-cocoa underline">Parent folder</button>}
+        <span className="ml-2 break-all text-sm text-cocoa/70">/ {selectedFolder === LEGACY_ASSET_FOLDER ? assetFolderLabel(selectedFolder) : selectedFolder}</span>
+      </div>}
+      <h3 className="mb-2 font-semibold text-cocoa">Folders</h3>
+      {folders.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {folders.map(name => <button key={name} type="button" onClick={() => {
+          setSelectedFolder(name);
+          setUsage(null);
+          if (name !== LEGACY_ASSET_FOLDER) setFolder(name);
+        }} aria-label={`Open folder ${assetFolderLabel(name)}`}
+          className="min-w-0 rounded-xl border border-cocoa/20 bg-cream/50 p-4 text-left hover:border-cocoa">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="mb-3 h-10 w-10 text-mustard">
+            <path d="M3 5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5Z" />
+          </svg>
+          <span className="block break-words font-semibold text-cocoa">{assetFolderLabel(name)}</span>
+          <span className="text-xs text-cocoa/70">{assets.filter(asset => asset.folder === name || asset.folder.startsWith(`${name}/`)).length} images</span>
+        </button>)}
+      </div> : !selectedFolder && !error && <p className="text-sm text-cocoa/70">No folders yet. Upload images to create one.</p>}
+    </div>}
+    {!loading && selectedFolder && <div className="space-y-3">
+      <h3 className="font-semibold text-cocoa">Images</h3>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+        {assets.filter(asset => asset.folder === selectedFolder).map(asset =>
+          <figure key={asset.id} className="min-w-0">
+            <img src={getProductImageUrl(asset.image_url, 160)} alt={asset.filename} className="aspect-square w-full rounded-lg object-cover" />
+            <figcaption className="break-all text-xs"><span>{asset.filename}</span></figcaption>
+            <button type="button" disabled={checkingUsage} onClick={() => void checkUsage(asset)}
+              aria-label={`Check usage of ${asset.filename}`}
+              className="min-h-11 text-xs font-semibold text-cocoa underline disabled:opacity-50">Check usage</button>
+          </figure>)}
+      </div>
+    </div>}
+    <p className="text-sm text-cocoa/75">Upload JPG, PNG or WebP images up to 20 MB each. Use lowercase letters, numbers, hyphens and underscores in folder names; separate nested folders with slashes. Processed images are publicly accessible.</p>
+    <form onSubmit={event => void upload(event)} className="space-y-3">
+      <label className="block text-sm font-semibold">R2 folder
+        <input required value={folder} onChange={event => setFolder(event.target.value)} maxLength={240}
+          pattern="[a-z0-9][a-z0-9_\-]{0,59}(/[a-z0-9][a-z0-9_\-]{0,59})*" disabled={busy}
+          className="mt-1 block w-full rounded-lg border border-cocoa/30 px-3 py-2" />
+      </label>
+      <div aria-label="Drop images to upload" onDragOver={event => { event.preventDefault(); if (!busy) setDragging(true); }}
+        onDragLeave={() => setDragging(false)}
+        onDrop={event => {
+          event.preventDefault();
+          setDragging(false);
+          if (!busy) {
+            setInputKey(value => value + 1);
+            const dropped = Array.from(event.dataTransfer.files);
+            if (!dropped.length) {
+              setFiles([]);
+              setError('Drop image files rather than folders.');
+            } else chooseFiles(dropped);
+          }
+        }}
+        className={`rounded-xl border-2 border-dashed p-4 ${dragging ? 'border-cocoa bg-mustard/20' : 'border-cocoa/30'}`}>
+        <p className="mb-2 text-sm text-cocoa/75">Drag and drop images here, or choose files.</p>
+        <label className="block text-sm font-semibold">Images
+          <input key={inputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy}
+            onChange={event => chooseFiles(Array.from(event.target.files ?? []))} className="mt-1 block w-full" />
+        </label>
+        {files.length > 0 && <p className="mt-2 break-words text-xs text-cocoa/75">
+          Selected: {files.map(file => file.name).join(', ')}
+        </p>}
+      </div>
+      <button disabled={busy || !files.length} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
+        {busy ? 'Uploading…' : `Upload ${files.length || ''} images`}
+      </button>
+    </form>
+    {message && <p role="status">{message}</p>}
+    {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+    {usage && <div role="status" className="rounded-lg border border-cocoa/20 p-3 text-sm">
+      <p className="font-semibold">Recorded usage: {usage.asset.filename}</p>
+      {usage.locations.length ? <ul className="list-inside list-disc">
+        {usage.locations.map((item, index) => <li key={`${item.kind}-${item.location}-${index}`}>{item.kind}: {item.location}</li>)}
+      </ul> : <p>No matching usage found in the checked sources.</p>}
+      <p className="mt-1 text-cocoa/70">External sites and messages cannot be checked. Usage may change after this check.</p>
+    </div>}
+  </section>;
+}

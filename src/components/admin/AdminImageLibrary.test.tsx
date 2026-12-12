@@ -1,0 +1,102 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, expect, it, vi } from 'vitest';
+import AdminImageLibrary from './AdminImageLibrary';
+
+const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn() }));
+vi.mock('../../services/adminImageAssets', () => ({
+  LEGACY_ASSET_FOLDER: '__existing_product_images__',
+  listAdminImageAssets: mocks.list,
+  uploadAdminImageAsset: mocks.upload,
+  getAdminImageUsage: mocks.usage,
+}));
+
+afterEach(() => { cleanup(); vi.clearAllMocks(); });
+
+it('opens folders to browse one thumbnail per logical image', async () => {
+  mocks.list.mockResolvedValue([
+    { id: '1', folder: 'flowers/roses', filename: 'rose.jpg', image_url: 'https://images.luviacreations.com/products/flowers/roses/one.webp' },
+    { id: '2', folder: 'tulips', filename: 'tulip.jpg', image_url: 'https://images.luviacreations.com/products/tulips/two.webp' },
+    { id: '3', folder: '__existing_product_images__', filename: 'Old rose', image_url: 'https://example.test/old.webp' },
+  ]);
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder flowers' }));
+  expect(screen.queryByText('rose.jpg')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Open folder roses' }));
+  expect(screen.getByText('rose.jpg')).toBeTruthy();
+  expect(document.querySelectorAll('figure img')).toHaveLength(1);
+  expect(screen.queryByText('tulip.jpg')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Parent folder' }));
+  expect(screen.queryByText('rose.jpg')).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'All folders' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Open folder Existing product images' }));
+  expect(screen.getByText('Old rose')).toBeTruthy();
+  expect(document.querySelectorAll('figure img')).toHaveLength(1);
+});
+
+it('shows recorded usage and warns that external use cannot be checked', async () => {
+  mocks.list.mockResolvedValue([
+    { id: '1', folder: 'roses', filename: 'rose.jpg', image_path: 'r2:products/roses/one', image_url: 'https://example.test/one.webp' },
+  ]);
+  mocks.usage.mockResolvedValue([{ kind: 'Product', location: 'Rose' }, { kind: 'Order', location: 'ORD-1' }]);
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check usage of rose.jpg' }));
+  expect(await screen.findByText('Product: Rose')).toBeTruthy();
+  expect(screen.getByText('Order: ORD-1')).toBeTruthy();
+  expect(screen.getByText(/External sites and messages cannot be checked/)).toBeTruthy();
+});
+
+it('accepts multiple dropped images and rejects unsupported drops', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.upload.mockResolvedValue(undefined);
+  const first = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+  const second = new File(['b'], 'b.png', { type: 'image/png' });
+  render(<AdminImageLibrary />);
+  fireEvent.change(screen.getByLabelText('R2 folder'), { target: { value: 'flowers' } });
+  const dropZone = screen.getByLabelText('Drop images to upload');
+  fireEvent.drop(dropZone, { dataTransfer: { files: [first, second] } });
+  expect(screen.getByText('Selected: a.jpg, b.png')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Upload 2 images' }));
+  expect(await screen.findByText('2 images uploaded.')).toBeTruthy();
+  expect(mocks.upload).toHaveBeenNthCalledWith(1, 'flowers', first);
+  expect(mocks.upload).toHaveBeenNthCalledWith(2, 'flowers', second);
+  fireEvent.drop(dropZone, { dataTransfer: { files: [new File(['x'], 'bad.pdf', { type: 'application/pdf' })] } });
+  expect((await screen.findByRole('alert')).textContent).toContain('JPG, PNG or WebP');
+});
+
+it('uses a browser-compatible pattern for nested folder paths', () => {
+  mocks.list.mockResolvedValue([]);
+  render(<AdminImageLibrary />);
+  const field = screen.getByLabelText('R2 folder') as HTMLInputElement;
+  const pattern = new RegExp(`^(?:${field.pattern})$`, 'v');
+  expect(pattern.test('flowers/red-roses')).toBe(true);
+  expect(pattern.test('flowers/../private')).toBe(false);
+});
+
+it('reports partial upload failure and refreshes the library', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.upload.mockResolvedValueOnce(undefined).mockRejectedValueOnce(new Error('Storage unavailable'));
+  render(<AdminImageLibrary />);
+  fireEvent.change(screen.getByLabelText('R2 folder'), { target: { value: 'flowers' } });
+  fireEvent.change(screen.getByLabelText('Images'), { target: { files: [
+    new File(['a'], 'a.jpg', { type: 'image/jpeg' }), new File(['b'], 'b.jpg', { type: 'image/jpeg' }),
+  ] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Upload 2 images' }));
+  expect((await screen.findByRole('alert')).textContent).toContain('1 image uploaded before the error');
+  expect(screen.getByRole('alert').textContent).toContain('Storage unavailable');
+  await waitFor(() => expect(mocks.list).toHaveBeenCalledTimes(2));
+});
+
+it('uploads several selected images into the same folder', async () => {
+  mocks.list.mockResolvedValue([]);
+  mocks.upload.mockResolvedValue(undefined);
+  const first = new File(['a'], 'a.jpg', { type: 'image/jpeg' });
+  const second = new File(['b'], 'b.png', { type: 'image/png' });
+  render(<AdminImageLibrary />);
+  fireEvent.change(screen.getByLabelText('R2 folder'), { target: { value: 'flowers' } });
+  fireEvent.change(screen.getByLabelText('Images'), { target: { files: [first, second] } });
+  fireEvent.click(screen.getByRole('button', { name: 'Upload 2 images' }));
+  expect(await screen.findByText('2 images uploaded.')).toBeTruthy();
+  expect(mocks.upload).toHaveBeenNthCalledWith(1, 'flowers', first);
+  expect(mocks.upload).toHaveBeenNthCalledWith(2, 'flowers', second);
+});
