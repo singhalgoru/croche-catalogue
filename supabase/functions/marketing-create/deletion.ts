@@ -28,7 +28,7 @@ export async function deleteProposal(
     }
     const creation = reserved.creation;
     if (isRecord(creation) && !reserved.metaDeleted) {
-      if (creation.status !== 'created' || typeof creation.account_id !== 'string'
+      if ((creation.status !== 'created' && creation.status !== 'needs_attention') || typeof creation.account_id !== 'string'
         || typeof creation.campaign_id !== 'string' || !/^\d{1,30}$/.test(creation.campaign_id)) {
         throw new Error('The Meta creation ledger is incomplete. Reconcile it before removal.');
       }

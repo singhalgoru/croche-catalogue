@@ -110,15 +110,36 @@ begin
     perform public.begin_marketing_proposal_deletion(pending_id);
     raise exception 'FAIL: ongoing creation can be deleted.' using errcode='23514';
   exception when raise_exception then
-    if sqlerrm <> 'Meta creation is incomplete or uncertain. Reconcile it in Ads Manager before removal.' then raise; end if;
+    if sqlerrm <> 'Meta creation is still in progress or its campaign ID is unknown. Reconcile it in Ads Manager before removal.' then raise; end if;
   end;
   update public.marketing_meta_creations set status='needs_attention' where draft_id=pending_id;
   begin
     perform public.begin_marketing_proposal_deletion(pending_id);
     raise exception 'FAIL: uncertain creation can be deleted.' using errcode='23514';
   exception when raise_exception then
-    if sqlerrm <> 'Meta creation is incomplete or uncertain. Reconcile it in Ads Manager before removal.' then raise; end if;
+    if sqlerrm <> 'Meta creation is still in progress or its campaign ID is unknown. Reconcile it in Ads Manager before removal.' then raise; end if;
   end;
+  update public.marketing_meta_creations set campaign_id='456' where draft_id=pending_id;
+  reserved := public.begin_marketing_proposal_deletion(pending_id);
+  if reserved->'creation'->>'campaign_id' <> '456' then raise exception 'FAIL: incomplete campaign not reserved.'; end if;
+  begin
+    perform public.finish_marketing_proposal_deletion(pending_id);
+    raise exception 'FAIL: incomplete campaign removed without Meta confirmation.' using errcode='23514';
+  exception when raise_exception then
+    if sqlerrm <> 'Meta deletion must be confirmed before removing the proposal.' then raise; end if;
+  end;
+  begin
+    update public.marketing_meta_creations set status='creating' where draft_id=pending_id;
+    raise exception 'FAIL: recovery allowed after incomplete campaign removal started.' using errcode='23514';
+  exception when raise_exception then
+    if sqlerrm <> 'Proposal removal has started; Meta creation or recovery is no longer allowed.' then raise; end if;
+  end;
+  update public.marketing_campaign_drafts set meta_deletion_confirmed=true where id=pending_id;
+  perform public.finish_marketing_proposal_deletion(pending_id);
+  if exists(select 1 from public.marketing_meta_creations where draft_id=pending_id)
+    or exists(select 1 from public.marketing_campaign_drafts where id=pending_id) then
+    raise exception 'FAIL: incomplete campaign cleanup failed.';
+  end if;
 end $$;
 reset role;
 rollback;

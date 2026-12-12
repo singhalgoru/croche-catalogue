@@ -50,6 +50,29 @@ it('verifies account ownership and Meta deletion before removing the local propo
   expect(store.confirmMeta.mock.invocationCallOrder[0]).toBeLessThan(store.finish.mock.invocationCallOrder[0]);
 });
 
+it('deletes the recorded campaign for an incomplete creation before local cleanup', async () => {
+  store.reserve.mockResolvedValue({ draftId, metaDeleted: false, creation: { ...creation, status: 'needs_attention' } });
+  fetcher.mockResolvedValueOnce(response({ id: '456', account_id: '123', status: 'PAUSED' }))
+    .mockResolvedValueOnce(response({ success: true }))
+    .mockResolvedValueOnce(response({ id: '456', account_id: '123', status: 'DELETED' }));
+  await deleteProposal(draftId, store, env, fetcher);
+  expect(store.confirmMeta).toHaveBeenCalledOnce();
+  expect(store.finish).toHaveBeenCalledOnce();
+  expect(store.confirmMeta.mock.invocationCallOrder[0]).toBeLessThan(store.finish.mock.invocationCallOrder[0]);
+});
+
+it.each([
+  { ...creation, status: 'creating' },
+  { ...creation, status: 'needs_attention', campaign_id: null },
+])('rejects ongoing or unidentifiable creation attempts', async incomplete => {
+  store.reserve.mockResolvedValue({ draftId, metaDeleted: false, creation: incomplete });
+  await expect(deleteProposal(draftId, store, env, fetcher)).rejects.toThrow('ledger is incomplete');
+  expect(fetcher).not.toHaveBeenCalled();
+  expect(store.confirmMeta).not.toHaveBeenCalled();
+  expect(store.finish).not.toHaveBeenCalled();
+  expect(store.release).toHaveBeenCalledOnce();
+});
+
 it('recognizes an already deleted campaign on retry without another write', async () => {
   fetcher.mockResolvedValueOnce(response({ id: '456', account_id: '123', status: 'DELETED' }));
   await deleteProposal(draftId, store, env, fetcher);
