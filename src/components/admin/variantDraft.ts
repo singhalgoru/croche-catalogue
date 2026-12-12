@@ -12,7 +12,7 @@ export interface VariantDraft {
   imageFile: File | null;
   imageAsset?: AdminImageAsset | null;
   previewUrl: string | null;
-  galleryFiles: File[];
+  galleryFiles: Array<File | AdminImageAsset>;
   galleryPreviewUrls: string[];
 }
 
@@ -33,6 +33,8 @@ export const createEmptyVariant = (name = ''): VariantDraft => ({
 export const releaseVariantPreviews = (variants: VariantDraft[]) => {
   for (const variant of variants) {
     if (variant.imageFile && variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
-    for (const url of variant.galleryPreviewUrls) URL.revokeObjectURL(url);
+    variant.galleryFiles.forEach((image, index) => {
+      if (image instanceof File) URL.revokeObjectURL(variant.galleryPreviewUrls[index]);
+    });
   }
 };

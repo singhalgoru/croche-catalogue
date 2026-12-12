@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { createEmptyVariant } from './variantDraft';
 import { createDefaultPriceInputs } from './priceDiscovery';
 import {
@@ -124,6 +124,20 @@ describe('stored product drafts', () => {
     });
     expect(restored.variants[0].imageAsset).toEqual(asset);
     expect(restored.variants[0].previewUrl).toBe(asset.image_url);
+  });
+
+  it('restores mixed gallery items in order without creating a blob URL for library images', () => {
+    const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+      image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+    const file = photo();
+    const variant = { ...createEmptyVariant('Standard'), galleryFiles: [asset, file],
+      galleryPreviewUrls: [asset.image_url, 'blob:old'] };
+    expect(isProductDraftEmpty(EMPTY_PRODUCT_DRAFT, [variant])).toBe(false);
+    const createUrl = vi.fn(() => 'blob:new');
+    const restored = fromStoredProductDraft(toStoredProductDraft(EMPTY_PRODUCT_DRAFT, [variant]), createUrl);
+    expect(restored.variants[0].galleryFiles).toEqual([asset, file]);
+    expect(restored.variants[0].galleryPreviewUrls).toEqual([asset.image_url, 'blob:new']);
+    expect(createUrl).toHaveBeenCalledExactlyOnceWith(file);
   });
 
   it('rejects drafts that are stale or malformed', () => {

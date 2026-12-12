@@ -125,6 +125,38 @@ describe('shared variant saving', () => {
     expect(upload).not.toHaveBeenCalled();
   });
 
+  it('publishes mixed gallery images in order without uploading the library asset', async () => {
+    const file = new File(['image'], 'angle.png', { type: 'image/png' });
+    queueQuery([]);
+    queueQuery({ id: row.id });
+    queueQuery({ id: 'variant-1' });
+    const libraryGallery = queueQuery(null);
+    const fileGallery = queueQuery(null);
+    queueQuery(row);
+    await publishProduct({ ...draft, variants: [{ ...draft.variants[0],
+      imageFile: null, imageAsset: asset, galleryFiles: [asset, file] }] });
+    expect(libraryGallery.insert).toHaveBeenCalledWith(expect.objectContaining({
+      image_path: asset.image_path, library_image_path: asset.image_path, sort_order: 0,
+    }));
+    expect(fileGallery.insert).toHaveBeenCalledWith(expect.objectContaining({ image_path: row.image_path, sort_order: 1 }));
+    expect(fileGallery.insert.mock.calls[0][0]).not.toHaveProperty('library_image_path');
+    expect(upload).toHaveBeenCalledTimes(1);
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
+  it('retains the library asset when a gallery insert fails and the product is rolled back', async () => {
+    queueQuery([]);
+    queueQuery({ id: row.id });
+    queueQuery({ id: 'variant-1' });
+    queueQuery(null, { message: 'The selected library image is no longer available.' });
+    const rollback = queueQuery([{ id: row.id }]);
+    await expect(publishProduct({ ...draft, variants: [{ ...draft.variants[0],
+      imageFile: null, imageAsset: asset, galleryFiles: [asset] }] })).rejects.toThrow('The product was not published');
+    expect(rollback.delete).toHaveBeenCalledOnce();
+    expect(upload).not.toHaveBeenCalled();
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
   it('adds a registered image to an existing gallery without uploading or cleaning it', async () => {
     queueQuery([row]);
     const [product] = await fetchManagedProducts();
@@ -133,6 +165,22 @@ describe('shared variant saving', () => {
     await addVariantGalleryImage(product, product.variants[0], asset);
     expect(insert.insert).toHaveBeenCalledWith(expect.objectContaining({
       image_path: asset.image_path, image_url: asset.image_url, library_image_path: asset.image_path,
+    }));
+    expect(upload).not.toHaveBeenCalled();
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
+  it('creates an existing-product variant with a reused gallery image without uploading that asset', async () => {
+    queueQuery([row]);
+    const [product] = await fetchManagedProducts();
+    queueQuery({ id: 'new-variant' });
+    const gallery = queueQuery(null);
+    queueQuery(row);
+    queueQuery(null);
+    queueQuery(row);
+    await addProductVariant(product, { ...draft.variants[0], imageFile: null, imageAsset: asset, galleryFiles: [asset] });
+    expect(gallery.insert).toHaveBeenCalledWith(expect.objectContaining({
+      variant_id: 'new-variant', image_path: asset.image_path, library_image_path: asset.image_path, sort_order: 0,
     }));
     expect(upload).not.toHaveBeenCalled();
     expect(deleteImages).not.toHaveBeenCalled();

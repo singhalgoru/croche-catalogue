@@ -2,7 +2,7 @@ import { createRef, useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ProductVariantManager, { type VariantEditorHandle } from './ProductVariantManager';
-import { addVariantGalleryImage, reduceVariantStock, recordVariantSale, setVariantMainImage, type ManagedProduct } from '../../services/products';
+import { addProductVariant, addVariantGalleryImage, reduceVariantStock, recordVariantSale, setVariantMainImage, type ManagedProduct } from '../../services/products';
 import VariantDraftFields from './VariantDraftFields';
 import { createEmptyVariant } from './variantDraft';
 import { createDefaultPriceInputs } from './priceDiscovery';
@@ -54,6 +54,7 @@ it('restores main-product values for saved variant overrides and applies a recom
 
 vi.mock('../../services/products', async original => ({
   ...await original<typeof import('../../services/products')>(),
+  addProductVariant: vi.fn(),
   addVariantGalleryImage: vi.fn(),
   reduceVariantStock: vi.fn(),
   recordVariantSale: vi.fn(),
@@ -179,6 +180,71 @@ it('selects a library image for a new variant and allows switching back to a fil
     const file = new File(['image'], 'new.png', { type: 'image/png' });
     fireEvent.change(screen.getByLabelText('Variant image'), { target: { files: [file] } });
     expect(screen.queryByText('Library: rose.jpg')).toBeNull();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(asset.image_url);
+  } finally {
+    cleanup();
+    restoreDialog();
+  }
+});
+
+it('adds and reorders mixed library and local gallery images without revoking library URLs', async () => {
+  const restoreDialog = mockNativeDialog();
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:local');
+    static revokeObjectURL = vi.fn();
+  });
+  const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+    image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+  vi.mocked(listAdminImageAssets).mockResolvedValue([asset]);
+  const onChange = vi.fn();
+  function Editor() {
+    const [variants, setVariants] = useState([createEmptyVariant('Standard')]);
+    return <VariantDraftFields variants={variants} onChange={next => { onChange(next); setVariants(next); }} />;
+  }
+  try {
+    render(<Editor />);
+    const file = new File(['image'], 'angle.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Add additional angle photos'), { target: { files: [file] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose angles from asset library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select rose.jpg' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use selected images' }));
+    expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ galleryFiles: [file, asset] })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Move additional photo 2 left for variant 1' }));
+    expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ galleryFiles: [asset, file] })]);
+    fireEvent.click(screen.getByRole('button', { name: 'Remove additional photo 1' }));
+    expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ galleryFiles: [file] })]);
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(asset.image_url);
+  } finally {
+    cleanup();
+    restoreDialog();
+  }
+});
+
+it('adds a new existing-product variant with a selected library gallery image', async () => {
+  const restoreDialog = mockNativeDialog();
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:main');
+    static revokeObjectURL = vi.fn();
+  });
+  const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+    image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+  vi.mocked(listAdminImageAssets).mockResolvedValue([asset]);
+  vi.mocked(addProductVariant).mockResolvedValue(product);
+  try {
+    render(<ProductVariantManager product={product} onSaved={vi.fn().mockResolvedValue(undefined)} />);
+    fireEvent.click(screen.getByRole('button', { name: '+ Add variant' }));
+    fireEvent.change(screen.getByLabelText('Variant name'), { target: { value: 'Blue' } });
+    const main = new File(['image'], 'main.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Variant image'), { target: { files: [main] } });
+    fireEvent.click(screen.getByRole('button', { name: 'Choose angles from asset library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select rose.jpg' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use selected images' }));
+    fireEvent.click(screen.getByRole('button', { name: /^Add variant$/ }));
+    await waitFor(() => expect(addProductVariant).toHaveBeenCalledWith(product, expect.objectContaining({
+      name: 'Blue', imageFile: main, galleryFiles: [asset],
+    })));
     expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(asset.image_url);
   } finally {
     cleanup();

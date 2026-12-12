@@ -100,10 +100,21 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await expect(picker).not.toBeVisible();
   await expect(form.getByText('Library: red-rose.webp')).toBeVisible();
   await expect(form.getByLabel('Variant image')).not.toHaveAttribute('required', '');
+  await form.getByRole('button', { name: 'Choose angles from asset library' }).click();
+  await picker.getByRole('button', { name: 'organized' }).click();
+  await picker.getByRole('button', { name: 'roses' }).click();
+  if (testInfo.project.name === 'mobile-chromium') {
+    await picker.getByRole('button', { name: 'Select red-rose.webp' }).click();
+    await picker.getByRole('button', { name: 'Use selected images' }).click();
+  } else {
+    await picker.getByRole('button', { name: 'Select red-rose.webp' }).dblclick();
+  }
+  await expect(form.getByRole('button', { name: 'Remove additional photo 1' })).toBeVisible();
   await form.getByRole('button', { name: 'Save draft', exact: true }).click();
   await page.reload();
   await page.getByRole('button', { name: 'Drafts (1)', exact: true }).click();
   await page.getByRole('button', { name: 'Continue Library rose', exact: true }).click();
   await expect(form.getByText('Library: red-rose.webp')).toBeVisible();
+  await expect(form.getByRole('button', { name: 'Remove additional photo 1' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

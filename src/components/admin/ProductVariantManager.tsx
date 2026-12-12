@@ -63,7 +63,7 @@ interface Draft {
   imageFile: File | null;
   imageAsset: AdminImageAsset | null;
   previewUrl: string | null;
-  galleryFiles: File[];
+  galleryFiles: Array<File | AdminImageAsset>;
   galleryPreviewUrls: string[];
 }
 
@@ -157,7 +157,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
   const [staged, setStaged] = useState<Record<string, { original: ProductVariant; draft: Draft }>>({});
   const [activeDraftGalleryIndex, setActiveDraftGalleryIndex] = useState<number | null>(null);
   const [pendingGalleryImage, setPendingGalleryImage] = useState<PendingGalleryImage | null>(null);
-  const [libraryTarget, setLibraryTarget] = useState<'main' | { variantId: string } | null>(null);
+  const [libraryTarget, setLibraryTarget] = useState<'main' | 'draft-gallery' | { variantId: string } | null>(null);
   const [galleryError, setGalleryError] = useState<{ variantId: string; message: string } | null>(null);
   const [existingVariantEnhancement, setExistingVariantEnhancement] =
     useState<ExistingVariantEnhancement | null>(null);
@@ -174,7 +174,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
   useEffect(() => {
     draftUrls.current = [
       ...(draft.previewUrl ? [draft.previewUrl] : []),
-      ...draft.galleryPreviewUrls,
+      ...draft.galleryPreviewUrls.filter((_, index) => draft.galleryFiles[index] instanceof File),
       ...Object.values(staged).flatMap(entry => entry.draft.previewUrl ? [entry.draft.previewUrl] : []),
     ];
   }, [draft, staged]);
@@ -304,7 +304,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
 
   const removeDraftGalleryImage = (index: number) => {
     setDraft((current) => {
-      URL.revokeObjectURL(current.galleryPreviewUrls[index]);
+      if (current.galleryFiles[index] instanceof File) URL.revokeObjectURL(current.galleryPreviewUrls[index]);
       setActiveDraftGalleryIndex((activeIndex) => (activeIndex === index ? null : activeIndex));
       return {
         ...current,
@@ -316,7 +316,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
 
   const replaceDraftGalleryImage = (index: number, file: File) => {
     setDraft((current) => {
-      URL.revokeObjectURL(current.galleryPreviewUrls[index]);
+      if (current.galleryFiles[index] instanceof File) URL.revokeObjectURL(current.galleryPreviewUrls[index]);
       return {
         ...current,
         galleryFiles: current.galleryFiles.map((currentFile, i) => (i === index ? file : currentFile)),
@@ -664,7 +664,9 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
         galleryFiles: draft.galleryFiles,
       });
       if (draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
-      for (const url of draft.galleryPreviewUrls) URL.revokeObjectURL(url);
+      draft.galleryFiles.forEach((image, index) => {
+        if (image instanceof File) URL.revokeObjectURL(draft.galleryPreviewUrls[index]);
+      });
       setIsAdding(false);
       setDraft(emptyDraft());
       await onSaved(saved, `“${draft.name.trim()}” was added to ${product.name}.`);
@@ -923,13 +925,13 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
               {draft.galleryPreviewUrls.map((url, galleryIndex) => {
                 const isEditing = activeDraftGalleryIndex === galleryIndex;
                 return (
-                  <div key={url} className="relative">
+                  <div key={`${url}-${galleryIndex}`} className="relative">
                     <img
                       src={url}
                       alt=""
                       className="h-16 w-16 rounded-lg border border-mustard/40 object-cover"
                     />
-                    <button
+                    {draft.galleryFiles[galleryIndex] instanceof File && <button
                       type="button"
                       onClick={() => setActiveDraftGalleryIndex(isEditing ? null : galleryIndex)}
                       disabled={isBusy}
@@ -940,7 +942,7 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
                       }`}
                     >
                       AI
-                    </button>
+                    </button>}
                     <button
                       type="button"
                       onClick={() => removeDraftGalleryImage(galleryIndex)}
@@ -977,18 +979,18 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
               })}
             </div>
             {activeDraftGalleryIndex !== null
-              && draft.galleryFiles[activeDraftGalleryIndex]
-              && draft.galleryPreviewUrls[activeDraftGalleryIndex] && (
+              && draft.galleryPreviewUrls[activeDraftGalleryIndex] && ((file) => file instanceof File ? (
                 <ImageGenerationPanel
-                  sourceFile={draft.galleryFiles[activeDraftGalleryIndex]}
+                  sourceFile={file}
                   sourceUrl={draft.galleryPreviewUrls[activeDraftGalleryIndex]}
                   disabled={isBusy}
                   onUseImage={(file) => replaceDraftGalleryImage(activeDraftGalleryIndex, file)}
                 />
-            )}
+              ) : null)(draft.galleryFiles[activeDraftGalleryIndex])}
           </>
           )}
           {draft.galleryFiles.length < MAX_GALLERY_IMAGES && (
+            <>
             <label className="mt-2 flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border-2 border-dashed border-mustard/70 px-3 text-xs font-semibold text-cocoa hover:border-mustard hover:bg-mustard/10">
               <input
                 type="file"
@@ -1001,6 +1003,11 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
               />
               + Add photos
             </label>
+            <button type="button" disabled={isBusy} onClick={() => setLibraryTarget('draft-gallery')}
+              className="mt-2 min-h-11 rounded-xl border-2 border-cocoa/60 bg-mustard/20 px-4 py-2 text-sm font-semibold text-cocoa hover:bg-mustard/30 disabled:opacity-50">
+              Choose angles from asset library
+            </button>
+            </>
           )}
         </div>
       )}
@@ -1052,7 +1059,9 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
               type="button"
               onClick={() => {
                 if (draft.previewUrl) URL.revokeObjectURL(draft.previewUrl);
-                for (const url of draft.galleryPreviewUrls) URL.revokeObjectURL(url);
+                draft.galleryFiles.forEach((image, index) => {
+                  if (image instanceof File) URL.revokeObjectURL(draft.galleryPreviewUrls[index]);
+                });
                 setActiveDraftGalleryIndex(null);
                 setDraft(emptyDraft());
                 setIsAdding(false);
@@ -1590,14 +1599,27 @@ export default function ProductVariantManager({ product, onSaved, onPendingChang
           </div>
         ))}
       </div>
-      {libraryTarget && <ImageAssetPicker maxSelection={1} onClose={() => setLibraryTarget(null)}
-        onSelect={([asset]) => {
+      {libraryTarget && <ImageAssetPicker
+        maxSelection={libraryTarget === 'draft-gallery' ? MAX_GALLERY_IMAGES - draft.galleryFiles.length : 1}
+        onClose={() => setLibraryTarget(null)}
+        onSelect={assets => {
+          const [asset] = assets;
           if (!asset) return;
           if (libraryTarget === 'main') {
             setDraft(current => {
               if (current.previewUrl) URL.revokeObjectURL(current.previewUrl);
               return { ...current, imageFile: null, previewUrl: null, imageAsset: asset };
             });
+          } else if (libraryTarget === 'draft-gallery') {
+            const existing = new Set(draft.galleryFiles.flatMap(image => image instanceof File ? [] : [image.image_path]));
+            const added = assets.filter(item => !existing.has(item.image_path));
+            if (added.length) {
+              setDraft(current => ({ ...current, galleryFiles: [...current.galleryFiles, ...added],
+                galleryPreviewUrls: [...current.galleryPreviewUrls, ...added.map(item => item.image_url)] }));
+              setError(null);
+            } else {
+              setError('Those library photos are already in this gallery.');
+            }
           } else {
             if (pendingGalleryImage?.file) URL.revokeObjectURL(pendingGalleryImage.previewUrl);
             setPendingGalleryImage({ variantId: libraryTarget.variantId, file: null, asset, previewUrl: asset.image_url });

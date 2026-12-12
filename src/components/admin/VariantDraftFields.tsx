@@ -42,6 +42,7 @@ export default function VariantDraftFields({
   } | null>(null);
   const [galleryMessage, setGalleryMessage] = useState<{ variantKey: string; error: boolean; text: string } | null>(null);
   const [assetPickerKey, setAssetPickerKey] = useState<string | null>(null);
+  const [galleryAssetPickerKey, setGalleryAssetPickerKey] = useState<string | null>(null);
 
   const updateVariant = (key: string, changes: Partial<VariantDraft>) => {
     onChange(
@@ -100,10 +101,11 @@ export default function VariantDraftFields({
   };
 
   const removeGalleryImage = (variant: VariantDraft, index: number) => {
-    URL.revokeObjectURL(variant.galleryPreviewUrls[index]);
+    if (variant.galleryFiles[index] instanceof File) URL.revokeObjectURL(variant.galleryPreviewUrls[index]);
     setGalleryMessage(null);
     setActiveGalleryEditor((current) =>
-      current?.variantKey === variant.key && current.index === index ? null : current,
+      current?.variantKey !== variant.key ? current
+        : current.index === index ? null : current.index > index ? { ...current, index: current.index - 1 } : current,
     );
     updateVariant(variant.key, {
       galleryFiles: variant.galleryFiles.filter((_, i) => i !== index),
@@ -112,7 +114,7 @@ export default function VariantDraftFields({
   };
 
   const replaceGalleryImage = (variant: VariantDraft, index: number, file: File) => {
-    URL.revokeObjectURL(variant.galleryPreviewUrls[index]);
+    if (variant.galleryFiles[index] instanceof File) URL.revokeObjectURL(variant.galleryPreviewUrls[index]);
     updateVariant(variant.key, {
       galleryFiles: variant.galleryFiles.map((currentFile, i) => (i === index ? file : currentFile)),
       galleryPreviewUrls: variant.galleryPreviewUrls.map((url, i) =>
@@ -144,7 +146,9 @@ export default function VariantDraftFields({
 
   const removeVariant = (variant: VariantDraft) => {
     if (variant.imageFile && variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
-    for (const url of variant.galleryPreviewUrls) URL.revokeObjectURL(url);
+    variant.galleryFiles.forEach((image, index) => {
+      if (image instanceof File) URL.revokeObjectURL(variant.galleryPreviewUrls[index]);
+    });
     onChange(variants.filter((item) => item.key !== variant.key));
   };
 
@@ -383,13 +387,13 @@ export default function VariantDraftFields({
                       activeGalleryEditor?.variantKey === variant.key
                       && activeGalleryEditor.index === galleryIndex;
                     return (
-                      <div key={url} className="relative">
+                      <div key={`${url}-${galleryIndex}`} className="relative">
                         <img
                           src={url}
                           alt=""
                           className="h-16 w-16 rounded-lg border border-mustard/40 object-cover"
                         />
-                        <button
+                        {variant.galleryFiles[galleryIndex] instanceof File && <button
                           type="button"
                           onClick={() => setActiveGalleryEditor(
                             isEditing ? null : { variantKey: variant.key, index: galleryIndex },
@@ -402,7 +406,7 @@ export default function VariantDraftFields({
                           }`}
                         >
                           AI
-                        </button>
+                        </button>}
                         <button
                           type="button"
                           onClick={() => removeGalleryImage(variant, galleryIndex)}
@@ -439,10 +443,9 @@ export default function VariantDraftFields({
                   })}
                 </div>
                 {activeGalleryEditor?.variantKey === variant.key
-                  && variant.galleryFiles[activeGalleryEditor.index]
-                  && variant.galleryPreviewUrls[activeGalleryEditor.index] && (
+                  && variant.galleryPreviewUrls[activeGalleryEditor.index] && ((file) => file instanceof File ? (
                     <ImageGenerationPanel
-                      sourceFile={variant.galleryFiles[activeGalleryEditor.index]}
+                      sourceFile={file}
                       sourceUrl={variant.galleryPreviewUrls[activeGalleryEditor.index]}
                       disabled={disabled}
                       onUseImage={(file) => replaceGalleryImage(
@@ -451,10 +454,11 @@ export default function VariantDraftFields({
                         file,
                       )}
                     />
-                )}
+                  ) : null)(variant.galleryFiles[activeGalleryEditor.index])}
               </>
             )}
             {variant.galleryFiles.length < MAX_GALLERY_IMAGES && (
+              <>
               <label className="mt-2 flex h-10 w-fit cursor-pointer items-center gap-2 rounded-full border-2 border-dashed border-mustard/70 px-3 text-xs font-semibold text-cocoa hover:border-mustard hover:bg-mustard/10">
                 <input
                   type="file"
@@ -467,7 +471,29 @@ export default function VariantDraftFields({
                 />
                 + Add photos
               </label>
+              <button type="button" disabled={disabled} onClick={() => setGalleryAssetPickerKey(variant.key)}
+                className="mt-2 min-h-11 rounded-xl border-2 border-cocoa/60 bg-mustard/20 px-4 py-2 text-sm font-semibold text-cocoa hover:bg-mustard/30 disabled:opacity-50">
+                Choose angles from asset library
+              </button>
+              </>
             )}
+            {galleryAssetPickerKey === variant.key && <ImageAssetPicker
+              maxSelection={MAX_GALLERY_IMAGES - variant.galleryFiles.length}
+              onClose={() => setGalleryAssetPickerKey(null)}
+              onSelect={assets => {
+                const existing = new Set(variant.galleryFiles.flatMap(image => image instanceof File ? [] : [image.image_path]));
+                const added = assets.filter(asset => !existing.has(asset.image_path));
+                if (added.length) {
+                  updateVariant(variant.key, {
+                    galleryFiles: [...variant.galleryFiles, ...added],
+                    galleryPreviewUrls: [...variant.galleryPreviewUrls, ...added.map(asset => asset.image_url)],
+                  });
+                }
+                setGalleryMessage({ variantKey: variant.key, error: added.length === 0,
+                  text: added.length ? `${added.length} library photo${added.length === 1 ? '' : 's'} selected.`
+                    : 'Those library photos are already in this gallery.' });
+                setGalleryAssetPickerKey(null);
+              }} />}
           </div>
         </fieldset>
       ))}

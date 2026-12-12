@@ -7,6 +7,7 @@ import {
   type SavedProductDraft,
 } from './productDraftStore';
 import type { VariantDraft } from './variantDraft';
+import type { AdminImageAsset } from '../../services/adminImageAssets';
 
 // Explicitly saved drafts live in Supabase so every catalogue admin can open
 // them from any device. Photos go to the private `product-drafts` bucket.
@@ -22,7 +23,7 @@ interface FileRef {
 
 type RemoteVariant = Omit<VariantDraft, 'previewUrl' | 'galleryPreviewUrls' | 'imageFile' | 'galleryFiles'> & {
   imageRef: FileRef | null;
-  galleryRefs: FileRef[];
+  galleryRefs: Array<FileRef | { asset: AdminImageAsset }>;
 };
 
 interface Payload {
@@ -71,7 +72,10 @@ const toShared = (row: Row): SharedProductDraft => {
 };
 
 const refsOf = (variants: RemoteVariant[]): FileRef[] =>
-  variants.flatMap((variant) => [...(variant.imageRef ? [variant.imageRef] : []), ...variant.galleryRefs]);
+  variants.flatMap((variant) => [
+    ...(variant.imageRef ? [variant.imageRef] : []),
+    ...variant.galleryRefs.filter((ref): ref is FileRef => !('asset' in ref)),
+  ]);
 
 const removeFiles = async (paths: string[]) => {
   if (paths.length === 0) return;
@@ -133,7 +137,8 @@ export const saveSharedProductDraft = async (
       remoteVariants.push({
         ...rest,
         imageRef: imageFile ? await toRef(imageFile) : null,
-        galleryRefs: await Promise.all(galleryFiles.map(toRef)),
+        galleryRefs: await Promise.all(galleryFiles.map(image =>
+          image instanceof File ? toRef(image) : Promise.resolve({ asset: image }))),
       });
     }
     const payload: Payload = { draft, variants: remoteVariants };
@@ -188,7 +193,7 @@ export const hydrateSharedProductDraft = async (shared: SharedProductDraft): Pro
   variants: await Promise.all(shared.variants.map(async ({ imageRef, galleryRefs, ...rest }) => ({
     ...rest,
     imageFile: imageRef ? await download(imageRef) : null,
-    galleryFiles: await Promise.all(galleryRefs.map(download)),
+    galleryFiles: await Promise.all(galleryRefs.map(ref => 'asset' in ref ? Promise.resolve(ref.asset) : download(ref))),
   }))),
 });
 

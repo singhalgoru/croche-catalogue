@@ -104,7 +104,8 @@ export const fromStoredProductDraft = (
   variants: stored.variants.map((variant) => ({
     ...variant,
     previewUrl: variant.imageFile ? createObjectUrl(variant.imageFile) : variant.imageAsset?.image_url ?? null,
-    galleryPreviewUrls: variant.galleryFiles.map((file) => createObjectUrl(file)),
+    galleryPreviewUrls: variant.galleryFiles.map((image) =>
+      image instanceof File ? createObjectUrl(image) : image.image_url),
   })),
 });
 

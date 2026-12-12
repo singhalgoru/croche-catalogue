@@ -113,8 +113,8 @@ export interface NewVariant {
   availableQuantity: number;
   imageFile: File | null;
   imageAsset?: AdminImageAsset | null;
-  /** Additional angle photos (e.g. top view, side view) uploaded alongside the main image. */
-  galleryFiles?: File[];
+  /** Additional angle photos, either local files or registered library images. */
+  galleryFiles?: Array<File | AdminImageAsset>;
 }
 
 export interface NewProduct extends ProductDetails {
@@ -645,14 +645,15 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
         }
       }
       const galleryFiles = variant.galleryFiles ?? [];
-      for (const [galleryIndex, file] of galleryFiles.entries()) {
-        const galleryUpload = await uploadProductImage(file);
-        uploads.push(galleryUpload);
-        uploadedPaths.push(galleryUpload.imagePath);
+      for (const [galleryIndex, image] of galleryFiles.entries()) {
+        const galleryUpload = image instanceof File ? await uploadProductImage(image)
+          : { imagePath: image.image_path, imageUrl: image.image_url };
+        if (image instanceof File) uploadedPaths.push(galleryUpload.imagePath);
         const { error: galleryError } = await client.from('product_variant_images').insert({
           variant_id: variantId,
           image_path: galleryUpload.imagePath,
           image_url: galleryUpload.imageUrl,
+          ...(!(image instanceof File) ? { library_image_path: image.image_path } : {}),
           sort_order: galleryIndex,
         });
         if (galleryError) {
@@ -881,13 +882,15 @@ export async function addProductVariant(
       }
     }
     const galleryFiles = variant.galleryFiles ?? [];
-    for (const [galleryIndex, file] of galleryFiles.entries()) {
-      const galleryUpload = await uploadProductImage(file);
-      galleryUploads.push(galleryUpload);
+    for (const [galleryIndex, image] of galleryFiles.entries()) {
+      const galleryUpload = image instanceof File ? await uploadProductImage(image)
+        : { imagePath: image.image_path, imageUrl: image.image_url };
+      if (image instanceof File) galleryUploads.push(galleryUpload);
       const { error: galleryError } = await client.from('product_variant_images').insert({
         variant_id: variantId,
         image_path: galleryUpload.imagePath,
         image_url: galleryUpload.imageUrl,
+        ...(!(image instanceof File) ? { library_image_path: image.image_path } : {}),
         sort_order: galleryIndex,
       });
       if (galleryError) throw new Error(`Unable to add the gallery image: ${galleryError.message}`);
