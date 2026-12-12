@@ -27,6 +27,11 @@ export default function AdminImageLibrary() {
     setPreviewError(false);
     setPreview(asset);
   };
+  const navigateFolder = (nextFolder: string) => {
+    setSelectedFolder(nextFolder);
+    setUsage(null);
+    setFolder(nextFolder === LEGACY_ASSET_FOLDER ? '' : nextFolder);
+  };
   const refresh = async () => setAssets(await listAdminImageAssets());
   const chooseFiles = (selected: File[]) => {
     if (selected.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
@@ -111,21 +116,17 @@ export default function AdminImageLibrary() {
     {loading && <p role="status">Loading folders…</p>}
     {!loading && <div>
       {selectedFolder && <div>
-        <button type="button" onClick={() => { setSelectedFolder(''); setUsage(null); }}
+        <button type="button" disabled={busy || organizing} onClick={() => navigateFolder('')}
           className="min-h-11 text-sm font-semibold text-cocoa underline">All folders</button>
-        {selectedFolder.includes('/') && <button type="button" onClick={() => {
-          setSelectedFolder(selectedFolder.slice(0, selectedFolder.lastIndexOf('/')));
-          setUsage(null);
-        }} className="ml-3 min-h-11 text-sm font-semibold text-cocoa underline">Parent folder</button>}
+        {selectedFolder.includes('/') && <button type="button" disabled={busy || organizing}
+          onClick={() => navigateFolder(selectedFolder.slice(0, selectedFolder.lastIndexOf('/')))}
+          className="ml-3 min-h-11 text-sm font-semibold text-cocoa underline">Parent folder</button>}
         <span className="ml-2 break-all text-sm text-cocoa/70">/ {selectedFolder === LEGACY_ASSET_FOLDER ? assetFolderLabel(selectedFolder) : selectedFolder}</span>
       </div>}
       <h3 className="mb-2 font-semibold text-cocoa">Folders</h3>
       {folders.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {folders.map(name => <button key={name} type="button" onClick={() => {
-          setSelectedFolder(name);
-          setUsage(null);
-          if (name !== LEGACY_ASSET_FOLDER) setFolder(name);
-        }} aria-label={`Open folder ${assetFolderLabel(name)}`}
+        {folders.map(name => <button key={name} type="button" disabled={busy || organizing}
+          onClick={() => navigateFolder(name)} aria-label={`Open folder ${assetFolderLabel(name)}`}
           className="min-w-0 rounded-xl border border-cocoa/20 bg-cream/50 p-4 text-left hover:border-cocoa">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="mb-3 h-10 w-10 text-mustard">
             <path d="M3 5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5Z" />
@@ -186,6 +187,9 @@ export default function AdminImageLibrary() {
           pattern="[a-z0-9][a-z0-9_\-]{0,59}(/[a-z0-9][a-z0-9_\-]{0,59})*" disabled={busy || organizing}
           className="mt-1 block w-full rounded-lg border border-cocoa/30 px-3 py-2" />
       </label>
+      {selectedFolder === LEGACY_ASSET_FOLDER && <p className="text-xs text-cocoa/75">
+        Existing product images is a virtual folder. Enter an upload folder above.
+      </p>}
       <div aria-label="Drop images to upload" onDragOver={event => { event.preventDefault(); if (!busy && !organizing) setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={event => {

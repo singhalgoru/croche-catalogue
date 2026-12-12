@@ -24,8 +24,10 @@ it('opens folders to browse one thumbnail per logical image', async () => {
   ]);
   render(<AdminImageLibrary />);
   fireEvent.click(await screen.findByRole('button', { name: 'Open folder flowers' }));
+  expect((screen.getByLabelText('R2 folder') as HTMLInputElement).value).toBe('flowers');
   expect(screen.queryByText('rose.jpg')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open folder roses' }));
+  expect((screen.getByLabelText('R2 folder') as HTMLInputElement).value).toBe('flowers/roses');
   expect(screen.getByText('rose.jpg')).toBeTruthy();
   const image = screen.getByRole('img', { name: 'rose.jpg' });
   expect(image.getAttribute('src')).toContain('one-w480.webp');
@@ -34,9 +36,13 @@ it('opens folders to browse one thumbnail per logical image', async () => {
   expect(document.querySelectorAll('figure img')).toHaveLength(1);
   expect(screen.queryByText('tulip.jpg')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Parent folder' }));
+  expect((screen.getByLabelText('R2 folder') as HTMLInputElement).value).toBe('flowers');
   expect(screen.queryByText('rose.jpg')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'All folders' }));
+  expect((screen.getByLabelText('R2 folder') as HTMLInputElement).value).toBe('');
   fireEvent.click(screen.getByRole('button', { name: 'Open folder Existing product images' }));
+  expect((screen.getByLabelText('R2 folder') as HTMLInputElement).value).toBe('');
+  expect(screen.getByText(/Existing product images is a virtual folder/)).toBeTruthy();
   expect(screen.getByText('Old rose')).toBeTruthy();
   expect(document.querySelectorAll('figure img')).toHaveLength(1);
 });

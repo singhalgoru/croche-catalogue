@@ -68,4 +68,9 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await page.getByRole('button', { name: 'Open folder organized' }).click();
   await page.getByRole('button', { name: 'Open folder roses' }).click();
   await expect(page.getByRole('img', { name: 'red-rose.webp' })).toBeVisible();
+  await expect(page.getByLabel('R2 folder')).toHaveValue('organized/roses');
+  await page.getByRole('button', { name: 'Parent folder' }).click();
+  await expect(page.getByLabel('R2 folder')).toHaveValue('organized');
+  await page.getByRole('button', { name: 'All folders' }).click();
+  await expect(page.getByLabel('R2 folder')).toHaveValue('');
 });
