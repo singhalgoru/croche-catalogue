@@ -31,6 +31,23 @@ const PAGE_SIZE = 500;
 const FOLDER_PATH = /^[a-z0-9][a-z0-9_-]{0,59}(\/[a-z0-9][a-z0-9_-]{0,59})*$/;
 export const isValidAssetFolder = (folder: string) => folder.length <= 240 && FOLDER_PATH.test(folder);
 
+export async function organizeAdminImageAssets(imagePaths: string[], folder: string): Promise<void> {
+  if (!isValidAssetFolder(folder)) {
+    throw new Error('Use lowercase letters, numbers, hyphens or underscores in each folder name, separated by slashes.');
+  }
+  if (!imagePaths.length || imagePaths.length > 100 || new Set(imagePaths).size !== imagePaths.length
+    || imagePaths.some(path => !path)) {
+    throw new Error('Select between 1 and 100 distinct images.');
+  }
+  const client = await loadSupabase();
+  if (!client) throw new Error('Supabase is not configured.');
+  const { data, error } = await client.rpc('organize_admin_image_assets', {
+    p_image_paths: imagePaths, p_folder: folder,
+  });
+  if (error) throw new Error(`Unable to organize images: ${error.message}`);
+  if (data !== imagePaths.length) throw new Error('Image storage did not confirm every folder change.');
+}
+
 export async function getAdminImageUsage(asset: AdminImageAsset): Promise<Array<{ kind: string; location: string }>> {
   const client = await loadSupabase();
   if (!client) throw new Error('Supabase is not configured.');
@@ -90,6 +107,22 @@ export async function listAdminImageAssets(): Promise<AdminImageAsset[]> {
       }
     }
     if (page.length < PAGE_SIZE) break;
+  }
+  const folders = new Map<string, string>();
+  for (let offset = 0; ; offset += PAGE_SIZE) {
+    const { data, error } = await client.from('admin_image_folders').select('image_path,folder')
+      .order('image_path').range(offset, offset + PAGE_SIZE - 1);
+    if (error) throw new Error(`Unable to load image folders: ${error.message}`);
+    if (!Array.isArray(data) || data.some(row => !row || typeof row.image_path !== 'string'
+      || typeof row.folder !== 'string' || !isValidAssetFolder(row.folder))) {
+      throw new Error('Image folders returned an invalid response.');
+    }
+    for (const row of data) folders.set(row.image_path, row.folder);
+    if (data.length < PAGE_SIZE) break;
+  }
+  for (const asset of assets) {
+    const folder = folders.get(asset.image_path);
+    if (folder) asset.folder = folder;
   }
   return assets;
 }

@@ -3,12 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AdminImageLibrary from './AdminImageLibrary';
 import { mockNativeDialog } from './dialogTestSupport';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn() }));
 vi.mock('../../services/adminImageAssets', () => ({
   LEGACY_ASSET_FOLDER: '__existing_product_images__',
   listAdminImageAssets: mocks.list,
   uploadAdminImageAsset: mocks.upload,
   getAdminImageUsage: mocks.usage,
+  organizeAdminImageAssets: mocks.organize,
 }));
 
 let restoreDialog: () => void;
@@ -65,6 +66,40 @@ it('opens the full-size image on double click or with the accessible preview but
   fireEvent.click(screen.getByRole('button', { name: 'Preview rose.jpg' }));
   fireEvent.error(screen.getByRole('img', { name: 'Preview of rose.jpg' }));
   expect(screen.getByRole('alert').textContent).toContain('Unable to load the full-size image');
+});
+
+it('organizes selected images without changing their paths or URLs', async () => {
+  const first = { id: '1', folder: 'old', filename: 'one.jpg', image_path: 'r2:products/user/one',
+    image_url: 'https://images.luviacreations.com/products/user/one.webp' };
+  const second = { id: '2', folder: 'old', filename: 'two.jpg', image_path: 'r2:products/user/two',
+    image_url: 'https://images.luviacreations.com/products/user/two.webp' };
+  mocks.list.mockResolvedValueOnce([first, second]).mockResolvedValueOnce([
+    { ...first, folder: 'flowers/roses' }, { ...second, folder: 'flowers/roses' },
+  ]);
+  mocks.organize.mockResolvedValueOnce(undefined);
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder old' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select one.jpg for organization' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select two.jpg for organization' }));
+  fireEvent.change(screen.getByLabelText('Organize into folder'), { target: { value: 'flowers/roses' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Organize selected images' }));
+  expect(await screen.findByText(/2 images organized in flowers\/roses/)).toBeTruthy();
+  expect(mocks.organize).toHaveBeenCalledWith([first.image_path, second.image_path], 'flowers/roses');
+  expect((await screen.findByRole('img', { name: 'one.jpg' })).getAttribute('src')).toContain('/products/user/one-w480.webp');
+  expect(screen.queryByLabelText('Organize into folder')).toBeNull();
+});
+
+it('keeps the selection and reports organization errors', async () => {
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'old', filename: 'one.jpg',
+    image_path: 'r2:products/user/one', image_url: 'https://example.test/one.webp' }]);
+  mocks.organize.mockRejectedValueOnce(new Error('Image no longer exists'));
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder old' }));
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Select one.jpg for organization' }));
+  fireEvent.change(screen.getByLabelText('Organize into folder'), { target: { value: 'flowers' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Organize selected images' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Image no longer exists');
+  expect((screen.getByRole('checkbox', { name: 'Select one.jpg for organization' }) as HTMLInputElement).checked).toBe(true);
 });
 
 it('accepts multiple dropped images and rejects unsupported drops', async () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAdminImageUsage, isValidAssetFolder, listAdminImageAssets, uploadAdminImageAsset, LEGACY_ASSET_FOLDER } from './adminImageAssets';
+import { getAdminImageUsage, isValidAssetFolder, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, LEGACY_ASSET_FOLDER } from './adminImageAssets';
 
 const mocks = vi.hoisted(() => ({ convert: vi.fn(), archive: vi.fn(), upload: vi.fn(), load: vi.fn() }));
 vi.mock('../utils/imageUploadConversion', () => ({ convertImageForUpload: mocks.convert }));
@@ -38,6 +38,7 @@ describe('admin image assets', () => {
   it('shows existing product images in a virtual folder without duplicating assets', async () => {
     const rows: Record<string, unknown[]> = {
       admin_image_assets: [{ id: '1', folder: 'flowers', filename: 'a.jpg', image_path: 'shared', image_url: 'https://example.test/a.webp' }],
+      admin_image_folders: [{ image_path: 'old', folder: 'organized/roses' }, { image_path: 'shared', folder: 'organized/roses' }],
       products: [{ name: 'Rose', image_path: 'product-only', image_url: 'https://example.test/product.webp', product_variants: [
         { name: 'Red', image_path: 'shared', image_url: 'https://example.test/a.webp', sort_order: 0,
           product_variant_images: [{ image_path: 'old', image_url: 'https://example.test/old.webp', sort_order: 0 }] },
@@ -50,8 +51,29 @@ describe('admin image assets', () => {
     } });
     const assets = await listAdminImageAssets();
     expect(assets).toHaveLength(3);
-    expect(assets[1]).toMatchObject({ folder: LEGACY_ASSET_FOLDER, image_path: 'old' });
+    expect(assets[0]).toMatchObject({ folder: 'organized/roses', image_path: 'shared', image_url: 'https://example.test/a.webp' });
+    expect(assets[1]).toMatchObject({ folder: 'organized/roses', image_path: 'old', image_url: 'https://example.test/old.webp' });
     expect(assets[2]).toMatchObject({ folder: LEGACY_ASSET_FOLDER, image_path: 'product-only' });
+  });
+
+  it('saves logical folders only when every selected image is confirmed', async () => {
+    const rpc = vi.fn().mockResolvedValueOnce({ data: 2, error: null }).mockResolvedValueOnce({ data: 1, error: null });
+    mocks.load.mockResolvedValue({ rpc });
+    await organizeAdminImageAssets(['first', 'second'], 'flowers/roses');
+    expect(rpc).toHaveBeenCalledWith('organize_admin_image_assets', {
+      p_image_paths: ['first', 'second'], p_folder: 'flowers/roses',
+    });
+    await expect(organizeAdminImageAssets(['first', 'second'], 'flowers/roses')).rejects.toThrow('did not confirm');
+    await expect(organizeAdminImageAssets(['first', 'first'], 'flowers')).rejects.toThrow('distinct images');
+  });
+
+  it('reports folder lookup failures instead of showing the wrong locations', async () => {
+    mocks.load.mockResolvedValue({ from: (table: string) => {
+      const query = { select: () => query, order: () => query, range: async () => table === 'admin_image_folders'
+        ? { data: null, error: { message: 'Unavailable' } } : { data: [], error: null } };
+      return query;
+    } });
+    await expect(listAdminImageAssets()).rejects.toThrow('Unable to load image folders: Unavailable');
   });
 
   it('surfaces usage lookup failures instead of reporting an unused asset', async () => {

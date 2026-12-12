@@ -1,6 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import AdminDialog from './AdminDialog';
-import { getAdminImageUsage, listAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset } from '../../services/adminImageAssets';
+import { getAdminImageUsage, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset } from '../../services/adminImageAssets';
 import { assetFolderLabel, childAssetFolders, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
 import { getProductCardSrcSet, getProductImageUrl, normalizeProductImageUrl } from '../../utils/productImageUrl';
 import { MAX_PRODUCT_IMAGE_SOURCE_SIZE } from '../../utils/imageUploadLimits';
@@ -20,6 +20,9 @@ export default function AdminImageLibrary() {
   const [checkingUsage, setCheckingUsage] = useState(false);
   const [preview, setPreview] = useState<AdminImageAsset | null>(null);
   const [previewError, setPreviewError] = useState(false);
+  const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
+  const [destination, setDestination] = useState('');
+  const [organizing, setOrganizing] = useState(false);
   const openPreview = (asset: AdminImageAsset) => {
     setPreviewError(false);
     setPreview(asset);
@@ -81,6 +84,28 @@ export default function AdminImageLibrary() {
     catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to check image usage.'); }
     finally { setCheckingUsage(false); }
   };
+  const organize = async (event: FormEvent) => {
+    event.preventDefault();
+    setOrganizing(true);
+    setError('');
+    setMessage('');
+    try {
+      await organizeAdminImageAssets(selectedPaths, destination);
+      setSelectedPaths([]);
+      setSelectedFolder(destination);
+      setFolder(destination);
+      setMessage(`${selectedPaths.length} image${selectedPaths.length === 1 ? '' : 's'} organized in ${destination}. Image URLs have not changed.`);
+      try {
+        await refresh();
+      } catch (reason) {
+        setError(`Images were organized, but the library could not refresh: ${reason instanceof Error ? reason.message : 'Unknown error'}`);
+      }
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to organize images.');
+    } finally {
+      setOrganizing(false);
+    }
+  };
   return <section aria-label="Asset library" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
     <h2 className="font-heading text-xl font-bold text-cocoa">Asset library</h2>
     {loading && <p role="status">Loading folders…</p>}
@@ -119,6 +144,14 @@ export default function AdminImageLibrary() {
               sizes="(min-width: 640px) 25vw, 50vw" alt={asset.filename}
               onDoubleClick={() => openPreview(asset)} className="aspect-square w-full rounded-lg object-cover" />
             <figcaption className="break-all text-xs"><span>{asset.filename}</span></figcaption>
+            <label className="flex min-h-11 items-center gap-2 text-xs">
+              <input type="checkbox" aria-label={`Select ${asset.filename} for organization`}
+                checked={selectedPaths.includes(asset.image_path)}
+                disabled={busy || organizing || (!selectedPaths.includes(asset.image_path) && selectedPaths.length >= 100)}
+                onChange={event => setSelectedPaths(current => event.target.checked
+                  ? [...current, asset.image_path] : current.filter(path => path !== asset.image_path))} />
+              Select
+            </label>
             <button type="button" onClick={() => openPreview(asset)} aria-label={`Preview ${asset.filename}`}
               className="mr-3 min-h-11 text-xs font-semibold text-cocoa underline">Preview</button>
             <button type="button" disabled={checkingUsage} onClick={() => void checkUsage(asset)}
@@ -127,19 +160,38 @@ export default function AdminImageLibrary() {
           </figure>)}
       </div>
     </div>}
+    {selectedPaths.length > 0 && <form onSubmit={event => void organize(event)} className="space-y-2 rounded-xl border border-cocoa/20 p-3">
+      <p className="text-sm font-semibold">{selectedPaths.length} selected (maximum 100).</p>
+      <label className="block text-sm font-semibold">Organize into folder
+        <input required value={destination} onChange={event => setDestination(event.target.value)}
+          list="asset-folder-options" maxLength={240} disabled={busy || organizing}
+          pattern="[a-z0-9][a-z0-9_\-]{0,59}(/[a-z0-9][a-z0-9_\-]{0,59})*"
+          className="mt-1 block w-full rounded-lg border border-cocoa/30 px-3 py-2" />
+      </label>
+      <datalist id="asset-folder-options">
+        {[...new Set(assets.map(asset => asset.folder).filter(name => name !== LEGACY_ASSET_FOLDER))]
+          .sort().map(name => <option key={name} value={name} />)}
+      </datalist>
+      <p className="text-xs text-cocoa/75">Folders are organizational only; image URLs do not change. Existing product images remain tied to their products and may disappear if removed from the catalogue.</p>
+      <button disabled={busy || organizing} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
+        {organizing ? 'Organizing…' : 'Organize selected images'}
+      </button>
+      <button type="button" disabled={organizing} onClick={() => setSelectedPaths([])}
+        className="ml-3 min-h-11 text-sm font-semibold text-cocoa underline disabled:opacity-50">Clear selection</button>
+    </form>}
     <p className="text-sm text-cocoa/75">Upload JPG, PNG or WebP images up to 20 MB each. Use lowercase letters, numbers, hyphens and underscores in folder names; separate nested folders with slashes. Processed images are publicly accessible.</p>
     <form onSubmit={event => void upload(event)} className="space-y-3">
       <label className="block text-sm font-semibold">R2 folder
         <input required value={folder} onChange={event => setFolder(event.target.value)} maxLength={240}
-          pattern="[a-z0-9][a-z0-9_\-]{0,59}(/[a-z0-9][a-z0-9_\-]{0,59})*" disabled={busy}
+          pattern="[a-z0-9][a-z0-9_\-]{0,59}(/[a-z0-9][a-z0-9_\-]{0,59})*" disabled={busy || organizing}
           className="mt-1 block w-full rounded-lg border border-cocoa/30 px-3 py-2" />
       </label>
-      <div aria-label="Drop images to upload" onDragOver={event => { event.preventDefault(); if (!busy) setDragging(true); }}
+      <div aria-label="Drop images to upload" onDragOver={event => { event.preventDefault(); if (!busy && !organizing) setDragging(true); }}
         onDragLeave={() => setDragging(false)}
         onDrop={event => {
           event.preventDefault();
           setDragging(false);
-          if (!busy) {
+          if (!busy && !organizing) {
             setInputKey(value => value + 1);
             const dropped = Array.from(event.dataTransfer.files);
             if (!dropped.length) {
@@ -151,14 +203,14 @@ export default function AdminImageLibrary() {
         className={`rounded-xl border-2 border-dashed p-4 ${dragging ? 'border-cocoa bg-mustard/20' : 'border-cocoa/30'}`}>
         <p className="mb-2 text-sm text-cocoa/75">Drag and drop images here, or choose files.</p>
         <label className="block text-sm font-semibold">Images
-          <input key={inputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy}
+          <input key={inputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || organizing}
             onChange={event => chooseFiles(Array.from(event.target.files ?? []))} className="mt-1 block w-full" />
         </label>
         {files.length > 0 && <p className="mt-2 break-words text-xs text-cocoa/75">
           Selected: {files.map(file => file.name).join(', ')}
         </p>}
       </div>
-      <button disabled={busy || !files.length} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
+      <button disabled={busy || organizing || !files.length} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
         {busy ? 'Uploading…' : `Upload ${files.length || ''} images`}
       </button>
     </form>
