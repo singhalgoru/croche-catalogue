@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AdminImageLibrary from './AdminImageLibrary';
+import { mockNativeDialog } from './dialogTestSupport';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn() }));
 vi.mock('../../services/adminImageAssets', () => ({
@@ -10,7 +11,9 @@ vi.mock('../../services/adminImageAssets', () => ({
   getAdminImageUsage: mocks.usage,
 }));
 
-afterEach(() => { cleanup(); vi.clearAllMocks(); });
+let restoreDialog: () => void;
+beforeEach(() => { restoreDialog = mockNativeDialog(); });
+afterEach(() => { cleanup(); restoreDialog(); vi.clearAllMocks(); });
 
 it('opens folders to browse one thumbnail per logical image', async () => {
   mocks.list.mockResolvedValue([
@@ -23,6 +26,10 @@ it('opens folders to browse one thumbnail per logical image', async () => {
   expect(screen.queryByText('rose.jpg')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Open folder roses' }));
   expect(screen.getByText('rose.jpg')).toBeTruthy();
+  const image = screen.getByRole('img', { name: 'rose.jpg' });
+  expect(image.getAttribute('src')).toContain('one-w480.webp');
+  expect(image.getAttribute('srcset')).toContain('one-w960.webp 960w');
+  expect(image.getAttribute('sizes')).toBe('(min-width: 640px) 25vw, 50vw');
   expect(document.querySelectorAll('figure img')).toHaveLength(1);
   expect(screen.queryByText('tulip.jpg')).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Parent folder' }));
@@ -44,6 +51,20 @@ it('shows recorded usage and warns that external use cannot be checked', async (
   expect(await screen.findByText('Product: Rose')).toBeTruthy();
   expect(screen.getByText('Order: ORD-1')).toBeTruthy();
   expect(screen.getByText(/External sites and messages cannot be checked/)).toBeTruthy();
+});
+
+it('opens the full-size image on double click or with the accessible preview button', async () => {
+  const imageUrl = 'https://images.luviacreations.com/products/roses/user/one.webp';
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg', image_url: imageUrl }]);
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  fireEvent.doubleClick(screen.getByRole('img', { name: 'rose.jpg' }));
+  expect(screen.getByRole('dialog', { name: 'Image preview: rose.jpg' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Preview of rose.jpg' }).getAttribute('src')).toBe(imageUrl);
+  fireEvent.click(screen.getByRole('button', { name: 'Close Image preview: rose.jpg' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Preview rose.jpg' }));
+  fireEvent.error(screen.getByRole('img', { name: 'Preview of rose.jpg' }));
+  expect(screen.getByRole('alert').textContent).toContain('Unable to load the full-size image');
 });
 
 it('accepts multiple dropped images and rejects unsupported drops', async () => {

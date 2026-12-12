@@ -2,7 +2,7 @@ import { expect, test } from '@playwright/test';
 import { goToAdminSection } from './adminNavigation';
 import { installMockSupabase } from './mockSupabase';
 
-test('browses nested folders and selects multiple local images on desktop and mobile', async ({ page }) => {
+test('browses nested folders and selects multiple local images on desktop and mobile', async ({ page }, testInfo) => {
   if ((page.viewportSize()?.width ?? 1024) < 640) await page.setViewportSize({ width: 360, height: 780 });
   const nestedFolder = `roses-${'a'.repeat(54)}`;
   const owner = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
@@ -13,6 +13,10 @@ test('browses nested folders and selects multiple local images on desktop and mo
     filename: 'red-rose.webp', image_path: `r2:products/flowers/${nestedFolder}/${owner}/${id}`,
     image_url: `https://images.luviacreations.com/products/flowers/${nestedFolder}/${owner}/${id}.webp`,
   }] }));
+  await page.route('https://images.luviacreations.com/products/**', route => route.fulfill({
+    contentType: 'image/png',
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/a9sAAAAASUVORK5CYII=', 'base64'),
+  }));
   await page.goto('./#admin');
   await page.getByLabel('Email').fill('admin@luvia.test');
   await page.getByLabel('Password').fill('test-password');
@@ -21,7 +25,19 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await goToAdminSection(page, 'Asset library');
   await page.getByRole('button', { name: 'Open folder flowers' }).click();
   await page.getByRole('button', { name: `Open folder ${nestedFolder}` }).click();
-  await expect(page.getByRole('img', { name: 'red-rose.webp' })).toBeVisible();
+  const image = page.getByRole('img', { name: 'red-rose.webp' });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.currentSrc))
+    .toMatch(/-w(?:480|960)\.webp$/);
+  if (testInfo.project.name === 'mobile-chromium') {
+    await page.getByRole('button', { name: 'Preview red-rose.webp' }).click();
+  } else {
+    await image.dblclick();
+  }
+  const dialog = page.getByRole('dialog', { name: 'Image preview: red-rose.webp' });
+  await expect(dialog.getByRole('img', { name: 'Preview of red-rose.webp' }))
+    .toHaveAttribute('src', `https://images.luviacreations.com/products/flowers/${nestedFolder}/${owner}/${id}.webp`);
+  await dialog.getByRole('button', { name: 'Close Image preview: red-rose.webp' }).click();
   const folder = page.getByLabel('R2 folder');
   await expect(folder).toHaveValue(`flowers/${nestedFolder}`);
   expect(await folder.evaluate((element: HTMLInputElement) => element.validity.valid)).toBe(true);

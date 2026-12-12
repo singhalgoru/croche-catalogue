@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import AdminDialog from './AdminDialog';
 import { listAdminImageAssets, type AdminImageAsset } from '../../services/adminImageAssets';
 import { assetFolderLabel, childAssetFolders } from '../../services/assetFolders';
-import { getProductImageUrl } from '../../utils/productImageUrl';
+import { getProductCardSrcSet, getProductImageUrl } from '../../utils/productImageUrl';
 
 export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
   maxSelection: number;
@@ -55,7 +55,8 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
             onClick={() => toggle(asset)}
             disabled={!checked && maxSelection > 1 && selected.length >= maxSelection}
             className={`min-w-0 rounded-lg border-2 p-1 text-left disabled:opacity-50 ${checked ? 'border-cocoa' : 'border-transparent'}`}>
-            <img src={getProductImageUrl(asset.image_url, 160)} alt="" className="aspect-square w-full rounded-lg object-cover" />
+            <img src={getProductImageUrl(asset.image_url, 480)} srcSet={getProductCardSrcSet(asset.image_url)}
+              sizes="(min-width: 640px) 25vw, 50vw" alt="" className="aspect-square w-full rounded-lg object-cover" />
             <span className="block break-all text-xs">{asset.filename}</span>
           </button>;
         })}

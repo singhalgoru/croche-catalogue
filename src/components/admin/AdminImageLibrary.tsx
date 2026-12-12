@@ -1,7 +1,8 @@
 import { useEffect, useState, type FormEvent } from 'react';
+import AdminDialog from './AdminDialog';
 import { getAdminImageUsage, listAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset } from '../../services/adminImageAssets';
 import { assetFolderLabel, childAssetFolders, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
-import { getProductImageUrl } from '../../utils/productImageUrl';
+import { getProductCardSrcSet, getProductImageUrl, normalizeProductImageUrl } from '../../utils/productImageUrl';
 import { MAX_PRODUCT_IMAGE_SOURCE_SIZE } from '../../utils/imageUploadLimits';
 
 export default function AdminImageLibrary() {
@@ -17,6 +18,12 @@ export default function AdminImageLibrary() {
   const [message, setMessage] = useState('');
   const [usage, setUsage] = useState<{ asset: AdminImageAsset; locations: Array<{ kind: string; location: string }> } | null>(null);
   const [checkingUsage, setCheckingUsage] = useState(false);
+  const [preview, setPreview] = useState<AdminImageAsset | null>(null);
+  const [previewError, setPreviewError] = useState(false);
+  const openPreview = (asset: AdminImageAsset) => {
+    setPreviewError(false);
+    setPreview(asset);
+  };
   const refresh = async () => setAssets(await listAdminImageAssets());
   const chooseFiles = (selected: File[]) => {
     if (selected.some(file => !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
@@ -108,8 +115,12 @@ export default function AdminImageLibrary() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {assets.filter(asset => asset.folder === selectedFolder).map(asset =>
           <figure key={asset.id} className="min-w-0">
-            <img src={getProductImageUrl(asset.image_url, 160)} alt={asset.filename} className="aspect-square w-full rounded-lg object-cover" />
+            <img src={getProductImageUrl(asset.image_url, 480)} srcSet={getProductCardSrcSet(asset.image_url)}
+              sizes="(min-width: 640px) 25vw, 50vw" alt={asset.filename}
+              onDoubleClick={() => openPreview(asset)} className="aspect-square w-full rounded-lg object-cover" />
             <figcaption className="break-all text-xs"><span>{asset.filename}</span></figcaption>
+            <button type="button" onClick={() => openPreview(asset)} aria-label={`Preview ${asset.filename}`}
+              className="mr-3 min-h-11 text-xs font-semibold text-cocoa underline">Preview</button>
             <button type="button" disabled={checkingUsage} onClick={() => void checkUsage(asset)}
               aria-label={`Check usage of ${asset.filename}`}
               className="min-h-11 text-xs font-semibold text-cocoa underline disabled:opacity-50">Check usage</button>
@@ -160,5 +171,12 @@ export default function AdminImageLibrary() {
       </ul> : <p>No matching usage found in the checked sources.</p>}
       <p className="mt-1 text-cocoa/70">External sites and messages cannot be checked. Usage may change after this check.</p>
     </div>}
+    {preview && <AdminDialog title={`Image preview: ${preview.filename}`} onClose={() => setPreview(null)}>
+      <div className="flex items-center justify-center p-4">
+        {previewError ? <p role="alert">Unable to load the full-size image.</p>
+          : <img src={normalizeProductImageUrl(preview.image_url)} alt={`Preview of ${preview.filename}`}
+            onError={() => setPreviewError(true)} className="max-h-[75dvh] max-w-full object-contain" />}
+      </div>
+    </AdminDialog>}
   </section>;
 }
