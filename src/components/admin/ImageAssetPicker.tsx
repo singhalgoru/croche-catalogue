@@ -22,7 +22,8 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
     );
     return () => { active = false; };
   }, []);
-  const folders = childAssetFolders(assets, folder);
+  const selectableAssets = assets.filter(asset => !asset.id.startsWith('existing:'));
+  const folders = childAssetFolders(selectableAssets, folder);
   const toggle = (asset: AdminImageAsset) => {
     setSelected(current => {
       if (current.some(item => item.image_path === asset.image_path)) {
@@ -36,6 +37,9 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
     <div className="space-y-4 p-4">
       {loading && <p role="status">Loading images…</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
+      {assets.length !== selectableAssets.length && <p className="text-sm text-cocoa/75">
+        Existing product images are not available for reuse yet.
+      </p>}
       {folder && <button type="button" onClick={() => setFolder('')}
         className="min-h-11 text-sm font-semibold underline">All folders</button>}
       {folder.includes('/') && <button type="button" onClick={() => setFolder(folder.slice(0, folder.lastIndexOf('/')))}
@@ -48,7 +52,7 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
         </button>)}
       </div>
       {folder && <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {assets.filter(asset => asset.folder === folder).map(asset => {
+        {selectableAssets.filter(asset => asset.folder === folder).map(asset => {
           const checked = selected.some(item => item.image_path === asset.image_path);
           return <button type="button" key={asset.id} aria-pressed={checked}
             aria-label={`Select ${asset.filename}`}
@@ -61,7 +65,7 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
           </button>;
         })}
       </div>}
-      {!loading && !error && !assets.length && <p>No images are available in the library.</p>}
+      {!loading && !error && !selectableAssets.length && <p>No reusable images are available in the library.</p>}
       <p className="text-sm">{selected.length} of {maxSelection} selected.</p>
       <button type="button" disabled={!selected.length} onClick={() => onSelect(selected)}
         className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">

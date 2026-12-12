@@ -1,4 +1,4 @@
-import { createRef } from 'react';
+import { createRef, useState } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import ProductVariantManager, { type VariantEditorHandle } from './ProductVariantManager';
@@ -6,6 +6,10 @@ import { addVariantGalleryImage, reduceVariantStock, recordVariantSale, setVaria
 import VariantDraftFields from './VariantDraftFields';
 import { createEmptyVariant } from './variantDraft';
 import { createDefaultPriceInputs } from './priceDiscovery';
+import { mockNativeDialog } from './dialogTestSupport';
+import { listAdminImageAssets } from '../../services/adminImageAssets';
+
+vi.mock('../../services/adminImageAssets', () => ({ listAdminImageAssets: vi.fn() }));
 
 it('keeps variant pricing collapsed, auto-populates inherited costs and stages only overrides', () => {
   const ref = createRef<VariantEditorHandle>();
@@ -150,6 +154,37 @@ it.each([6 * 1024 * 1024 + 1, 20 * 1024 * 1024])(
     expect(onChange).toHaveBeenLastCalledWith([expect.objectContaining({ galleryFiles: [file] })]);
   },
 );
+
+it('selects a library image for a new variant and allows switching back to a file', async () => {
+  const restoreDialog = mockNativeDialog();
+  vi.stubGlobal('URL', class extends URL {
+    static createObjectURL = vi.fn(() => 'blob:source');
+    static revokeObjectURL = vi.fn();
+  });
+  const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+    image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+  vi.mocked(listAdminImageAssets).mockResolvedValue([asset]);
+  function Editor() {
+    const [variants, setVariants] = useState([createEmptyVariant('Standard')]);
+    return <VariantDraftFields variants={variants} onChange={setVariants} />;
+  }
+  try {
+    render(<Editor />);
+    fireEvent.click(screen.getByRole('button', { name: 'Choose from asset library' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Select rose.jpg' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Use selected images' }));
+    expect(screen.getByText('Library: rose.jpg')).toBeTruthy();
+    expect(screen.getByLabelText('Variant image')).not.toHaveProperty('required', true);
+    const file = new File(['image'], 'new.png', { type: 'image/png' });
+    fireEvent.change(screen.getByLabelText('Variant image'), { target: { files: [file] } });
+    expect(screen.queryByText('Library: rose.jpg')).toBeNull();
+    expect(URL.revokeObjectURL).not.toHaveBeenCalledWith(asset.image_url);
+  } finally {
+    cleanup();
+    restoreDialog();
+  }
+});
 
 it('accepts a 20 MB managed gallery photo and explicitly rejects one byte over the source limit', () => {
   vi.stubGlobal('URL', class extends URL {

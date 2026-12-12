@@ -1,4 +1,5 @@
 import type { ProductPricingInputs } from '../../types/product';
+import type { AdminImageAsset } from '../../services/adminImageAssets';
 
 export interface VariantDraft {
   key: string;
@@ -9,6 +10,7 @@ export interface VariantDraft {
   inStock: boolean;
   availableQuantity: number;
   imageFile: File | null;
+  imageAsset?: AdminImageAsset | null;
   previewUrl: string | null;
   galleryFiles: File[];
   galleryPreviewUrls: string[];
@@ -22,6 +24,7 @@ export const createEmptyVariant = (name = ''): VariantDraft => ({
   inStock: true,
   availableQuantity: 1,
   imageFile: null,
+  imageAsset: null,
   previewUrl: null,
   galleryFiles: [],
   galleryPreviewUrls: [],
@@ -29,7 +32,7 @@ export const createEmptyVariant = (name = ''): VariantDraft => ({
 
 export const releaseVariantPreviews = (variants: VariantDraft[]) => {
   for (const variant of variants) {
-    if (variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
+    if (variant.imageFile && variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
     for (const url of variant.galleryPreviewUrls) URL.revokeObjectURL(url);
   }
 };

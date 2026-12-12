@@ -3,17 +3,21 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AdminImageLibrary from './AdminImageLibrary';
 import { mockNativeDialog } from './dialogTestSupport';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn(), sizes: vi.fn() }));
 vi.mock('../../services/adminImageAssets', () => ({
   LEGACY_ASSET_FOLDER: '__existing_product_images__',
   listAdminImageAssets: mocks.list,
   uploadAdminImageAsset: mocks.upload,
   getAdminImageUsage: mocks.usage,
+  getAdminImageSizes: mocks.sizes,
   organizeAdminImageAssets: mocks.organize,
 }));
 
 let restoreDialog: () => void;
-beforeEach(() => { restoreDialog = mockNativeDialog(); });
+beforeEach(() => {
+  restoreDialog = mockNativeDialog();
+  mocks.sizes.mockResolvedValue([]);
+});
 afterEach(() => { cleanup(); restoreDialog(); vi.clearAllMocks(); });
 
 it('opens folders to browse one thumbnail per logical image', async () => {
@@ -47,6 +51,31 @@ it('opens folders to browse one thumbnail per logical image', async () => {
   expect(document.querySelectorAll('figure img')).toHaveLength(1);
 });
 
+it('shows nested folder storage with an explicit warning when sizes are incomplete', async () => {
+  mocks.list.mockResolvedValue([
+    { id: '1', folder: 'flowers/roses', filename: 'one.jpg', image_path: 'one', image_url: 'https://example.test/one.webp' },
+    { id: '2', folder: 'flowers', filename: 'two.jpg', image_path: 'two', image_url: 'https://example.test/two.webp' },
+  ]);
+  mocks.sizes.mockResolvedValue([
+    { path: 'one', publicBytes: 1024, originalBytes: 1024, originalKey: 'shared', complete: true },
+    { path: 'two', publicBytes: 512, originalBytes: 1024, originalKey: 'shared', complete: false },
+  ]);
+  render(<AdminImageLibrary />);
+  expect(await screen.findByText('2.5 KiB + unknown (1) of image storage')).toBeTruthy();
+  expect(screen.getByText(/unlisted objects are not included/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Open folder flowers' }));
+  expect(await screen.findByText('2.0 KiB of image storage')).toBeTruthy();
+});
+
+it('reports storage lookup errors instead of showing zero bytes', async () => {
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
+    image_path: 'one', image_url: 'https://example.test/one.webp' }]);
+  mocks.sizes.mockRejectedValueOnce(new Error('Storage listing denied'));
+  render(<AdminImageLibrary />);
+  expect((await screen.findByRole('alert')).textContent).toBe('Storage listing denied');
+  expect(screen.getByText('Storage unavailable')).toBeTruthy();
+});
+
 it('shows recorded usage and warns that external use cannot be checked', async () => {
   mocks.list.mockResolvedValue([
     { id: '1', folder: 'roses', filename: 'rose.jpg', image_path: 'r2:products/roses/one', image_url: 'https://example.test/one.webp' },
@@ -55,9 +84,38 @@ it('shows recorded usage and warns that external use cannot be checked', async (
   render(<AdminImageLibrary />);
   fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
   fireEvent.click(screen.getByRole('button', { name: 'Check usage of rose.jpg' }));
+  expect(screen.getByRole('dialog', { name: 'Recorded usage: rose.jpg' })).toBeTruthy();
   expect(await screen.findByText('Product: Rose')).toBeTruthy();
   expect(screen.getByText('Order: ORD-1')).toBeTruthy();
   expect(screen.getByText(/External sites and messages cannot be checked/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Recorded usage: rose.jpg' }));
+  expect(screen.queryByRole('dialog', { name: 'Recorded usage: rose.jpg' })).toBeNull();
+});
+
+it('shows lookup errors inside the usage modal', async () => {
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
+    image_path: 'r2:products/roses/one', image_url: 'https://example.test/one.webp' }]);
+  mocks.usage.mockRejectedValueOnce(new Error('Usage unavailable'));
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check usage of rose.jpg' }));
+  expect((await screen.findByRole('alert')).textContent).toBe('Usage unavailable');
+  expect(screen.getByRole('dialog', { name: 'Recorded usage: rose.jpg' })).toBeTruthy();
+});
+
+it('does not reopen the usage modal if it is closed while checking', async () => {
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
+    image_path: 'r2:products/roses/one', image_url: 'https://example.test/one.webp' }]);
+  let resolveUsage: (locations: Array<{ kind: string; location: string }>) => void = () => {};
+  mocks.usage.mockImplementationOnce(() => new Promise(resolve => { resolveUsage = resolve; }));
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Check usage of rose.jpg' }));
+  expect(screen.getByRole('status').textContent).toContain('Checking usage');
+  fireEvent.click(screen.getByRole('button', { name: 'Close Recorded usage: rose.jpg' }));
+  resolveUsage([{ kind: 'Product', location: 'Rose' }]);
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Check usage of rose.jpg' })).not.toHaveProperty('disabled', true));
+  expect(screen.queryByRole('dialog', { name: 'Recorded usage: rose.jpg' })).toBeNull();
 });
 
 it('opens the full-size image on double click or with the accessible preview button', async () => {

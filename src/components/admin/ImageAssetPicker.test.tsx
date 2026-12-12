@@ -37,3 +37,14 @@ it('shows load errors instead of an empty successful selection', async () => {
   render(<ImageAssetPicker maxSelection={1} onSelect={() => {}} onClose={() => {}} />);
   expect((await screen.findByRole('alert')).textContent).toBe('Library unavailable');
 });
+it('does not offer legacy product images, even after they are organized into a library folder', async () => {
+  mocks.list.mockResolvedValue([
+    { id: '1', folder: 'flowers', filename: 'library.jpg', image_path: 'r2:library', image_url: 'https://example.test/library.webp' },
+    { id: 'existing:r2:legacy', folder: 'flowers', filename: 'legacy.jpg', image_path: 'r2:legacy', image_url: 'https://example.test/legacy.webp' },
+  ]);
+  render(<ImageAssetPicker maxSelection={1} onSelect={() => {}} onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+  expect(screen.getByRole('button', { name: 'Select library.jpg' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'Select legacy.jpg' })).toBeNull();
+  expect(screen.getByText(/Existing product images are not available for reuse yet/)).toBeTruthy();
+});

@@ -147,3 +147,49 @@ it('rejects non-admin uploads before touching R2', async () => {
   expect((await handler(upload('flowers'))).status).toBe(403);
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
+
+it('sums all image renditions and private originals across paginated bucket listings', async () => {
+  const base = `products/flowers/${admin}/${id}`;
+  const item = (key: string, size: number) => `<Contents><Key>${encodeURIComponent(key)}</Key><Size>${size}</Size></Contents>`;
+  mocks.fetch.mockImplementation(async (url: string) => {
+    if (url.includes('/private?')) return new Response(`<ListBucketResult>${item(`${admin}/${id}/original.webp`, 50)}<IsTruncated>false</IsTruncated></ListBucketResult>`);
+    if (url.includes('continuation-token=')) return new Response(`<ListBucketResult>${item(`${base}-w960.webp`, 40)}<IsTruncated>false</IsTruncated></ListBucketResult>`);
+    return new Response(`<ListBucketResult>${item(`${base}.webp`, 10)}${item(`${base}-w160.webp`, 20)}${item(`${base}-w480.webp`, 30)}<IsTruncated>true</IsTruncated><NextContinuationToken>page&amp;2</NextContinuationToken></ListBucketResult>`);
+  });
+  const response = await handler(new Request('https://example.test', {
+    method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'asset-sizes', paths: [`r2:${base}`] }),
+  }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ sizes: [{
+    path: `r2:${base}`, publicBytes: 100, originalBytes: 50, originalKey: `${admin}/${id}`, complete: true,
+  }] });
+  expect(mocks.fetch.mock.calls.some(([url]) => url.includes('continuation-token=page%262'))).toBe(true);
+});
+
+it('marks missing or unsupported image objects as incomplete', async () => {
+  mocks.fetch.mockImplementation(async () => new Response('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>'));
+  const response = await handler(new Request('https://example.test', {
+    method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'asset-sizes', paths: ['legacy-storage-image'] }),
+  }));
+  expect(await response.json()).toEqual({ sizes: [{
+    path: 'legacy-storage-image', publicBytes: 0, originalBytes: 0, originalKey: null, complete: false,
+  }] });
+});
+
+it('fails storage calculations explicitly for inaccessible or malformed bucket listings', async () => {
+  for (const response of [
+    new Response(null, { status: 403 }),
+    new Response('<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>'),
+    new Response('<ListBucketResult><Contents><Key>x</Key></Contents><IsTruncated>false</IsTruncated></ListBucketResult>'),
+  ]) {
+    mocks.fetch.mockImplementation(async () => response.clone());
+    const result = await handler(new Request('https://example.test', {
+      method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'asset-sizes', paths: ['r2:products/folder/image'] }),
+    }));
+    expect(result.status).toBe(502);
+    expect((await result.json()).error).toMatch(/R2 storage listing/);
+  }
+});

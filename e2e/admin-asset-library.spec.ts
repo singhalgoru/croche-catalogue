@@ -16,6 +16,9 @@ test('browses nested folders and selects multiple local images on desktop and mo
     image_url: `https://images.luviacreations.com/products/flowers/${nestedFolder}/${owner}/${id}.webp`,
   }] }));
   await page.route('**/rest/v1/admin_image_folders*', route => route.fulfill({ json: folders }));
+  await page.route('**/rest/v1/rpc/admin_image_usage', route => route.fulfill({
+    json: [{ kind: 'Product', location: 'Red rose' }],
+  }));
   await page.route('**/rest/v1/rpc/organize_admin_image_assets', route => {
     const body = route.request().postDataJSON() as { p_image_paths: string[]; p_folder: string };
     folders = body.p_image_paths.map(image_path => ({ image_path, folder: body.p_folder }));
@@ -31,10 +34,16 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
   await goToAdminSection(page, 'Asset library');
+  await expect(page.getByText('1.5 KiB of image storage')).toBeVisible();
   await page.getByRole('button', { name: 'Open folder flowers' }).click();
   await page.getByRole('button', { name: `Open folder ${nestedFolder}` }).click();
   const image = page.getByRole('img', { name: 'red-rose.webp' });
   await expect(image).toBeVisible();
+  await page.getByRole('button', { name: 'Check usage of red-rose.webp' }).click();
+  const usage = page.getByRole('dialog', { name: 'Recorded usage: red-rose.webp' });
+  await expect(usage.getByText('Product: Red rose')).toBeVisible();
+  await expect(usage.getByText(/External sites and messages cannot be checked/)).toBeVisible();
+  await usage.getByRole('button', { name: 'Close Recorded usage: red-rose.webp' }).click();
   await expect.poll(() => image.evaluate((element: HTMLImageElement) => element.currentSrc))
     .toMatch(/-w(?:480|960)\.webp$/);
   if (testInfo.project.name === 'mobile-chromium') {
@@ -73,4 +82,23 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await expect(page.getByLabel('R2 folder')).toHaveValue('organized');
   await page.getByRole('button', { name: 'All folders' }).click();
   await expect(page.getByLabel('R2 folder')).toHaveValue('');
+
+  await goToAdminSection(page, 'Products');
+  await page.getByRole('button', { name: /Add product/ }).click();
+  const form = page.getByRole('dialog', { name: 'Add product', exact: true });
+  await form.getByLabel('Product name', { exact: false }).fill('Library rose');
+  await form.getByRole('button', { name: 'Choose from asset library' }).click();
+  const picker = page.getByRole('dialog', { name: 'Select library images' });
+  await picker.getByRole('button', { name: 'organized' }).click();
+  await picker.getByRole('button', { name: 'roses' }).click();
+  await picker.getByRole('button', { name: 'Select red-rose.webp' }).click();
+  await picker.getByRole('button', { name: 'Use selected images' }).click();
+  await expect(form.getByText('Library: red-rose.webp')).toBeVisible();
+  await expect(form.getByLabel('Variant image')).not.toHaveAttribute('required', '');
+  await form.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Drafts (1)', exact: true }).click();
+  await page.getByRole('button', { name: 'Continue Library rose', exact: true }).click();
+  await expect(form.getByText('Library: red-rose.webp')).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

@@ -1,6 +1,7 @@
 import { useState, type ChangeEvent } from 'react';
 import ImageGenerationPanel from './ImageGenerationPanel';
 import ImageFilePicker from './ImageFilePicker';
+import ImageAssetPicker from './ImageAssetPicker';
 import VariantNameSuggestButton from './VariantNameSuggestButton';
 import { suggestVariantColor } from './variantColor';
 import { createEmptyVariant, type VariantDraft } from './variantDraft';
@@ -40,6 +41,7 @@ export default function VariantDraftFields({
     index: number;
   } | null>(null);
   const [galleryMessage, setGalleryMessage] = useState<{ variantKey: string; error: boolean; text: string } | null>(null);
+  const [assetPickerKey, setAssetPickerKey] = useState<string | null>(null);
 
   const updateVariant = (key: string, changes: Partial<VariantDraft>) => {
     onChange(
@@ -65,9 +67,10 @@ export default function VariantDraftFields({
       return;
     }
     event.target.setCustomValidity('');
-    if (variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
+    if (variant.imageFile && variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
     updateVariant(variant.key, {
       imageFile: file,
+      imageAsset: null,
       previewUrl: file ? URL.createObjectURL(file) : null,
     });
   };
@@ -140,7 +143,7 @@ export default function VariantDraftFields({
   };
 
   const removeVariant = (variant: VariantDraft) => {
-    if (variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
+    if (variant.imageFile && variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
     for (const url of variant.galleryPreviewUrls) URL.revokeObjectURL(url);
     onChange(variants.filter((item) => item.key !== variant.key));
   };
@@ -236,14 +239,29 @@ export default function VariantDraftFields({
                 disabled={disabled}
               />
               </div>
-              <ImageFilePicker maxSizeMB={PRODUCT_IMAGE_SOURCE_LIMIT_MB}
+              <div>
+              <ImageFilePicker key={variant.imageAsset?.id ?? 'file'} maxSizeMB={PRODUCT_IMAGE_SOURCE_LIMIT_MB}
                 label="Variant image"
                 file={variant.imageFile}
                 onChange={(event) => selectImage(event, variant)}
-                required={!variant.imageFile}
+                required={!variant.imageFile && !variant.imageAsset}
                 showRequiredMark
                 disabled={disabled}
               />
+              {variant.imageAsset && <p className="mt-1 break-all text-xs text-cocoa/75">Library: {variant.imageAsset.filename}</p>}
+              <button type="button" disabled={disabled} onClick={() => setAssetPickerKey(variant.key)}
+                className="mt-2 min-h-11 text-sm font-semibold text-cocoa underline disabled:opacity-50">
+                Choose from asset library
+              </button>
+              {assetPickerKey === variant.key && <ImageAssetPicker maxSelection={1}
+                onClose={() => setAssetPickerKey(null)}
+                onSelect={([asset]) => {
+                  if (!asset) return;
+                  if (variant.imageFile && variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
+                  updateVariant(variant.key, { imageFile: null, imageAsset: asset, previewUrl: asset.image_url });
+                  setAssetPickerKey(null);
+                }} />}
+              </div>
               <label className="min-w-0 text-sm font-semibold text-cocoa">
                 Colour <RequiredMark />
                 <div className="mt-1 flex gap-2">
@@ -338,6 +356,7 @@ export default function VariantDraftFields({
                     if (variant.previewUrl) URL.revokeObjectURL(variant.previewUrl);
                     updateVariant(variant.key, {
                       imageFile: file,
+                      imageAsset: null,
                       previewUrl: URL.createObjectURL(file),
                     });
                   }}

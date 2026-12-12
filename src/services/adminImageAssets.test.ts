@@ -1,13 +1,21 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAdminImageUsage, isValidAssetFolder, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, LEGACY_ASSET_FOLDER } from './adminImageAssets';
+import { getAdminImageSizes, getAdminImageUsage, isValidAssetFolder, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, LEGACY_ASSET_FOLDER } from './adminImageAssets';
 
 const mocks = vi.hoisted(() => ({ convert: vi.fn(), archive: vi.fn(), upload: vi.fn(), load: vi.fn() }));
 vi.mock('../utils/imageUploadConversion', () => ({ convertImageForUpload: mocks.convert }));
 vi.mock('./imageOriginals', () => ({ archiveImageOriginal: mocks.archive }));
-vi.mock('./r2ImageStorage', () => ({ uploadImageToR2: mocks.upload }));
+vi.mock('./r2ImageStorage', () => ({ uploadImageToR2: mocks.upload, getImageStorageErrorMessage: async (error: { message: string }) => error.message }));
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: mocks.load }));
 
 describe('admin image assets', () => {
+  it('rejects incomplete or malformed image-storage results', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce({ data: { sizes: [] }, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'Access denied' } });
+    mocks.load.mockResolvedValue({ functions: { invoke } });
+    await expect(getAdminImageSizes(['one'])).rejects.toThrow('invalid size response');
+    await expect(getAdminImageSizes(['one'])).rejects.toThrow('Access denied');
+  });
+
   it('rejects unsafe and invalid folder names', () => {
     for (const folder of ['', '../private', '/foo', 'Foo', 'a//b', 'a/../b', 'a/', '-foo', 'a'.repeat(61)]) {
       expect(isValidAssetFolder(folder)).toBe(false);

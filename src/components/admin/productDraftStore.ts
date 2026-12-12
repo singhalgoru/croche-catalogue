@@ -75,6 +75,7 @@ export const isProductDraftEmpty = (draft: ProductDraft, variants: VariantDraft[
   variants.every(
     (variant) =>
       variant.imageFile === null &&
+      !variant.imageAsset &&
       variant.galleryFiles.length === 0 &&
       variant.price.trim() === '' &&
       !Object.values(variant.priceDiscoveryInputs ?? {}).some(value => value.trim()) &&
@@ -102,7 +103,7 @@ export const fromStoredProductDraft = (
   draft: { ...EMPTY_PRODUCT_DRAFT, ...stored.draft },
   variants: stored.variants.map((variant) => ({
     ...variant,
-    previewUrl: variant.imageFile ? createObjectUrl(variant.imageFile) : null,
+    previewUrl: variant.imageFile ? createObjectUrl(variant.imageFile) : variant.imageAsset?.image_url ?? null,
     galleryPreviewUrls: variant.galleryFiles.map((file) => createObjectUrl(file)),
   })),
 });

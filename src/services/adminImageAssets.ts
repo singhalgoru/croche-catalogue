@@ -1,7 +1,7 @@
 import { loadSupabase } from '../lib/supabaseConfig';
 import { convertImageForUpload } from '../utils/imageUploadConversion';
 import { archiveImageOriginal } from './imageOriginals';
-import { uploadImageToR2 } from './r2ImageStorage';
+import { getImageStorageErrorMessage, uploadImageToR2 } from './r2ImageStorage';
 import { LEGACY_ASSET_FOLDER } from './assetFolders';
 
 export { LEGACY_ASSET_FOLDER } from './assetFolders';
@@ -12,6 +12,39 @@ export interface AdminImageAsset {
   filename: string;
   image_path: string;
   image_url: string;
+}
+
+export interface AdminImageSize {
+  path: string;
+  publicBytes: number;
+  originalBytes: number;
+  originalKey: string | null;
+  complete: boolean;
+}
+
+export async function getAdminImageSizes(paths: string[]): Promise<AdminImageSize[]> {
+  if (!paths.length) return [];
+  if (paths.length > 10000 || new Set(paths).size !== paths.length) {
+    throw new Error('Unable to calculate storage for more than 10,000 distinct images.');
+  }
+  const client = await loadSupabase();
+  if (!client) throw new Error('Supabase is not configured.');
+  const { data, error } = await client.functions.invoke('r2-images', { body: { action: 'asset-sizes', paths } });
+  if (error) throw new Error(`Unable to calculate image storage: ${await getImageStorageErrorMessage(error)}`);
+  const sizes: unknown = data?.sizes;
+  const requested = new Set(paths);
+  if (!Array.isArray(sizes) || sizes.length !== paths.length
+    || sizes.some(item => !item || typeof item.path !== 'string'
+      || !Number.isSafeInteger(item.publicBytes) || item.publicBytes < 0
+      || !Number.isSafeInteger(item.originalBytes) || item.originalBytes < 0
+      || (item.originalKey !== null && typeof item.originalKey !== 'string')
+      || (item.originalKey === null && item.originalBytes !== 0)
+      || typeof item.complete !== 'boolean')
+    || new Set(sizes.map(item => item.path)).size !== paths.length
+    || sizes.some(item => !requested.has(item.path))) {
+    throw new Error('Image storage returned an invalid size response.');
+  }
+  return sizes;
 }
 
 interface LegacyImage {

@@ -1,5 +1,6 @@
 import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { AwsClient } from 'https://esm.sh/aws4fetch@1.0.20';
+import { getAssetSizes } from './asset-sizes.ts';
 
 const CORS_HEADERS = {
   'Access-Control-Allow-Origin': '*',
@@ -109,6 +110,23 @@ Deno.serve(async (request) => {
       payload = await request.json();
     } catch {
       return jsonResponse({ error: 'The request body must be valid JSON.' }, 400);
+    }
+    if (payload.action === 'asset-sizes') {
+      if (!Array.isArray(payload.paths) || payload.paths.length > 10000
+        || payload.paths.some(path => typeof path !== 'string' || path.length > 500)
+        || new Set(payload.paths).size !== payload.paths.length) {
+        return jsonResponse({ error: 'Provide up to 10,000 distinct image paths.' }, 400);
+      }
+      const bucket = Deno.env.get('R2_ORIGINALS_BUCKET');
+      if (!bucket || bucket === Deno.env.get('R2_BUCKET')) {
+        return jsonResponse({ error: 'A separate private R2 originals bucket is required.' }, 503);
+      }
+      const privateEndpoint = r2.endpoint.slice(0, r2.endpoint.lastIndexOf('/') + 1) + bucket;
+      try {
+        return jsonResponse({ sizes: await getAssetSizes(r2.client, r2.endpoint, privateEndpoint, payload.paths) });
+      } catch (error) {
+        return jsonResponse({ error: error instanceof Error ? error.message : 'Unable to calculate image storage.' }, 502);
+      }
     }
     if ((payload.action !== 'delete' && payload.action !== 'cleanup-product') || !Array.isArray(payload.paths)) {
       return jsonResponse({ error: 'Unsupported image storage action.' }, 400);

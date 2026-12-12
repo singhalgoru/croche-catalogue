@@ -246,7 +246,7 @@ export default function ProductUploadForm({ categories, onPublished, onCategoryC
       setErrorMessage('Create at least one category before publishing a product.');
       return;
     }
-    if (variants.some((variant) => !variant.imageFile || !variant.name.trim())) {
+    if (variants.some((variant) => (!variant.imageFile && !variant.imageAsset) || !variant.name.trim())) {
       setErrorMessage('Every variant needs a name and image.');
       return;
     }
@@ -292,7 +292,8 @@ export default function ProductUploadForm({ categories, onPublished, onCategoryC
           priceDiscoveryInputs: variant.priceDiscoveryInputs,
           inStock: variant.inStock,
           availableQuantity: variant.availableQuantity,
-          imageFile: variant.imageFile!,
+          imageFile: variant.imageFile,
+          imageAsset: variant.imageAsset,
           galleryFiles: variant.galleryFiles,
         })),
       });

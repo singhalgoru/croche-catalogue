@@ -1,7 +1,7 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import AdminDialog from './AdminDialog';
-import { getAdminImageUsage, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset } from '../../services/adminImageAssets';
-import { assetFolderLabel, childAssetFolders, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
+import { getAdminImageSizes, getAdminImageUsage, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset, type AdminImageSize } from '../../services/adminImageAssets';
+import { assetFolderLabel, childAssetFolders, folderImageStorage, formatImageStorage, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
 import { getProductCardSrcSet, getProductImageUrl, normalizeProductImageUrl } from '../../utils/productImageUrl';
 import { MAX_PRODUCT_IMAGE_SOURCE_SIZE } from '../../utils/imageUploadLimits';
 
@@ -16,13 +16,19 @@ export default function AdminImageLibrary() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
-  const [usage, setUsage] = useState<{ asset: AdminImageAsset; locations: Array<{ kind: string; location: string }> } | null>(null);
+  const [usage, setUsage] = useState<{
+    asset: AdminImageAsset;
+    locations: Array<{ kind: string; location: string }> | null;
+    error: string;
+  } | null>(null);
   const [checkingUsage, setCheckingUsage] = useState(false);
   const [preview, setPreview] = useState<AdminImageAsset | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [destination, setDestination] = useState('');
   const [organizing, setOrganizing] = useState(false);
+  const [sizes, setSizes] = useState<Map<string, AdminImageSize> | null>(null);
+  const [sizeError, setSizeError] = useState('');
   const openPreview = (asset: AdminImageAsset) => {
     setPreviewError(false);
     setPreview(asset);
@@ -54,6 +60,19 @@ export default function AdminImageLibrary() {
     return () => { active = false; };
   }, []);
 
+  useEffect(() => {
+    let active = true;
+    setSizes(null);
+    setSizeError('');
+    if (assets.length) {
+      void getAdminImageSizes(assets.map(asset => asset.image_path)).then(
+        result => { if (active) setSizes(new Map(result.map(size => [size.path, size]))); },
+        reason => { if (active) setSizeError(reason instanceof Error ? reason.message : 'Unable to calculate image storage.'); },
+      );
+    }
+    return () => { active = false; };
+  }, [assets]);
+
   const upload = async (event: FormEvent) => {
     event.preventDefault();
     if (!files.length) { setError('Choose at least one image.'); return; }
@@ -84,9 +103,14 @@ export default function AdminImageLibrary() {
   const checkUsage = async (asset: AdminImageAsset) => {
     setCheckingUsage(true);
     setError('');
-    setUsage(null);
-    try { setUsage({ asset, locations: await getAdminImageUsage(asset) }); }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Unable to check image usage.'); }
+    setUsage({ asset, locations: null, error: '' });
+    try {
+      const locations = await getAdminImageUsage(asset);
+      setUsage(current => current?.asset.image_path === asset.image_path ? { ...current, locations } : current);
+    } catch (reason) {
+      setUsage(current => current?.asset.image_path === asset.image_path
+        ? { ...current, error: reason instanceof Error ? reason.message : 'Unable to check image usage.' } : current);
+    }
     finally { setCheckingUsage(false); }
   };
   const organize = async (event: FormEvent) => {
@@ -125,16 +149,26 @@ export default function AdminImageLibrary() {
       </div>}
       <h3 className="mb-2 font-semibold text-cocoa">Folders</h3>
       {folders.length ? <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {folders.map(name => <button key={name} type="button" disabled={busy || organizing}
+        {folders.map(name => {
+          const storage = sizes && folderImageStorage(assets, sizes, name);
+          return <button key={name} type="button" disabled={busy || organizing}
           onClick={() => navigateFolder(name)} aria-label={`Open folder ${assetFolderLabel(name)}`}
+          aria-describedby={`folder-storage-${name}`}
           className="min-w-0 rounded-xl border border-cocoa/20 bg-cream/50 p-4 text-left hover:border-cocoa">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="currentColor" className="mb-3 h-10 w-10 text-mustard">
             <path d="M3 5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5Z" />
           </svg>
           <span className="block break-words font-semibold text-cocoa">{assetFolderLabel(name)}</span>
           <span className="text-xs text-cocoa/70">{assets.filter(asset => asset.folder === name || asset.folder.startsWith(`${name}/`)).length} images</span>
-        </button>)}
+          <span id={`folder-storage-${name}`} className="mt-1 block text-xs text-cocoa/70">
+            {sizeError ? 'Storage unavailable' : !storage ? 'Calculating storage…'
+              : storage.bytes === null ? 'Storage unavailable'
+                : `${formatImageStorage(storage.bytes)}${storage.incomplete ? ` + unknown (${storage.incomplete})` : ''} of image storage`}
+          </span>
+        </button>; })}
       </div> : !selectedFolder && !error && <p className="text-sm text-cocoa/70">No folders yet. Upload images to create one.</p>}
+      {sizeError && <p role="alert" className="mt-2 text-sm text-red-700">{sizeError}</p>}
+      {!!folders.length && <p className="mt-2 text-xs text-cocoa/70">Folder storage is a snapshot of listed images and their stored copies, including nested folders and private originals. Unknown sizes and unlisted objects are not included.</p>}
     </div>}
     {!loading && selectedFolder && <div className="space-y-3">
       <h3 className="font-semibold text-cocoa">Images</h3>
@@ -220,13 +254,16 @@ export default function AdminImageLibrary() {
     </form>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
-    {usage && <div role="status" className="rounded-lg border border-cocoa/20 p-3 text-sm">
-      <p className="font-semibold">Recorded usage: {usage.asset.filename}</p>
-      {usage.locations.length ? <ul className="list-inside list-disc">
+    {usage && <AdminDialog title={`Recorded usage: ${usage.asset.filename}`} onClose={() => setUsage(null)}>
+      <div className="space-y-2 p-4 text-sm">
+      {usage.error ? <p role="alert" className="text-red-700">{usage.error}</p>
+        : !usage.locations ? <p role="status">Checking usage…</p>
+          : usage.locations.length ? <ul className="list-inside list-disc">
         {usage.locations.map((item, index) => <li key={`${item.kind}-${item.location}-${index}`}>{item.kind}: {item.location}</li>)}
       </ul> : <p>No matching usage found in the checked sources.</p>}
       <p className="mt-1 text-cocoa/70">External sites and messages cannot be checked. Usage may change after this check.</p>
-    </div>}
+      </div>
+    </AdminDialog>}
     {preview && <AdminDialog title={`Image preview: ${preview.filename}`} onClose={() => setPreview(null)}>
       <div className="flex items-center justify-center p-4">
         {previewError ? <p role="alert">Unable to load the full-size image.</p>

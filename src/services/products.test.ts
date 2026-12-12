@@ -292,14 +292,74 @@ describe('product detail loading', () => {
     }), { onConflict: 'product_id' });
   });
 
+  it('publishes a registered library image by reference without uploading or deleting it', async () => {
+    const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+      image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+    queueQuery([]);
+    const productInsert = queueQuery({ id: row.id });
+    const variantInsert = queueQuery({ id: 'variant-1' });
+    queueQuery(row);
+    await publishProduct({ ...draft, variants: [{ ...draft.variants[0], imageFile: null, imageAsset: asset }] });
+    expect(productInsert.insert).toHaveBeenCalledWith(expect.objectContaining({
+      image_path: asset.image_path, image_url: asset.image_url, library_image_path: asset.image_path,
+    }));
+    expect(variantInsert.insert).toHaveBeenCalledWith(expect.objectContaining({
+      image_path: asset.image_path, image_url: asset.image_url, library_image_path: asset.image_path,
+    }));
+    expect(upload).not.toHaveBeenCalled();
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
+  it('does not clean up a library image if publishing fails', async () => {
+    const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+      image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+    queueQuery([]);
+    queueQuery(null, { message: 'The selected library image is no longer available.' });
+    await expect(publishProduct({ ...draft, variants: [{ ...draft.variants[0], imageFile: null, imageAsset: asset }] }))
+      .rejects.toThrow('no longer available');
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
   it('rolls back a new product if its pricing values cannot be saved', async () => {
     queueQuery([]);
     queueQuery({ id: row.id });
     queueQuery(null, { message: 'Pricing write denied' });
-    const rollback = queueQuery(null);
+    const rollback = queueQuery([{ id: row.id }]);
     await expect(publishProduct({ ...draft, gstPercent: 5 })).rejects.toThrow('The product was not published');
     expect(rollback.delete).toHaveBeenCalledOnce();
     expect(rollback.eq).toHaveBeenCalledWith('id', row.id);
+  });
+
+  it('retains uploaded images if removal of an incomplete product cannot be confirmed', async () => {
+    queueQuery([]);
+    queueQuery({ id: row.id });
+    queueQuery(null, { message: 'Variant write failed' });
+    queueQuery(null, { message: 'Product removal failed' });
+    await expect(publishProduct(draft)).rejects.toThrow('Unable to confirm removal of the incomplete product');
+    expect(deleteImages).not.toHaveBeenCalled();
+  });
+
+  it('rolls back a product if uploading an additional photo fails', async () => {
+    queueQuery([]);
+    queueQuery({ id: row.id });
+    queueQuery({ id: 'variant-1' });
+    const rollback = queueQuery([{ id: row.id }]);
+    upload.mockResolvedValueOnce({ imagePath: row.image_path, imageUrl: row.image_url })
+      .mockRejectedValueOnce(new Error('Gallery upload failed'));
+    await expect(publishProduct({ ...draft, variants: [{
+      ...draft.variants[0], galleryFiles: [new File(['image'], 'angle.webp', { type: 'image/webp' })],
+    }] })).rejects.toThrow('The product was not published');
+    expect(rollback.delete).toHaveBeenCalledOnce();
+    expect(deleteImages).toHaveBeenCalledWith([row.image_path]);
+  });
+
+  it('retains a completed product and its images if reloading fails', async () => {
+    queueQuery([]);
+    queueQuery({ id: row.id });
+    queueQuery({ id: 'variant-1' });
+    queueQuery(null, { message: 'Reload failed' });
+    await expect(publishProduct(draft)).rejects.toThrow('do not publish it again');
+    expect(deleteImages).not.toHaveBeenCalled();
   });
 
   it('rejects invalid new-product pricing and minimum quantities before uploading', async () => {

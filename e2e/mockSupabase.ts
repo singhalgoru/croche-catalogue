@@ -1035,6 +1035,12 @@ export async function installMockSupabase(
     if (pathname === '/functions/v1/r2-images') {
       if (request.headers()['content-type']?.includes('application/json')) {
         const body = getRequestBody<{ action: string; paths: string[] }>(route);
+        if (body.action === 'asset-sizes') {
+          await json(route, { sizes: body.paths.map(path => ({
+            path, publicBytes: 1024, originalBytes: 512, originalKey: path, complete: true,
+          })) });
+          return;
+        }
         if (body.action !== 'delete') throw new Error('Unsupported mock R2 action');
         await json(route, { deleted: body.paths.length });
         return;

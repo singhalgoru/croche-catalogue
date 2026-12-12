@@ -114,6 +114,18 @@ describe('stored product drafts', () => {
     expect(restored.variants[0].galleryPreviewUrls).toEqual(['blob:fresh-2']);
   });
 
+  it('keeps a library-only draft and restores its reference without creating a blob URL', () => {
+    const asset = { id: 'asset-1', folder: 'flowers', filename: 'rose.jpg',
+      image_path: 'r2:products/flowers/rose', image_url: 'https://example.test/rose.webp' };
+    const variant = { ...createEmptyVariant('Standard'), imageAsset: asset, previewUrl: asset.image_url };
+    expect(isProductDraftEmpty(EMPTY_PRODUCT_DRAFT, [variant])).toBe(false);
+    const restored = fromStoredProductDraft(toStoredProductDraft(EMPTY_PRODUCT_DRAFT, [variant]), () => {
+      throw new Error('A library image is not a local file');
+    });
+    expect(restored.variants[0].imageAsset).toEqual(asset);
+    expect(restored.variants[0].previewUrl).toBe(asset.image_url);
+  });
+
   it('rejects drafts that are stale or malformed', () => {
     const stored = toStoredProductDraft(EMPTY_PRODUCT_DRAFT, [createEmptyVariant('Standard')], 0);
     expect(isStoredDraftUsable(stored, DRAFT_MAX_AGE_MS)).toBe(true);

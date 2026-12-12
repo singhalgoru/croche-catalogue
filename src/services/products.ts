@@ -17,6 +17,7 @@ import { getNewProductSortOrder } from './catalogueOrder';
 import { getProductPublishError } from '../utils/productPublishValidation';
 import { normalizeVariantPricingInputs } from '../utils/variantPricing';
 import { parseSpotlightSettings, type SpotlightSettings } from './spotlightSettings';
+import type { AdminImageAsset } from './adminImageAssets';
 import {
   cleanupProductImagesFromR2,
   isR2ImagePath,
@@ -110,7 +111,8 @@ export interface NewVariant {
   priceDiscoveryInputs?: Partial<ProductPricingInputs> | null;
   inStock: boolean;
   availableQuantity: number;
-  imageFile: File;
+  imageFile: File | null;
+  imageAsset?: AdminImageAsset | null;
   /** Additional angle photos (e.g. top view, side view) uploaded alongside the main image. */
   galleryFiles?: File[];
 }
@@ -515,7 +517,8 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
   if (product.variants.length === 0) throw new Error('Add at least one product variant.');
   const publishError = getProductPublishError(product);
   if (publishError) throw new Error(publishError);
-  if (product.variants.some(variant => !variant.name.trim() || !variant.imageFile)) {
+  if (product.variants.some(variant => !variant.name.trim() || (!variant.imageFile && !variant.imageAsset)
+    || (variant.imageFile && variant.imageAsset))) {
     throw new Error('Every variant needs a name and image before publishing.');
   }
   const details = productDetailColumns(product);
@@ -547,14 +550,27 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
     (firstProduct as Array<{ sort_order: number }> | null)?.[0]?.sort_order ?? 0;
   const nextSortOrder = getNewProductSortOrder(firstSortOrder);
   const uploads: Array<{ imagePath: string; imageUrl: string }> = [];
+  const uploadedPaths: string[] = [];
+  let createdProductId: string | null = null;
+  let productInsertStarted = false;
+  let productComplete = false;
 
   try {
     for (const variant of product.variants) {
-      uploads.push(await uploadProductImage(variant.imageFile));
+      if (variant.imageFile) {
+        const upload = await uploadProductImage(variant.imageFile);
+        uploads.push(upload);
+        uploadedPaths.push(upload.imagePath);
+      } else if (variant.imageAsset) {
+        uploads.push({ imagePath: variant.imageAsset.image_path, imageUrl: variant.imageAsset.image_url });
+      } else {
+        throw new Error('Every variant needs a name and image before publishing.');
+      }
     }
 
     const primary = product.variants[0];
     const primaryUpload = uploads[0];
+    productInsertStarted = true;
     const { data, error: productError } = await client
       .from('products')
       .insert({
@@ -570,15 +586,19 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
         in_stock: product.variants.some((variant) => variant.inStock),
         image_path: primaryUpload.imagePath,
         image_url: primaryUpload.imageUrl,
+        ...(primary.imageAsset ? { library_image_path: primaryUpload.imagePath } : {}),
         published: true,
         sort_order: nextSortOrder,
         created_by: user.id,
       })
       .select('id')
       .single();
-    if (productError) throw new Error(`Unable to publish the product: ${productError.message}`);
+    if (productError) {
+      throw new Error(`Unable to confirm product publication: ${productError.message}`);
+    }
 
     const productId = (data as { id: string }).id;
+    createdProductId = productId;
 
     if (pricingInputs !== undefined || product.profitMarginPercent !== undefined || product.gstPercent !== undefined) {
       const { error: pricingError } = await client.from('product_profit_margins').upsert({
@@ -589,13 +609,7 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
         updated_at: new Date().toISOString(),
       }, { onConflict: 'product_id' });
       if (pricingError) {
-        const { error: rollbackError } = await client.from('products').delete().eq('id', productId);
-        if (rollbackError) {
-          // Keep uploaded images intact if the product could not be removed.
-          uploads.length = 0;
-          throw new Error(`Unable to save price discovery: ${pricingError.message}. Unable to remove the incomplete product: ${rollbackError.message}. Review it in Manage products before retrying.`);
-        }
-        throw new Error(`Unable to save price discovery: ${pricingError.message}. The product was not published.`);
+        throw new Error(`Unable to save price discovery: ${pricingError.message}`);
       }
     }
 
@@ -611,12 +625,12 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
           available_quantity: variant.availableQuantity,
           image_path: uploads[index].imagePath,
           image_url: uploads[index].imageUrl,
+          ...(variant.imageAsset ? { library_image_path: uploads[index].imagePath } : {}),
           sort_order: index,
         })
         .select('id')
         .single();
       if (variantError) {
-        await client.from('products').delete().eq('id', productId);
         throw new Error(`Unable to publish product variants: ${variantError.message}`);
       }
 
@@ -626,15 +640,14 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
           variant_id: variantId, inputs: variantPricing[index],
         });
         if (pricingError) {
-          const { error: cleanupError } = await client.from('products').delete().eq('id', productId);
-          throw new Error(`Unable to save variant price discovery: ${pricingError.message}${cleanupError
-            ? `. Product cleanup failed: ${cleanupError.message}` : '. The product was not published.'}`);
+          throw new Error(`Unable to save variant price discovery: ${pricingError.message}`);
         }
       }
       const galleryFiles = variant.galleryFiles ?? [];
       for (const [galleryIndex, file] of galleryFiles.entries()) {
         const galleryUpload = await uploadProductImage(file);
         uploads.push(galleryUpload);
+        uploadedPaths.push(galleryUpload.imagePath);
         const { error: galleryError } = await client.from('product_variant_images').insert({
           variant_id: variantId,
           image_path: galleryUpload.imagePath,
@@ -642,16 +655,33 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
           sort_order: galleryIndex,
         });
         if (galleryError) {
-          await client.from('products').delete().eq('id', productId);
           throw new Error(`Unable to publish variant gallery images: ${galleryError.message}`);
         }
       }
     }
 
+    productComplete = true;
     return await fetchProductById(productId);
   } catch (error) {
+    const reason = error instanceof Error ? error.message : 'Unable to publish the product.';
+    if (productComplete) {
+      throw new Error(`The product was published, but could not be reloaded: ${reason}. Check Manage products; do not publish it again.`);
+    }
+    if (productInsertStarted && !createdProductId) {
+      throw new Error(`${reason}. Uploaded images were retained for safety. Check Manage products before retrying.`);
+    }
+    if (createdProductId) {
+      const rollback = await client.from('products').delete().eq('id', createdProductId).select('id')
+        .then(result => result, (failure: unknown) => {
+          throw new Error(`${reason}. Unable to confirm removal of the incomplete product: ${failure instanceof Error ? failure.message : 'Connection failed'}. Review it in Manage products before retrying.`);
+        });
+      const { data, error: rollbackError } = rollback;
+      if (rollbackError || !Array.isArray(data) || data.length !== 1) {
+        throw new Error(`${reason}. Unable to confirm removal of the incomplete product${rollbackError ? `: ${rollbackError.message}` : '.'} Review it in Manage products before retrying.`);
+      }
+    }
     try {
-      await cleanupUploadedImages(uploads.map((upload) => upload.imagePath));
+      await cleanupUploadedImages(uploadedPaths);
     } catch (cleanupError) {
       throw new Error(
         `${error instanceof Error ? error.message : 'Unable to publish the product.'} ${
@@ -659,6 +689,7 @@ export async function publishProduct(product: NewProduct): Promise<Product> {
         }`.trim(),
       );
     }
+    if (createdProductId) throw new Error(`${reason}. The product was not published.`);
     throw error;
   }
 }
@@ -807,6 +838,7 @@ export async function addProductVariant(
   product: ManagedProduct,
   variant: NewVariant,
 ): Promise<ManagedProduct> {
+  if (!variant.imageFile || variant.imageAsset) throw new Error('Choose an image file for the new variant.');
   const pricingInputs = normalizeVariantPricingInputs(variant.priceDiscoveryInputs);
   const { client } = await getCurrentUser();
   const upload = await uploadProductImage(variant.imageFile);
