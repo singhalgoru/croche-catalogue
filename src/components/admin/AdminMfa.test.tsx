@@ -18,6 +18,7 @@ afterEach(cleanup);
 it('sets up an authenticator explicitly and unlocks only after verification', async () => {
   const unlocked = vi.fn().mockResolvedValue(undefined);
   render(<AdminMfa onVerified={unlocked} onSignOut={vi.fn()} />);
+  expect(screen.getByRole('img', { name: 'Luvia Creations' })).toBeTruthy();
   fireEvent.click(await screen.findByRole('button', { name: 'Set up authenticator' }));
   expect(await screen.findByAltText('Authenticator setup QR code')).toBeTruthy();
   expect(enroll).toHaveBeenCalledWith(expect.objectContaining({ factorType: 'totp', issuer: 'Luvia Creations' }));

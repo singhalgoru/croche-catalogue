@@ -60,6 +60,8 @@ export default function AdminMfa({ onVerified, onSignOut }: Props) {
   };
   return <main className="min-h-screen bg-cream px-4 py-12">
     <section aria-label="Admin verification" className="mx-auto max-w-md rounded-2xl border border-mustard/40 bg-white p-6 text-cocoa shadow-lg">
+      <img src={`${import.meta.env.BASE_URL}images/luvia-logo-160.webp`} alt="Luvia Creations" width={80} height={80}
+        className="mx-auto mb-4 h-20 w-20 rounded-full object-cover" />
       <h1 className="font-heading text-2xl font-bold">Protect your admin account</h1>
       <p className="mt-3 text-sm">Admin access requires an authenticator code, not just your password. Verification stays active while you work and expires after 15 minutes of inactivity.</p>
       {!factorId && !busy && <div className="mt-4">

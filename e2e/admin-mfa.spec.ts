@@ -26,6 +26,10 @@ test('password-only admin is gated until authenticator verification', async ({ p
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Protect your admin account' })).toBeVisible();
+  const logo = page.getByRole('img', { name: 'Luvia Creations' });
+  await expect(logo).toBeVisible();
+  await expect.poll(() => logo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
   await expect(page.getByRole('button', { name: 'Products', exact: true })).toHaveCount(0);
   await expect(page.getByRole('button', { name: 'Sign out', exact: true })).toBeVisible();
   await page.getByLabel('Six-digit code').fill('000000');
@@ -33,6 +37,6 @@ test('password-only admin is gated until authenticator verification', async ({ p
   await expect(page.getByRole('alert')).toContainText('Invalid authenticator code');
   await page.getByLabel('Six-digit code').fill('123456');
   await page.getByRole('button', { name: 'Verify and continue' }).click();
-  await expect(page.getByRole('button', { name: 'Products', exact: true })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });
