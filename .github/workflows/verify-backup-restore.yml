@@ -81,6 +81,9 @@ jobs:
           if [ "$(psql "$RESTORED_DB" -Atq -c "select to_regclass('public.admin_image_assets') is not null")" != "t" ]; then
             psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212130000_admin_image_library.sql
           fi
+          if [ "$(psql "$RESTORED_DB" -Atq -c "select to_regclass('public.admin_image_folders') is not null")" != "t" ]; then
+            psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/migrations/20261212140000_admin_image_folders.sql
+          fi
           psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-image-usage.sql
 
       - name: Compare with production

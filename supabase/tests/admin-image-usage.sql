@@ -1,7 +1,10 @@
 begin;
 do $$ begin
   if has_table_privilege('anon', 'public.admin_image_assets', 'select')
-    or has_table_privilege('authenticated', 'public.admin_image_assets', 'insert,update,delete') then
+    or has_table_privilege('authenticated', 'public.admin_image_assets', 'insert,update,delete')
+    or has_table_privilege('anon', 'public.admin_image_folders', 'select')
+    or has_table_privilege('authenticated', 'public.admin_image_folders', 'insert,update,delete')
+    or has_function_privilege('anon', 'public.organize_admin_image_assets(text[],text)', 'execute') then
     raise exception 'FAIL: image library grants allow unauthorized access.';
   end if;
 end $$;
@@ -66,6 +69,51 @@ begin
     select 1 from public.admin_image_usage(fixture.legacy_image->>'path', fixture.legacy_image->>'url')
     where kind = 'Collection' and location = fixture.category_name
   ) then raise exception 'FAIL: expected legacy collection usage.'; end if;
+  if public.organize_admin_image_assets(array[
+    'r2:products/usage-test/' || fixture.admin_id || '/' || fixture.image_id,
+    fixture.legacy_image->>'path'
+  ], 'flowers/roses') <> 2 then
+    raise exception 'FAIL: expected both images to be organized.';
+  end if;
+  if (select count(*) from public.admin_image_folders where folder = 'flowers/roses'
+    and image_path in ('r2:products/usage-test/' || fixture.admin_id || '/' || fixture.image_id,
+      fixture.legacy_image->>'path')) <> 2 then
+    raise exception 'FAIL: image folders were not saved.';
+  end if;
+  if not exists (select 1 from public.admin_image_assets where id = fixture.image_id
+    and folder = 'usage-test'
+    and image_url = 'https://images.luviacreations.com/products/usage-test/' || fixture.admin_id || '/' || fixture.image_id || '.webp') then
+    raise exception 'FAIL: organization changed the stored asset.';
+  end if;
+  if public.organize_admin_image_assets(array[fixture.legacy_image->>'path'], 'flowers/tulips') <> 1 then
+    raise exception 'FAIL: moving an existing placement failed.';
+  end if;
+  if not exists (select 1 from public.admin_image_folders
+    where image_path = fixture.legacy_image->>'path' and folder = 'flowers/tulips') then
+    raise exception 'FAIL: moving an existing placement failed.';
+  end if;
+  begin
+    perform public.organize_admin_image_assets(array[fixture.legacy_image->>'path', 'missing'], 'other');
+    raise exception 'FAIL: unknown image was accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'An image was not found in the library or catalogue.' then raise; end if;
+  end;
+  if not exists (select 1 from public.admin_image_folders
+    where image_path = fixture.legacy_image->>'path' and folder = 'flowers/tulips') then
+    raise exception 'FAIL: rejected batch changed a folder.';
+  end if;
+  begin
+    perform public.organize_admin_image_assets(array[fixture.legacy_image->>'path'], '../invalid');
+    raise exception 'FAIL: invalid folder was accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'Invalid folder name.' then raise; end if;
+  end;
+  begin
+    perform public.organize_admin_image_assets(array[fixture.legacy_image->>'path', fixture.legacy_image->>'path'], 'flowers');
+    raise exception 'FAIL: duplicate images were accepted.';
+  exception when raise_exception then
+    if sqlerrm <> 'Select between 1 and 100 distinct images.' then raise; end if;
+  end;
 end $$;
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1',
@@ -76,6 +124,15 @@ begin
   if exists (select 1 from public.admin_image_assets where id = (select image_id from image_usage_fixture)) then
     raise exception 'FAIL: unverified session inspected the image library.';
   end if;
+  if exists (select 1 from public.admin_image_folders) then
+    raise exception 'FAIL: unverified session inspected image folders.';
+  end if;
+  begin
+    perform public.organize_admin_image_assets(array['missing'], 'flowers');
+    raise exception 'FAIL: unverified session organized images.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
   begin
     perform public.admin_image_usage('r2:products/usage-test/example','https://example.test/example.webp');
     raise exception 'FAIL: unverified session inspected asset usage.';
