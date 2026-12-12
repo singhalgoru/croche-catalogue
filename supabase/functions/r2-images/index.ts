@@ -110,7 +110,7 @@ Deno.serve(async (request) => {
     } catch {
       return jsonResponse({ error: 'The request body must be valid JSON.' }, 400);
     }
-    if (payload.action !== 'delete' || !Array.isArray(payload.paths)) {
+    if ((payload.action !== 'delete' && payload.action !== 'cleanup-product') || !Array.isArray(payload.paths)) {
       return jsonResponse({ error: 'Unsupported image storage action.' }, 400);
     }
     if (payload.paths.length > MAX_DELETE_PATHS) {
@@ -124,17 +124,27 @@ Deno.serve(async (request) => {
       bases.push(match[1]);
     }
 
+    let deletable = bases;
+    let retained = 0;
     if (bases.length > 0) {
       const { data: assets, error: assetError } = await authClient.from('admin_image_assets')
-        .select('id').in('image_path', bases.map(base => `r2:${base}`));
+        .select('image_path').in('image_path', bases.map(base => `r2:${base}`));
       if (assetError) {
         return jsonResponse({ error: `Unable to check media library references: ${assetError.message}` }, 500);
       }
-      if (assets?.length) {
+      if (!Array.isArray(assets) || assets.some(asset => typeof asset.image_path !== 'string')) {
+        return jsonResponse({ error: 'Unable to confirm media library references.' }, 500);
+      }
+      if (assets.length && payload.action === 'delete') {
         return jsonResponse({ error: 'Media library images cannot be deleted through product cleanup.' }, 409);
       }
+      const libraryPaths = new Set(assets.map(asset => asset.image_path));
+      deletable = bases.filter(base => !libraryPaths.has(`r2:${base}`));
+      retained = bases.length - deletable.length;
+    }
+    if (deletable.length > 0) {
       const { data: references, error: referenceError } = await authClient.from('categories')
-        .select('name').in('cover_image_url', bases.map(base => `${r2.publicUrl}/${base}.webp`));
+        .select('name').in('cover_image_url', deletable.map(base => `${r2.publicUrl}/${base}.webp`));
       if (referenceError) {
         return jsonResponse({ error: `Unable to check seasonal cover references: ${referenceError.message}` }, 500);
       }
@@ -144,11 +154,13 @@ Deno.serve(async (request) => {
     }
 
     try {
-      await deleteObjects(r2, bases.flatMap(objectKeys));
+      await deleteObjects(r2, deletable.flatMap(objectKeys));
     } catch (error) {
       return jsonResponse({ error: error instanceof Error ? error.message : 'R2 delete failed.' }, 502);
     }
-    return jsonResponse({ deleted: bases.length });
+    return jsonResponse(payload.action === 'cleanup-product'
+      ? { deleted: deletable.length, retained }
+      : { deleted: deletable.length });
   }
 
   let form: FormData;

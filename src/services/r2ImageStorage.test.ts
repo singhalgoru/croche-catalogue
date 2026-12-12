@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  cleanupProductImagesFromR2,
   deleteImagesFromR2,
   isR2ImagePath,
   uploadImageToR2,
@@ -117,6 +118,18 @@ describe('r2ImageStorage', () => {
     for (const data of [null, { deleted: 0 }]) {
       mockInvoke.mockResolvedValueOnce({ data, error: null });
       await expect(deleteImagesFromR2(['r2:products/user-1/abc'])).rejects.toThrow('did not confirm');
+    }
+  });
+
+  it('accepts product cleanup only when every path is deleted or retained', async () => {
+    mockInvoke.mockResolvedValueOnce({ data: { deleted: 1, retained: 1 }, error: null });
+    await cleanupProductImagesFromR2(['r2:products/admin/one', 'r2:products/folder/admin/two']);
+    expect(mockInvoke).toHaveBeenCalledWith('r2-images', {
+      body: { action: 'cleanup-product', paths: ['r2:products/admin/one', 'r2:products/folder/admin/two'] },
+    });
+    for (const data of [{ deleted: 1 }, { deleted: 1, retained: -1 }, { deleted: 0, retained: 0 }]) {
+      mockInvoke.mockResolvedValueOnce({ data, error: null });
+      await expect(cleanupProductImagesFromR2(['r2:products/admin/one'])).rejects.toThrow('did not confirm');
     }
   });
 

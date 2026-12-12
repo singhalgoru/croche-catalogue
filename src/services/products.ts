@@ -18,7 +18,7 @@ import { getProductPublishError } from '../utils/productPublishValidation';
 import { normalizeVariantPricingInputs } from '../utils/variantPricing';
 import { parseSpotlightSettings, type SpotlightSettings } from './spotlightSettings';
 import {
-  deleteImagesFromR2,
+  cleanupProductImagesFromR2,
   isR2ImagePath,
   uploadImageToR2,
 } from './r2ImageStorage';
@@ -406,7 +406,7 @@ const uploadProductImage = async (file: File) => {
 
 const removeManagedImage = async (imagePath: string) => {
   if (isR2ImagePath(imagePath)) {
-    await deleteImagesFromR2([imagePath]);
+    await cleanupProductImagesFromR2([imagePath]);
     return;
   }
   const client = await requireSupabase();
@@ -416,7 +416,7 @@ const removeManagedImage = async (imagePath: string) => {
 
 const cleanupUploadedImages = async (paths: string[]) => {
   if (paths.length === 0) return;
-  await deleteImagesFromR2(paths.filter(isR2ImagePath));
+  await cleanupProductImagesFromR2(paths.filter(isR2ImagePath));
   const storagePaths = paths.filter((path) => !isR2ImagePath(path));
   if (storagePaths.length === 0) return;
   const client = await requireSupabase();

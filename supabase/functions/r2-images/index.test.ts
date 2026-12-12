@@ -89,12 +89,56 @@ it('waits for all rendition writes to settle before cleaning up a failed upload'
 });
 
 it('blocks product cleanup from deleting a library asset', async () => {
-  mocks.from.mockReturnValue({ select: () => ({ in: async () => ({ data: [{ id }], error: null }) }) });
+  mocks.from.mockReturnValue({ select: () => ({ in: async () => ({
+    data: [{ image_path: `r2:products/flowers/roses/${admin}/${id}` }], error: null,
+  }) }) });
   const response = await handler(new Request('https://example.test', {
     method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
     body: JSON.stringify({ action: 'delete', paths: [`r2:products/flowers/roses/${admin}/${id}`] }),
   }));
   expect(response.status).toBe(409);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('retains shared library assets while cleaning up ordinary product images', async () => {
+  const shared = `r2:products/flowers/roses/${admin}/${id}`;
+  const ordinary = `r2:products/${admin}/ordinary`;
+  mocks.from.mockImplementation((table: string) => ({ select: () => ({ in: async () => ({
+    data: table === 'admin_image_assets' ? [{ image_path: shared }] : [], error: null,
+  }) }) }));
+  const response = await handler(new Request('https://example.test', {
+    method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'cleanup-product', paths: [shared, ordinary] }),
+  }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ deleted: 1, retained: 1 });
+  expect(mocks.fetch.mock.calls.map(([url]) => url)).toEqual([
+    `https://account.r2.cloudflarestorage.com/public/products/${admin}/ordinary.webp`,
+    `https://account.r2.cloudflarestorage.com/public/products/${admin}/ordinary-w160.webp`,
+    `https://account.r2.cloudflarestorage.com/public/products/${admin}/ordinary-w480.webp`,
+    `https://account.r2.cloudflarestorage.com/public/products/${admin}/ordinary-w960.webp`,
+  ]);
+});
+
+it('fails product cleanup closed if the library cannot be checked', async () => {
+  mocks.from.mockReturnValue({ select: () => ({ in: async () => ({
+    data: null, error: { message: 'Database unavailable' },
+  }) }) });
+  const response = await handler(new Request('https://example.test', {
+    method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'cleanup-product', paths: [`r2:products/${admin}/ordinary`] }),
+  }));
+  expect(response.status).toBe(500);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
+it('fails product cleanup closed if the library lookup returns no result', async () => {
+  mocks.from.mockReturnValue({ select: () => ({ in: async () => ({ data: null, error: null }) }) });
+  const response = await handler(new Request('https://example.test', {
+    method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'cleanup-product', paths: [`r2:products/${admin}/ordinary`] }),
+  }));
+  expect(response.status).toBe(500);
   expect(mocks.fetch).not.toHaveBeenCalled();
 });
 

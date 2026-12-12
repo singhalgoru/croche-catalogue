@@ -79,7 +79,26 @@ export async function deleteImagesFromR2(imagePaths: string[]): Promise<void> {
   if (error) {
     throw new Error(`Unable to remove a product image: ${await getImageStorageErrorMessage(error)}`);
   }
+
   if (!data || data.deleted !== paths.length) {
     throw new Error('Image storage did not confirm removal of every requested image.');
+  }
+}
+
+export async function cleanupProductImagesFromR2(imagePaths: string[]): Promise<void> {
+  const paths = imagePaths.filter(isR2ImagePath);
+  if (paths.length === 0) return;
+  const supabase = await loadSupabase();
+  if (!supabase) throw new Error('Supabase is not configured.');
+
+  const { data, error } = await supabase.functions.invoke(FUNCTION_NAME, {
+    body: { action: 'cleanup-product', paths },
+  });
+  if (error) {
+    throw new Error(`Unable to clean up a product image: ${await getImageStorageErrorMessage(error)}`);
+  }
+  if (!data || !Number.isInteger(data.deleted) || data.deleted < 0 ||
+      !Number.isInteger(data.retained) || data.retained < 0 || data.deleted + data.retained !== paths.length) {
+    throw new Error('Image storage did not confirm cleanup of every requested image.');
   }
 }

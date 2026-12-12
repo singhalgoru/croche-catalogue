@@ -23,7 +23,7 @@ vi.mock('../lib/supabaseConfig', () => ({
 vi.mock('../utils/imageUploadConversion', () => ({ convertImageForUpload: convert }));
 vi.mock('./imageOriginals', () => ({ archiveImageOriginal: archive }));
 vi.mock('./r2ImageStorage', () => ({
-  uploadImageToR2: upload, deleteImagesFromR2: deleteImages, isR2ImagePath: () => true,
+  uploadImageToR2: upload, cleanupProductImagesFromR2: deleteImages, isR2ImagePath: () => true,
   R2_IMAGE_PATH_PREFIX: 'r2:',
 }));
 
