@@ -2,7 +2,11 @@ begin;
 create temporary table image_usage_fixture as
 select gen_random_uuid() admin_id, gen_random_uuid() session_id, gen_random_uuid() factor_id,
   gen_random_uuid() image_id, gen_random_uuid() cart_id, gen_random_uuid() order_id,
-  'Image usage ' || substr(gen_random_uuid()::text, 1, 8) category_name;
+  'Image usage ' || substr(gen_random_uuid()::text, 1, 8) category_name,
+  (select jsonb_build_object('path', p.image_path, 'url', p.image_url)
+    from public.products p
+    where p.image_url ~ '^https://images[.]luviacreations[.]com/products/[a-zA-Z0-9_-]+/[a-zA-Z0-9_-]+[.]webp$'
+    order by p.id limit 1) legacy_image;
 grant select on image_usage_fixture to authenticated;
 insert into auth.users(id) select admin_id from image_usage_fixture;
 insert into public.catalogue_admins(user_id) select admin_id from image_usage_fixture;
@@ -14,8 +18,13 @@ insert into public.admin_image_assets(id,folder,filename,image_path,image_url,up
 select image_id,'usage-test','fixture.webp','r2:products/usage-test/' || admin_id || '/' || image_id,
   'https://images.luviacreations.com/products/usage-test/' || admin_id || '/' || image_id || '.webp',admin_id
 from image_usage_fixture;
-insert into public.categories(name,cover_image_url)
-select category_name,'https://images.luviacreations.com/products/usage-test/' || admin_id || '/' || image_id || '.webp'
+do $$ begin
+  if (select legacy_image is null from image_usage_fixture) then
+    raise exception 'An existing product with a valid legacy cover URL is required.';
+  end if;
+end $$;
+insert into public.categories(name,is_seasonal,cover_image_url)
+select category_name,true,legacy_image->>'url'
 from image_usage_fixture;
 select set_config('request.jwt.claims','{"role":"service_role"}',true);
 insert into public.carts(id,user_id) select cart_id,admin_id from image_usage_fixture;
@@ -42,8 +51,12 @@ begin
   select count(*) into count_found from public.admin_image_usage(
     'r2:products/usage-test/' || fixture.admin_id || '/' || fixture.image_id,
     'https://images.luviacreations.com/products/usage-test/' || fixture.admin_id || '/' || fixture.image_id || '.webp'
-  ) where kind in ('Collection','Cart','Order');
-  if count_found <> 3 then raise exception 'FAIL: expected collection, cart and order usage.'; end if;
+  ) where kind in ('Cart','Order');
+  if count_found <> 2 then raise exception 'FAIL: expected cart and order usage.'; end if;
+  if not exists (
+    select 1 from public.admin_image_usage(fixture.legacy_image->>'path', fixture.legacy_image->>'url')
+    where kind = 'Collection' and location = fixture.category_name
+  ) then raise exception 'FAIL: expected legacy collection usage.'; end if;
 end $$;
 reset role;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal1',

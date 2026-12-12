@@ -11,6 +11,7 @@ let handler: (request: Request) => Promise<Response>;
 let deleted: string[];
 let references: { name: string }[];
 let referenceError: { message: string } | null;
+let libraryError: { message: string } | null;
 let failedDelete: boolean;
 let allowed: boolean;
 
@@ -18,6 +19,7 @@ beforeEach(() => {
   deleted = [];
   references = [];
   referenceError = null;
+  libraryError = null;
   failedDelete = false;
   allowed = true;
   const env: Record<string, string> = {
@@ -32,6 +34,11 @@ beforeEach(() => {
       auth: { getUser: async () => ({ data: { user: { id: 'admin' } }, error: null }) },
       rpc: async () => ({ data: allowed, error: null }),
       from: (table: string) => {
+        if (table === 'admin_image_assets') return { select: () => ({ in: async (field: string, paths: string[]) => {
+          expect(field).toBe('image_path');
+          expect(paths).toEqual(['r2:products/admin/old']);
+          return { data: [], error: libraryError };
+        } }) };
         expect(table).toBe('categories');
         return { select: () => ({ in: async (field: string, urls: string[]) => {
           expect(field).toBe('cover_image_url');
@@ -72,6 +79,9 @@ it('refuses deletion while a cover is still referenced', async () => {
 });
 
 it('fails closed when references cannot be checked or MFA access is denied', async () => {
+  libraryError = { message: 'Database unavailable' };
+  expect((await remove()).status).toBe(500);
+  libraryError = null;
   referenceError = { message: 'Database unavailable' };
   expect((await remove()).status).toBe(500);
   allowed = false;
