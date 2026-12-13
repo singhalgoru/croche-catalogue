@@ -1,11 +1,11 @@
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AdminImageLibrary from './AdminImageLibrary';
 import { mockNativeDialog } from './dialogTestSupport';
 
 const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn(), sizes: vi.fn(), remove: vi.fn() }));
 const docs = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), download: vi.fn(), remove: vi.fn(), validate: vi.fn() }));
-const videos = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), preview: vi.fn(), discard: vi.fn() }));
+const videos = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), preview: vi.fn(), discard: vi.fn(), validate: vi.fn() }));
 vi.mock('../../services/adminImageAssets', () => ({
   LEGACY_ASSET_FOLDER: '__existing_product_images__',
   listAdminImageAssets: mocks.list,
@@ -23,7 +23,7 @@ vi.mock('../../services/adminDocuments', () => ({
 }));
 vi.mock('../../services/productVideos', () => ({
   listLibraryVideos: videos.list, uploadLibraryVideo: videos.upload, previewProductVideo: videos.preview,
-  discardLibraryVideoDraft: videos.discard, validateMusicFile: vi.fn(), validateVideoFile: vi.fn(),
+  discardLibraryVideoDraft: videos.discard, validateMusicFile: vi.fn(), validateVideoFile: videos.validate,
 }));
 
 let restoreDialog: () => void;
@@ -87,6 +87,35 @@ it('shows video thumbnail failures and processing states without hiding actions'
   expect(videos.preview).toHaveBeenCalledTimes(1);
 });
 
+it('pauses asset polling and thumbnails outside the library without losing the folder', async () => {
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
+    image_path: 'one', image_url: 'https://example.test/one.webp' }]);
+  videos.list.mockResolvedValue([{ job_id: 'v1', folder: 'roses', filename: 'making.mp4',
+    product_video_jobs: { id: 'v1', status: 'review', error: null } }]);
+  videos.preview.mockResolvedValue({ videoUrl: 'https://example.test/video', posterUrl: 'https://example.test/poster' });
+  const { rerender } = render(<AdminImageLibrary active />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  await screen.findByRole('img', { name: 'Video thumbnail: making.mp4' });
+  await waitFor(() => expect(mocks.sizes).toHaveBeenCalled());
+  const lists = videos.list.mock.calls.length;
+  const previews = videos.preview.mock.calls.length;
+  const sizes = mocks.sizes.mock.calls.length;
+  rerender(<AdminImageLibrary active={false} />);
+  expect(screen.getByRole('img', { name: 'rose.jpg' }).getAttribute('src')).toBeNull();
+  expect(screen.queryByRole('img', { name: 'Video thumbnail: making.mp4' })).toBeNull();
+  vi.useFakeTimers();
+  try {
+    await act(async () => { await vi.advanceTimersByTimeAsync(250_000); });
+    expect(videos.list).toHaveBeenCalledTimes(lists);
+    expect(videos.preview).toHaveBeenCalledTimes(previews);
+    expect(mocks.sizes).toHaveBeenCalledTimes(sizes);
+  } finally { vi.useRealTimers(); }
+  rerender(<AdminImageLibrary active />);
+  expect((screen.getByLabelText('R2 folder') as HTMLInputElement).value).toBe('roses');
+  await waitFor(() => expect(videos.list.mock.calls.length).toBeGreaterThan(lists));
+  await waitFor(() => expect(videos.preview.mock.calls.length).toBeGreaterThan(previews));
+});
+
 it('browses and filters private documents alongside images and downloads them', async () => {
   mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
     image_path: 'one', image_url: 'https://example.test/one.webp' }]);
@@ -101,6 +130,8 @@ it('browses and filters private documents alongside images and downloads them', 
   expect(screen.getByText(/guide.pdf/)).toBeTruthy();
   expect(screen.getByRole('img', { name: 'PDF document' })).toBeTruthy();
   expect(screen.getByRole('img', { name: 'DOCX document' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'PDF document' }).className)
+    .not.toBe(screen.getByRole('img', { name: 'DOCX document' }).className);
   fireEvent.change(screen.getByLabelText('Asset type'), { target: { value: 'pdf' } });
   expect(screen.queryByText('rose.jpg')).toBeNull();
   expect(screen.queryByText(/notes.docx/)).toBeNull();
@@ -301,6 +332,42 @@ it('accepts multiple dropped images and rejects unsupported drops', async () => 
   expect(mocks.upload).toHaveBeenNthCalledWith(2, 'flowers', second);
   fireEvent.drop(dropZone, { dataTransfer: { files: [new File(['x'], 'bad.pdf', { type: 'application/pdf' })] } });
   expect((await screen.findByRole('alert')).textContent).toContain('JPG, PNG or WebP');
+});
+
+it('accepts one dropped video and rejects multiple files or folders', () => {
+  mocks.list.mockResolvedValue([]);
+  const first = new File(['video'], 'making.mp4', { type: 'video/mp4' });
+  const second = new File(['video'], 'other.mp4', { type: 'video/mp4' });
+  render(<AdminImageLibrary />);
+  const dropZone = screen.getByLabelText('Drop video to upload');
+  fireEvent.drop(dropZone, { dataTransfer: { files: [first] } });
+  expect(videos.validate).toHaveBeenCalledWith(first);
+  expect(screen.getByText('Selected: making.mp4')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Upload video' })).toHaveProperty('disabled', false);
+  fireEvent.drop(dropZone, { dataTransfer: { files: [first, second] } });
+  expect(screen.getByText('Choose one MP4 video at a time.')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Upload video' })).toHaveProperty('disabled', true);
+  fireEvent.drop(dropZone, { dataTransfer: { files: [] } });
+  expect(screen.getByText('Drop a video file rather than a folder.')).toBeTruthy();
+});
+
+it('validates dropped documents and rejects invalid files and folders', () => {
+  mocks.list.mockResolvedValue([]);
+  const first = new File(['pdf'], 'guide.pdf', { type: 'application/pdf' });
+  const second = new File(['doc'], 'notes.docx', { type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' });
+  render(<AdminImageLibrary />);
+  const dropZone = screen.getByLabelText('Drop documents to upload');
+  fireEvent.drop(dropZone, { dataTransfer: { files: [first, second] } });
+  expect(docs.validate).toHaveBeenCalledWith(first, 0, [first, second]);
+  expect(docs.validate).toHaveBeenCalledWith(second, 1, [first, second]);
+  expect(screen.getByText('Selected: guide.pdf, notes.docx')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Upload 2 documents' })).toHaveProperty('disabled', false);
+  docs.validate.mockImplementationOnce(() => { throw new Error('Unsupported document'); });
+  fireEvent.drop(dropZone, { dataTransfer: { files: [first] } });
+  expect(screen.getByText('Unsupported document')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Upload documents' })).toHaveProperty('disabled', true);
+  fireEvent.drop(dropZone, { dataTransfer: { files: [] } });
+  expect(screen.getByText('Drop document files rather than folders.')).toBeTruthy();
 });
 
 it('uses a browser-compatible pattern for nested folder paths', () => {

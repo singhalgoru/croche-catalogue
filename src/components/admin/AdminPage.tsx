@@ -63,6 +63,7 @@ export default function AdminPage({ onProductPublished }: Props) {
   const [productRefreshKey, setProductRefreshKey] = useState(0);
   const [productSection, setProductSection] = useState<'products' | 'inventory' | 'hampers'>('products');
   const [imageLibraryOpened, setImageLibraryOpened] = useState(false);
+  const [imageLibraryActive, setImageLibraryActive] = useState(false);
   const [inventoryOpened, setInventoryOpened] = useState(false);
   const [hampersOpened, setHampersOpened] = useState(false);
   const [pricingRefreshKey, setPricingRefreshKey] = useState(0);
@@ -314,6 +315,7 @@ export default function AdminPage({ onProductPublished }: Props) {
         {activityError && <p role="alert" className="mb-5 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-sm text-red-700">{activityError}</p>}
 
         <AdminWorkspace initialSection={hasGatewayTestReturn() ? 'Settings' : 'Products'} onSectionChange={section => {
+          setImageLibraryActive(section === 'Asset library');
           if (section === 'Financial snapshots') setSnapshotRefreshKey(current => current + 1);
           if (section === 'Artisans') setArtisansOpened(true);
           if (section === 'Customer Love') setCustomerLoveOpened(true);
@@ -344,7 +346,7 @@ export default function AdminPage({ onProductPublished }: Props) {
               {hampersOpened && <HamperDraftManager />}
             </div>
           </>,
-          'Asset library': imageLibraryOpened ? <AdminImageLibrary /> : null,
+          'Asset library': imageLibraryOpened ? <AdminImageLibrary active={imageLibraryActive} /> : null,
           Orders: <><CustomerOrders loadOrders={fetchAdminLiveOrders} admin /><CartManager /></>,
           Customers: <CustomerSummary />,
           'Customer Love': customerLoveOpened ? <CustomerLoveManager /> : null,

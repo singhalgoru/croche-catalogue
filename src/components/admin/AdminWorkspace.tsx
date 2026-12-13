@@ -33,11 +33,17 @@ export default function AdminWorkspace({ children, onSectionChange, initialSecti
       <label htmlFor={`${id}-section`} className="block text-xs font-semibold uppercase tracking-wide text-cocoa/70">
         Jump to section
       </label>
-      <select id={`${id}-section`} aria-label="Jump to admin section" value={active}
-        onChange={event => changeSection(event.target.value as Section)}
-        className={`mt-1 min-h-12 w-full rounded-xl border border-cocoa/25 px-3 text-base font-semibold ${sectionColors[active]}`}>
-        {sections.map(section => <option key={section} value={section}>{section}</option>)}
-      </select>
+      <div className="relative mt-1">
+        <select id={`${id}-section`} aria-label="Jump to admin section" value={active}
+          onChange={event => changeSection(event.target.value as Section)}
+          className={`min-h-12 w-full appearance-none rounded-xl border border-cocoa/25 py-2 pl-3 pr-12 text-base font-semibold ${sectionColors[active]}`}>
+          {sections.map(section => <option key={section} value={section}>{section}</option>)}
+        </select>
+        <svg aria-hidden="true" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="2"
+          className="pointer-events-none absolute right-4 top-1/2 h-4 w-4 -translate-y-1/2 text-cocoa">
+          <path strokeLinecap="round" strokeLinejoin="round" d="m5 7.5 5 5 5-5" />
+        </svg>
+      </div>
     </div>
     <nav aria-label="Admin workspace" className="mb-4 hidden grid-cols-4 gap-2 rounded-2xl bg-white p-2 shadow-sm sm:grid lg:grid-cols-6 xl:grid-cols-11">
       {sections.map(section => <button key={section} type="button" aria-pressed={active === section}

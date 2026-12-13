@@ -9,14 +9,18 @@ test('browses nested folders and selects multiple local images on desktop and mo
   const id = '00000000-0000-4000-8000-000000000001';
   const imagePath = `r2:products/flowers/${nestedFolder}/${owner}/${id}`;
   let folders: Array<{ image_path: string; folder: string }> = [];
+  let libraryLoads = 0;
   await installMockSupabase(page);
   await page.route('**/rest/v1/admin_document_assets*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/admin_video_assets*', route => route.fulfill({ json: [] }));
-  await page.route('**/rest/v1/admin_image_assets*', route => route.fulfill({ json: [{
-    id, folder: `flowers/${nestedFolder}`,
-    filename: 'red-rose.webp', image_path: imagePath,
-    image_url: `https://images.luviacreations.com/products/flowers/${nestedFolder}/${owner}/${id}.webp`,
-  }] }));
+  await page.route('**/rest/v1/admin_image_assets*', route => {
+    libraryLoads += 1;
+    return route.fulfill({ json: [{
+      id, folder: `flowers/${nestedFolder}`,
+      filename: 'red-rose.webp', image_path: imagePath,
+      image_url: `https://images.luviacreations.com/products/flowers/${nestedFolder}/${owner}/${id}.webp`,
+    }] });
+  });
   await page.route('**/rest/v1/admin_image_folders*', route => route.fulfill({ json: folders }));
   await page.route('**/rest/v1/rpc/admin_image_usage', route => route.fulfill({
     json: [{ kind: 'Product', location: 'Red rose' }],
@@ -36,7 +40,20 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
+  expect(libraryLoads).toBe(0);
   await goToAdminSection(page, 'Asset library');
+  await expect.poll(() => libraryLoads).toBeGreaterThan(0);
+  if (testInfo.project.name === 'mobile-chromium') {
+    const picker = page.getByLabel('Jump to admin section');
+    const arrow = picker.locator('..').locator('svg');
+    const pickerBox = await picker.boundingBox();
+    const arrowBox = await arrow.boundingBox();
+    expect(pickerBox).not.toBeNull();
+    expect(arrowBox).not.toBeNull();
+    if (!pickerBox || !arrowBox) throw new Error('Mobile section picker or arrow is not visible');
+    expect(Math.abs((arrowBox.y + arrowBox.height / 2) - (pickerBox.y + pickerBox.height / 2))).toBeLessThan(1);
+    expect(pickerBox.x + pickerBox.width - (arrowBox.x + arrowBox.width)).toBeGreaterThanOrEqual(12);
+  }
   await expect(page.getByText('1.5 KiB of image storage')).toBeVisible();
   await page.getByLabel('Search assets').fill('RED-ROSE');
   await expect(page.getByRole('img', { name: 'red-rose.webp' })).toBeVisible();
@@ -160,7 +177,11 @@ test('uploads and filters private documents in nested folders', async ({ page })
   await page.getByRole('button', { name: 'Sign in' }).click();
   await goToAdminSection(page, 'Asset library');
   await page.getByLabel('Document folder').fill('flowers/roses');
-  await page.getByLabel('Documents', { exact: true }).setInputFiles({
+  const [documentChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByText('Browse documents', { exact: true }).click(),
+  ]);
+  await documentChooser.setFiles({
     name: 'guide.pdf', mimeType: 'application/pdf', buffer: Buffer.from('%PDF-1.7'),
   });
   await page.getByRole('button', { name: 'Upload 1 document' }).click();
@@ -200,6 +221,13 @@ test('filters private videos by folder and opens the processed preview', async (
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await goToAdminSection(page, 'Asset library');
+  const [videoChooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByText('Browse video', { exact: true }).click(),
+  ]);
+  await videoChooser.setFiles({ name: 'new.mp4', mimeType: 'video/mp4', buffer: Buffer.from('video') });
+  await expect(page.getByText('Selected: new.mp4')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Upload video' })).toBeEnabled();
   await page.getByRole('button', { name: 'Open folder roses' }).click();
   await page.getByRole('button', { name: 'Open folder making' }).click();
   await page.getByLabel('Asset type').selectOption('images');

@@ -12,6 +12,12 @@ beforeEach(() => {
   vi.mocked(sendCustomerPasswordReset).mockResolvedValue(undefined);
 });
 afterEach(cleanup);
+it('welcomes admins with the Luvia logo', () => {
+  render(<AdminLogin />);
+  expect(screen.getByRole('heading', { name: 'Welcome, admin' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'Luvia Creations' }).getAttribute('src')).toContain('luvia-logo-160.webp');
+});
+
 it('requests an admin reset with only email and clears the previous password', async () => {
   render(<AdminLogin />);
   fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'old-password' } });

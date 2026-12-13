@@ -22,6 +22,10 @@ test('password-only admin is gated until authenticator verification', async ({ p
     await route.fulfill({ json: { access_token: token, refresh_token: 'mfa-refresh', expires_in: 3600, token_type: 'bearer', user } });
   });
   await page.goto('./#admin');
+  await expect(page.getByRole('heading', { name: 'Welcome, admin' })).toBeVisible();
+  const loginLogo = page.getByRole('img', { name: 'Luvia Creations' });
+  await expect(loginLogo).toBeVisible();
+  await expect.poll(() => loginLogo.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await page.getByLabel('Email').fill('admin@luvia.test');
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button', { name: 'Sign in' }).click();

@@ -39,13 +39,15 @@ export default function AdminLogin() {
   return (
     <main className="min-h-screen bg-cream px-4 py-12">
       <div className="mx-auto max-w-md rounded-2xl border border-mustard/40 bg-white p-6 shadow-lg sm:p-8">
+        <img src={`${import.meta.env.BASE_URL}images/luvia-logo-160.webp`} alt="Luvia Creations" width={80} height={80}
+          className="mx-auto mb-4 h-20 w-20 rounded-full object-cover" />
         <p className="font-heading text-sm font-semibold uppercase tracking-widest text-mustard-dark">
           Luvia Admin
         </p>
-        <h1 className="mt-2 font-heading text-3xl font-bold text-cocoa">Manage catalogue</h1>
+        <h1 className="mt-2 font-heading text-3xl font-bold text-cocoa">Welcome, admin</h1>
         <p className="mt-2 text-sm text-cocoa/70">
           {forgotPassword ? 'Enter your account email to receive a password reset link. No current password is needed.'
-            : 'Sign in with the admin account created in Supabase.'}
+            : 'Sign in to manage your Luvia workspace.'}
         </p>
 
         <form aria-label={forgotPassword ? 'Admin forgot password' : 'Admin sign in'} className="mt-6 space-y-4" onSubmit={signIn}>

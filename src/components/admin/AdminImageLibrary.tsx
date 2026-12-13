@@ -8,7 +8,7 @@ import { DOCX_TYPE, PDF_TYPE, deleteAdminDocument, downloadAdminDocument, listAd
 import { discardLibraryVideoDraft, listLibraryVideos, previewProductVideo, uploadLibraryVideo, validateMusicFile, validateVideoFile,
   type LibraryVideo, type VideoPreview, type VideoUploadProgress } from '../../services/productVideos';
 
-function VideoThumbnail({ video }: { video: LibraryVideo }) {
+function VideoThumbnail({ video, active }: { video: LibraryVideo; active: boolean }) {
   const ref = useRef<HTMLDivElement>(null);
   const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
   const [poster, setPoster] = useState('');
@@ -24,49 +24,94 @@ function VideoThumbnail({ video }: { video: LibraryVideo }) {
   }, []);
 
   useEffect(() => {
-    if (!visible || !ready) return;
-    let active = true;
+    if (!active || !visible || !ready) return;
+    let current = true;
     let timer: number | undefined;
     const load = async () => {
       try {
         const preview = await previewProductVideo(video.job_id);
-        if (!active) return;
+        if (!current) return;
         setPoster(preview.posterUrl);
         setFailed(false);
         timer = window.setTimeout(() => void load(), 240_000);
       } catch {
-        if (active) setFailed(true);
+        if (current) setFailed(true);
       }
     };
     void load();
-    return () => { active = false; window.clearTimeout(timer); };
-  }, [ready, video.job_id, visible]);
+    return () => { current = false; window.clearTimeout(timer); };
+  }, [active, ready, video.job_id, visible]);
 
   return <div ref={ref} className="relative flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-cocoa/10">
-    {ready && visible && poster && !failed
+    {active && ready && visible && poster && !failed
       ? <img src={poster} alt={`Video thumbnail: ${video.filename}`} loading="lazy"
         referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setFailed(true)} />
       : <span className="px-2 text-center text-xs text-cocoa/75">
         {ready ? failed ? 'Thumbnail unavailable. Use Preview to retry.' : 'Loading thumbnail…'
           : processing ? 'Video processing' : 'Thumbnail unavailable'}
       </span>}
-    {ready && !failed && poster && visible && <span aria-hidden="true"
+    {active && ready && !failed && poster && visible && <span aria-hidden="true"
       className="pointer-events-none absolute rounded-full bg-cocoa/75 px-3 py-2 text-white">▶</span>}
   </div>;
 }
 
 function DocumentThumbnail({ type }: { type: string }) {
-  const label = type === PDF_TYPE ? 'PDF' : 'DOCX';
-  return <div role="img" aria-label={`${label} document`} className="flex aspect-square flex-col items-center justify-center rounded-lg bg-cocoa/10 text-cocoa">
+  const isPdf = type === PDF_TYPE;
+  const label = isPdf ? 'PDF' : 'DOCX';
+  return <div role="img" aria-label={`${label} document`}
+    className={`flex aspect-square flex-col items-center justify-center rounded-lg ${isPdf ? 'bg-red-50 text-red-800' : 'bg-blue-50 text-blue-800'}`}>
     <svg aria-hidden="true" viewBox="0 0 48 56" className="h-16 w-14" fill="none">
       <path d="M8 3h22l10 10v40H8z" fill="white" stroke="currentColor" strokeWidth="2" />
       <path d="M30 3v10h10M14 25h20M14 32h20M14 39h14" stroke="currentColor" strokeWidth="2" />
     </svg>
-    <span aria-hidden="true" className="mt-2 text-sm font-bold">{label}</span>
+    <span aria-hidden="true" className={`mt-2 rounded px-2 py-1 text-sm font-bold text-white ${isPdf ? 'bg-red-700' : 'bg-blue-700'}`}>{label}</span>
   </div>;
 }
 
-export default function AdminImageLibrary() {
+function AssetDropZone({ label, kind, accept, hint, multiple, disabled, inputKey, files, onFiles, onEmptyDrop }: {
+  label: string;
+  kind: string;
+  accept: string;
+  hint: string;
+  multiple?: boolean;
+  disabled: boolean;
+  inputKey: number;
+  files: File[];
+  onFiles: (files: File[]) => void;
+  onEmptyDrop: () => void;
+}) {
+  const [dragging, setDragging] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  return <div aria-label={`Drop ${kind} to upload`}
+    onDragOver={event => { event.preventDefault(); if (!disabled) setDragging(true); }}
+    onDragLeave={() => setDragging(false)}
+    onDrop={event => {
+      event.preventDefault();
+      setDragging(false);
+      if (disabled) return;
+      if (inputRef.current) inputRef.current.value = '';
+      const dropped = Array.from(event.dataTransfer.files);
+      if (dropped.length) onFiles(dropped);
+      else onEmptyDrop();
+    }}
+    className={`rounded-xl border-2 border-dashed transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cocoa ${dragging ? 'border-cocoa bg-mustard/20' : 'border-cocoa/30 bg-cream/40 hover:border-cocoa/60'}`}>
+    <label className={`flex min-h-40 flex-col items-center justify-center gap-2 p-5 text-center ${disabled ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
+      <input ref={inputRef} key={inputKey} type="file" aria-label={label} accept={accept} multiple={multiple} disabled={disabled}
+        onChange={event => onFiles(Array.from(event.target.files ?? []))} className="sr-only" />
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-9 w-9 text-cocoa">
+        <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+      </svg>
+      <span className="text-sm font-semibold text-cocoa">Drag and drop {kind} here</span>
+      <span className="text-xs text-cocoa/70">{hint}</span>
+      <span className="rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream">Browse {kind}</span>
+    </label>
+    {files.length > 0 && <p className="break-words px-5 pb-4 text-center text-xs text-cocoa/75" role="status">
+      Selected: {files.map(file => file.name).join(', ')}
+    </p>}
+  </div>;
+}
+
+export default function AdminImageLibrary({ active = true }: { active?: boolean }) {
   const [assets, setAssets] = useState<AdminImageAsset[]>([]);
   const [documents, setDocuments] = useState<AdminDocumentAsset[]>([]);
   const [documentsLoading, setDocumentsLoading] = useState(true);
@@ -95,7 +140,6 @@ export default function AdminImageLibrary() {
   const [selectedFolder, setSelectedFolder] = useState('');
   const [files, setFiles] = useState<File[]>([]);
   const [loading, setLoading] = useState(true);
-  const [dragging, setDragging] = useState(false);
   const [inputKey, setInputKey] = useState(0);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -142,6 +186,25 @@ export default function AdminImageLibrary() {
     setError('');
     setFiles(selected);
   };
+  const chooseVideo = (selected: File[]) => {
+    setVideoFile(null);
+    if (selected.length > 1) { setVideoError('Choose one MP4 video at a time.'); return; }
+    const file = selected[0];
+    if (!file) return;
+    try { validateVideoFile(file); setVideoFile(file); setVideoError(''); }
+    catch (reason) { setVideoInputKey(value => value + 1); setVideoError(reason instanceof Error ? reason.message : 'Invalid video.'); }
+  };
+  const chooseDocuments = (selected: File[]) => {
+    try {
+      selected.forEach(validateDocument);
+      setDocumentFiles(selected);
+      setDocumentError('');
+    } catch (reason) {
+      setDocumentFiles([]);
+      setDocumentInputKey(value => value + 1);
+      setDocumentError(reason instanceof Error ? reason.message : 'Invalid document.');
+    }
+  };
 
   useEffect(() => {
     let active = true;
@@ -162,32 +225,34 @@ export default function AdminImageLibrary() {
   }, []);
 
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let current = true;
     const refreshVideos = async () => {
       try {
         const data = await listLibraryVideos();
-        if (active) { setVideos(data); setVideoLoading(false); }
+        if (current) { setVideos(data); setVideoLoading(false); }
       } catch (reason) {
-        if (active) { setVideoError(reason instanceof Error ? reason.message : 'Unable to load videos.'); setVideoLoading(false); }
+        if (current) { setVideoError(reason instanceof Error ? reason.message : 'Unable to load videos.'); setVideoLoading(false); }
       }
     };
     void refreshVideos();
     const timer = window.setInterval(() => void refreshVideos(), 10000);
-    return () => { active = false; window.clearInterval(timer); };
-  }, []);
+    return () => { current = false; window.clearInterval(timer); };
+  }, [active]);
 
   useEffect(() => {
-    let active = true;
+    if (!active) return;
+    let current = true;
     setSizes(null);
     setSizeError('');
     if (assets.length) {
       void getAdminImageSizes(assets.map(asset => asset.image_path)).then(
-        result => { if (active) setSizes(new Map(result.map(size => [size.path, size]))); },
-        reason => { if (active) setSizeError(reason instanceof Error ? reason.message : 'Unable to calculate image storage.'); },
+        result => { if (current) setSizes(new Map(result.map(size => [size.path, size]))); },
+        reason => { if (current) setSizeError(reason instanceof Error ? reason.message : 'Unable to calculate image storage.'); },
       );
     }
-    return () => { active = false; };
-  }, [assets]);
+    return () => { current = false; };
+  }, [active, assets]);
 
   const upload = async (event: FormEvent) => {
     event.preventDefault();
@@ -431,7 +496,8 @@ export default function AdminImageLibrary() {
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
         {visibleImages.map(asset =>
           <figure key={asset.id} className="min-w-0">
-            <img src={getProductImageUrl(asset.image_url, 480)} srcSet={getProductCardSrcSet(asset.image_url)}
+            <img src={active ? getProductImageUrl(asset.image_url, 480) : undefined}
+              srcSet={active ? getProductCardSrcSet(asset.image_url) : undefined} loading="lazy"
               sizes="(min-width: 640px) 25vw, 50vw" alt={asset.filename}
               onDoubleClick={() => openPreview(asset)} className="aspect-square w-full rounded-lg object-cover" />
             <figcaption className="break-all text-xs"><span>{asset.filename}</span></figcaption>
@@ -463,7 +529,7 @@ export default function AdminImageLibrary() {
         {videoLoading ? <p role="status">Loading videos…</p> : <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
           {visibleVideos.map(asset => <li key={asset.job_id}
             className="min-w-0">
-            <VideoThumbnail video={asset} />
+            <VideoThumbnail video={asset} active={active} />
             <p className="break-all text-xs">{asset.filename} — {asset.product_video_jobs.status}</p>
             {!!query && searchFolder(asset)}
             {asset.product_video_jobs.error && <p className="break-words text-xs text-red-700">{asset.product_video_jobs.error}</p>}
@@ -528,35 +594,10 @@ export default function AdminImageLibrary() {
       {selectedFolder === LEGACY_ASSET_FOLDER && <p className="text-xs text-cocoa/75">
         Existing product images is a virtual folder. Enter an upload folder above.
       </p>}
-      <div aria-label="Drop images to upload" onDragOver={event => { event.preventDefault(); if (!busy && !organizing) setDragging(true); }}
-        onDragLeave={() => setDragging(false)}
-        onDrop={event => {
-          event.preventDefault();
-          setDragging(false);
-          if (!busy && !organizing) {
-            setInputKey(value => value + 1);
-            const dropped = Array.from(event.dataTransfer.files);
-            if (!dropped.length) {
-              setFiles([]);
-              setError('Drop image files rather than folders.');
-            } else chooseFiles(dropped);
-          }
-        }}
-        className={`rounded-xl border-2 border-dashed transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cocoa ${dragging ? 'border-cocoa bg-mustard/20' : 'border-cocoa/30 bg-cream/40 hover:border-cocoa/60'}`}>
-        <label className={`flex min-h-40 flex-col items-center justify-center gap-2 p-5 text-center ${busy || organizing ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
-          <input key={inputKey} type="file" aria-label="Images" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || organizing}
-            onChange={event => chooseFiles(Array.from(event.target.files ?? []))} className="sr-only" />
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-9 w-9 text-cocoa">
-            <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
-          </svg>
-          <span className="text-sm font-semibold text-cocoa">Drag and drop images here</span>
-          <span className="text-xs text-cocoa/70">JPG, PNG or WebP, up to 20 MB each</span>
-          <span className="rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream">Browse images</span>
-        </label>
-        {files.length > 0 && <p className="break-words px-5 pb-4 text-center text-xs text-cocoa/75" role="status">
-          Selected: {files.map(file => file.name).join(', ')}
-        </p>}
-      </div>
+      <AssetDropZone label="Images" kind="images" accept="image/jpeg,image/png,image/webp"
+        hint="JPG, PNG or WebP, up to 20 MB each" multiple disabled={busy || organizing}
+        inputKey={inputKey} files={files} onFiles={chooseFiles}
+        onEmptyDrop={() => { setFiles([]); setError('Drop image files rather than folders.'); }} />
       <button disabled={busy || organizing || !files.length} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
         {busy ? 'Uploading…' : `Upload ${files.length || ''} images`}
       </button>
@@ -592,16 +633,10 @@ export default function AdminImageLibrary() {
         <label className="block text-sm"><input type="checkbox" checked={musicRights} disabled={videoBusy}
           onChange={event => setMusicRights(event.target.checked)} /> I own this music or have permission to use it.</label>
       </>}
-      <label className="block text-sm font-semibold">Video file
-        <input key={videoInputKey} type="file" accept=".mp4,video/mp4" disabled={videoBusy}
-          onChange={event => {
-            const file = event.target.files?.[0];
-            setVideoFile(null);
-            if (!file) return;
-            try { validateVideoFile(file); setVideoFile(file); setVideoError(''); }
-            catch (reason) { setVideoError(reason instanceof Error ? reason.message : 'Invalid video.'); }
-          }} className="mt-1 block w-full" />
-      </label>
+      <AssetDropZone label="Video file" kind="video" accept=".mp4,video/mp4"
+        hint="One MP4, up to 500 MB and 60 seconds" disabled={videoBusy}
+        inputKey={videoInputKey} files={videoFile ? [videoFile] : []} onFiles={chooseVideo}
+        onEmptyDrop={() => { setVideoFile(null); setVideoError('Drop a video file rather than a folder.'); }} />
       {videoProgress && <p role="status">Uploading video: {Math.floor(videoProgress.uploadedBytes / videoProgress.totalBytes * 100)}% confirmed. Keep this tab open.</p>}
       <button disabled={videoBusy || !videoFile} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
         {videoBusy ? 'Working…' : 'Upload video'}
@@ -617,22 +652,11 @@ export default function AdminImageLibrary() {
           pattern="[a-z0-9][a-z0-9_\-]{0,59}(/[a-z0-9][a-z0-9_\-]{0,59})*" disabled={documentBusy}
           className="mt-1 block w-full rounded-lg border border-cocoa/30 px-3 py-2" />
       </label>
-      <label className="block text-sm font-semibold">Documents
-        <input key={documentInputKey} type="file" accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
-          multiple disabled={documentBusy} className="mt-1 block w-full" onChange={event => {
-            const selected = Array.from(event.target.files ?? []);
-            try {
-              selected.forEach(validateDocument);
-              setDocumentFiles(selected);
-              setDocumentError('');
-            } catch (reason) {
-              setDocumentFiles([]);
-              setDocumentInputKey(value => value + 1);
-              setDocumentError(reason instanceof Error ? reason.message : 'Invalid document.');
-            }
-          }} />
-      </label>
-      {documentFiles.length > 0 && <p className="break-words text-xs text-cocoa/75">Selected: {documentFiles.map(file => file.name).join(', ')}</p>}
+      <AssetDropZone label="Documents" kind="documents"
+        accept=".pdf,.docx,application/pdf,application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        hint="PDF or DOCX, up to 10 MB each" multiple disabled={documentBusy}
+        inputKey={documentInputKey} files={documentFiles} onFiles={chooseDocuments}
+        onEmptyDrop={() => { setDocumentFiles([]); setDocumentError('Drop document files rather than folders.'); }} />
       <button disabled={documentBusy || !documentFiles.length} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
         {documentBusy ? 'Working…' : documentFiles.length === 1 ? 'Upload 1 document'
           : `Upload ${documentFiles.length || ''} documents`}
