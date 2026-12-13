@@ -116,6 +116,16 @@ it('reserves private library uploads with folder and selected music', async () =
   expect((await handler(request({ action: 'prepare-library', folder: '../private',
     filename: 'rose.mp4', size: 1000, type: 'video/mp4' }))).status).toBe(400);
 });
+it('keeps library filenames and folders out of upload object keys', async () => {
+  const response = await handler(request({ action: 'prepare-library', folder: 'roses/making',
+    filename: '../../private name.mp4', size: 1000, type: 'video/mp4' }));
+  expect(response.status).toBe(200);
+  expect((await handler(request({ action: 'start', jobId: id }))).status).toBe(200);
+  expect(storageFetch).toHaveBeenCalledWith(
+    `https://account.r2.cloudflarestorage.com/private/making-videos/${id}/original.mp4?uploads`,
+    expect.objectContaining({ method: 'POST' }),
+  );
+});
 it('copies a reviewed library video into a private product draft without reprocessing or public storage', async () => {
   const response = await handler(request({ action: 'attach-library', jobId: id, productId: id }));
   expect(response.status).toBe(200);

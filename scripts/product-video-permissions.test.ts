@@ -102,5 +102,5 @@ it('authenticates binary uploads and private preview URLs, and never signs reusa
   expect(edge).toContain("job.status !== 'review'");
   expect(edge).toContain("method: 'GET', aws: { signQuery: true }");
   expect(edge).not.toContain("method: 'PUT', aws: { signQuery: true }");
-  expect(edge).not.toContain('body.filename');
+  expect(edge).toContain('p_filename: body.filename');
 });
