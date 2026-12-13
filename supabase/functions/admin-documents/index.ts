@@ -95,11 +95,27 @@ Deno.serve(async (request) => {
     const safeRequest = await boundedRequest(request);
     if ((request.headers.get('content-type') || '').startsWith('application/json')) {
       const body = await safeRequest.json();
-      if (body.action !== 'download' || typeof body.id !== 'string' || !uuid.test(body.id)) {
+      if (!['download', 'delete'].includes(body.action) || typeof body.id !== 'string' || !uuid.test(body.id)) {
         return json({ error: 'Invalid document request.' }, 400);
       }
+      if (body.action === 'delete') {
+        const { data: rows, error } = await db.rpc('begin_admin_document_delete', { p_id: body.id });
+        if (error || !Array.isArray(rows) || rows.length !== 1 || typeof rows[0].object_key !== 'string') {
+          throw new Error(error?.message || 'Document deletion was not reserved.');
+        }
+        const objectUrl = `${endpoint}/${rows[0].object_key}`;
+        const deletion = await r2.fetch(objectUrl, { method: 'DELETE', signal: AbortSignal.timeout(30_000) });
+        if (!deletion.ok && !(deletion.status === 404 && /<Code>NoSuchKey<\/Code>/.test(await deletion.text()))) {
+          throw new Error(`Private document deletion failed (HTTP ${deletion.status}). Retry deletion.`);
+        }
+        const check = await r2.fetch(objectUrl, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
+        if (check.status !== 404) throw new Error(`Private document deletion could not be verified (HTTP ${check.status}). Retry deletion.`);
+        const { data: finished, error: finishError } = await service.rpc('finish_admin_document_delete', { p_id: body.id });
+        if (finishError || finished !== true) throw new Error('Deletion could not be confirmed. Refresh and retry if needed.');
+        return json({ deleted: true });
+      }
       const { data: asset, error } = await db.from('admin_document_assets')
-        .select('object_key,size_bytes').eq('id', body.id).maybeSingle();
+        .select('object_key,size_bytes').eq('id', body.id).eq('status', 'available').maybeSingle();
       if (error) throw new Error('Unable to find the document.');
       if (!asset) return json({ error: 'Document not found.' }, 404);
       const response = await r2.fetch(`${endpoint}/${asset.object_key}`, { signal: AbortSignal.timeout(60_000) });

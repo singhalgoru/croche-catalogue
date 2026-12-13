@@ -4,9 +4,9 @@ import ProductVideoManager from './ProductVideoManager';
 import AdminDialog from './AdminDialog';
 import { mockNativeDialog } from './dialogTestSupport';
 import type { Product } from '../../types/product';
-const { getJob, upload, remove, discard, preview, publish, reprocess, rename, download } = vi.hoisted(() => ({
+const { getJob, upload, remove, discard, preview, publish, reprocess, rename, download, listLibrary, attach } = vi.hoisted(() => ({
   getJob: vi.fn(), upload: vi.fn(), remove: vi.fn(), discard: vi.fn(), preview: vi.fn(), publish: vi.fn(),
-  reprocess: vi.fn(), rename: vi.fn(), download: vi.fn(),
+  reprocess: vi.fn(), rename: vi.fn(), download: vi.fn(), listLibrary: vi.fn(), attach: vi.fn(),
 }));
 const { compress, compressionSupported } = vi.hoisted(() => ({
   compress: vi.fn(), compressionSupported: vi.fn(),
@@ -18,6 +18,7 @@ vi.mock('../../services/productVideos', () => ({
   getProductVideoJob: getJob, uploadProductVideo: upload, removeProductVideo: remove,
   discardProductVideo: discard, previewProductVideo: preview, publishProductVideo: publish,
   reprocessProductVideo: reprocess, renameProductVideo: rename, downloadProductVideo: download, validateMusicFile: vi.fn(),
+  listLibraryVideos: listLibrary, attachLibraryVideo: attach,
 }));
 const product: Product = {
   id: 'p1', name: 'Rose', category: 'Flowers', price: 200, description: 'Rose',
@@ -28,11 +29,35 @@ beforeEach(() => {
   vi.clearAllMocks(); getJob.mockResolvedValue(null);
   compressionSupported.mockReturnValue(false);
   remove.mockResolvedValue(undefined); publish.mockResolvedValue(undefined);
+  listLibrary.mockResolvedValue([]); attach.mockResolvedValue(undefined);
   preview.mockResolvedValue({ videoUrl: 'https://account.r2.cloudflarestorage.com/private/video.mp4?signed',
     posterUrl: 'https://account.r2.cloudflarestorage.com/private/poster.webp?signed',
     durationSeconds: 20, videoBytes: 2097152, width: 1280, height: 720, expiresAt: '' });
 });
 afterEach(cleanup);
+it('attaches a reviewed library video to a product as a private draft', async () => {
+  const restore = mockNativeDialog();
+  onTestFinished(restore);
+  listLibrary.mockResolvedValue([{ job_id: 'v1', folder: 'roses', filename: 'making.mp4',
+    product_video_jobs: { id: 'v1', status: 'review', error: null } }]);
+  render(<ProductVideoManager product={product} />);
+  const choose = screen.getByRole('button', { name: 'Choose from video library' });
+  await waitFor(() => expect(choose).toHaveProperty('disabled', false));
+  fireEvent.click(choose);
+  fireEvent.click(await screen.findByRole('button', { name: 'roses' }));
+  fireEvent.click(screen.getByRole('button', { name: 'making.mp4' }));
+  await waitFor(() => expect(screen.getByRole('button', { name: 'Use this video' })).toHaveProperty('disabled', false));
+  fireEvent.click(screen.getByRole('button', { name: 'Use this video' }));
+  await waitFor(() => expect(attach).toHaveBeenCalledWith('p1', 'v1'));
+  expect(publish).not.toHaveBeenCalled();
+});
+it('does not reprocess a library copy even before private cleanup', async () => {
+  getJob.mockResolvedValue({ id: 'j1', status: 'review', error: null,
+    library_source_job_id: 'v1', original_deleted_at: null });
+  render(<ProductVideoManager product={product} />);
+  expect(await screen.findByRole('button', { name: 'Reprocess draft' })).toHaveProperty('disabled', true);
+  expect(screen.getByText(/This draft has no source original/)).toBeTruthy();
+});
 it('starts collapsed and lets the admin open and close the making video section', async () => {
   const { container } = render(<ProductVideoManager product={product} />);
   const details = container.querySelector('details');

@@ -27,8 +27,9 @@ beforeEach(() => {
     R2_BUCKET: 'public', R2_ORIGINALS_BUCKET: 'private' };
   mocks.getUser.mockResolvedValue({ data: { user: { id: admin } } });
   mocks.rpc.mockResolvedValue({ data: true });
-  mocks.from.mockReturnValue({ insert: async () => ({ error: null }),
-    select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { object_key: 'private-library/documents/roses/file.pdf', size_bytes: 5 } }) }) }) });
+  const query = { eq: () => query,
+    maybeSingle: async () => ({ data: { object_key: 'private-library/documents/roses/file.pdf', size_bytes: 5 } }) };
+  mocks.from.mockReturnValue({ insert: async () => ({ error: null }), select: () => query });
   mocks.fetch.mockImplementation(async (_url: string, options: { method?: string }) =>
     options.method === 'PUT' ? new Response(null, { status: 200 })
       : new Response('12345', { headers: { 'Content-Length': '5' } }));
@@ -117,6 +118,32 @@ it('serves only an authorized document as a private download and rejects missing
   expect((await handler(download('../invalid'))).status).toBe(400);
   mocks.fetch.mockResolvedValueOnce(new Response('123', { headers: { 'Content-Length': '3' } }));
   expect((await handler(download())).status).toBe(502);
-  mocks.from.mockReturnValue({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: null }) }) }) });
+  const missing = { eq: () => missing, maybeSingle: async () => ({ data: null }) };
+  mocks.from.mockReturnValue({ select: () => missing });
   expect((await handler(download())).status).toBe(404);
+});
+
+it('tombstones, deletes, and verifies a private document before confirming deletion', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => name === 'begin_admin_document_delete'
+    ? { data: [{ object_key: 'private-library/documents/roses/file.pdf' }] } : { data: true });
+  mocks.fetch.mockImplementation(async (_url: string, options: { method: string }) =>
+    new Response(null, { status: options.method === 'HEAD' ? 404 : 204 }));
+  const response = await handler(new Request('https://example.test', { method: 'POST',
+    headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete', id }) }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ deleted: true });
+  expect(mocks.fetch.mock.calls.map(([, options]) => options.method)).toEqual(['DELETE', 'HEAD']);
+  expect(mocks.rpc).toHaveBeenLastCalledWith('finish_admin_document_delete', { p_id: id });
+});
+
+it('keeps deletion pending if R2 deletion cannot be verified', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => name === 'begin_admin_document_delete'
+    ? { data: [{ object_key: 'private-library/documents/roses/file.pdf' }] } : { data: true });
+  mocks.fetch.mockResolvedValue(new Response(null, { status: 200 }));
+  const response = await handler(new Request('https://example.test', { method: 'POST',
+    headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete', id }) }));
+  expect(response.status).toBe(502);
+  expect(mocks.rpc.mock.calls.some(([name]) => name === 'finish_admin_document_delete')).toBe(false);
 });

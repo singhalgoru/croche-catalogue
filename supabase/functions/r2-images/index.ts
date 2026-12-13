@@ -105,11 +105,54 @@ Deno.serve(async (request) => {
   const contentType = request.headers.get('Content-Type') ?? '';
 
   if (contentType.includes('application/json')) {
-    let payload: { action?: unknown; paths?: unknown };
+    let payload: { action?: unknown; paths?: unknown; id?: unknown };
     try {
       payload = await request.json();
     } catch {
       return jsonResponse({ error: 'The request body must be valid JSON.' }, 400);
+    }
+    if (payload.action === 'delete-library') {
+      if (typeof payload.id !== 'string' || !IMAGE_ID.test(payload.id)) {
+        return jsonResponse({ error: 'Invalid library image ID.' }, 400);
+      }
+      const privateBucket = Deno.env.get('R2_ORIGINALS_BUCKET');
+      const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
+      if (!privateBucket || privateBucket === Deno.env.get('R2_BUCKET')
+        || privateBucket === Deno.env.get('R2_VIDEO_BUCKET') || !serviceKey) {
+        return jsonResponse({ error: 'Private image storage is not configured.' }, 503);
+      }
+      const { data: rows, error } = await authClient.rpc('begin_admin_image_delete', { p_id: payload.id });
+      if (error || !Array.isArray(rows) || rows.length !== 1) {
+        return jsonResponse({ error: error?.message || 'Image deletion was not reserved.' }, 409);
+      }
+      const asset = rows[0];
+      const match = typeof asset.image_path === 'string' ? R2_PATH.exec(asset.image_path) : null;
+      if (!match || asset.id !== payload.id || typeof asset.uploaded_by !== 'string'
+        || !IMAGE_ID.test(asset.uploaded_by)
+        || !match[1].endsWith(`/${asset.uploaded_by}/${asset.id}`)) {
+        return jsonResponse({ error: 'Stored image details are invalid; deletion was stopped.' }, 500);
+      }
+      const privateEndpoint = r2.endpoint.slice(0, r2.endpoint.lastIndexOf('/') + 1) + privateBucket;
+      const objects = [
+        ...objectKeys(match[1]).map(key => `${r2.endpoint}/${key}`),
+        ...['webp', 'jpg', 'png'].map(ext => `${privateEndpoint}/${asset.uploaded_by}/${asset.id}/original.${ext}`),
+      ];
+      try {
+        for (const url of objects) {
+          const deletion = await r2.client.fetch(url, { method: 'DELETE', signal: AbortSignal.timeout(30_000) });
+          if (!deletion.ok && !(deletion.status === 404 && /<Code>NoSuchKey<\/Code>/.test(await deletion.text()))) {
+            throw new Error(`Image deletion failed (HTTP ${deletion.status}). Retry deletion.`);
+          }
+          const check = await r2.client.fetch(url, { method: 'HEAD', signal: AbortSignal.timeout(30_000) });
+          if (check.status !== 404) throw new Error(`Image deletion could not be verified (HTTP ${check.status}). Retry deletion.`);
+        }
+        const service = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+        const { data: finished, error: finishError } = await service.rpc('finish_admin_image_delete', { p_id: asset.id });
+        if (finishError || finished !== true) throw new Error('Deletion could not be confirmed. Refresh and retry if needed.');
+        return jsonResponse({ deleted: true });
+      } catch (reason) {
+        return jsonResponse({ error: reason instanceof Error ? reason.message : 'Image deletion failed. Retry deletion.' }, 502);
+      }
     }
     if (payload.action === 'asset-sizes') {
       if (!Array.isArray(payload.paths) || payload.paths.length > 10000

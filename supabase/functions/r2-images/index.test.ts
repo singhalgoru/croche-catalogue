@@ -42,6 +42,47 @@ function upload(folder: string) {
   return new Request('https://example.test', { method: 'POST', headers: { Authorization: 'Bearer fixture' }, body: form });
 }
 
+function deleteLibrary() {
+  return new Request('https://example.test', {
+    method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'delete-library', id }),
+  });
+}
+
+it('deletes and verifies all image renditions and private originals before finishing', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => {
+    if (name === 'begin_admin_image_delete') return { data: [{
+      id, uploaded_by: admin, image_path: `r2:products/flowers/${admin}/${id}`,
+    }], error: null };
+    return { data: true, error: null };
+  });
+  mocks.fetch.mockImplementation(async (_url: string, options: { method: string }) =>
+    new Response(null, { status: options.method === 'HEAD' ? 404 : 200 }));
+  expect((await handler(deleteLibrary())).status).toBe(200);
+  expect(mocks.fetch.mock.calls.filter(([, options]) => options.method === 'DELETE')).toHaveLength(7);
+  expect(mocks.fetch.mock.calls.filter(([, options]) => options.method === 'HEAD')).toHaveLength(7);
+  expect(mocks.rpc).toHaveBeenCalledWith('finish_admin_image_delete', { p_id: id });
+});
+
+it('retains the deletion tombstone when object verification fails', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => name === 'begin_admin_image_delete'
+    ? { data: [{ id, uploaded_by: admin, image_path: `r2:products/flowers/${admin}/${id}` }], error: null }
+    : { data: true, error: null });
+  mocks.fetch.mockImplementation(async () => new Response(null, { status: 200 }));
+  const response = await handler(deleteLibrary());
+  expect(response.status).toBe(502);
+  expect((await response.json()).error).toContain('could not be verified');
+  expect(mocks.rpc).not.toHaveBeenCalledWith('finish_admin_image_delete', expect.anything());
+});
+
+it('does not touch storage when an image is in use', async () => {
+  mocks.rpc.mockImplementation(async (name: string) => name === 'begin_admin_image_delete'
+    ? { data: null, error: { message: 'This image is still in use.' } } : { data: true, error: null });
+  const response = await handler(deleteLibrary());
+  expect(response.status).toBe(409);
+  expect(mocks.fetch).not.toHaveBeenCalled();
+});
+
 it('registers a single library asset after storing all four renditions under its folder', async () => {
   const insert = vi.fn().mockResolvedValue({ error: null });
   mocks.from.mockReturnValue({ insert });

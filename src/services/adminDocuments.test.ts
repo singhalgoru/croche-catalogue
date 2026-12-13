@@ -28,5 +28,5 @@ it('does not upload when folder validation fails and surfaces unconfirmed upload
 it('rejects incomplete private downloads instead of presenting them as valid documents', async () => {
   mocks.invoke.mockResolvedValue({ data: new Blob(['short']), error: null });
   await expect(downloadAdminDocument({ id: 'one', folder: 'roses', filename: 'guide.pdf',
-    media_type: 'application/pdf', size_bytes: 10 })).rejects.toThrow('incomplete');
+    media_type: 'application/pdf', size_bytes: 10, status: 'available' })).rejects.toThrow('incomplete');
 });

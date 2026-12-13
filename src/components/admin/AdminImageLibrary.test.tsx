@@ -3,8 +3,9 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AdminImageLibrary from './AdminImageLibrary';
 import { mockNativeDialog } from './dialogTestSupport';
 
-const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn(), sizes: vi.fn() }));
-const docs = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), download: vi.fn(), validate: vi.fn() }));
+const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn(), sizes: vi.fn(), remove: vi.fn() }));
+const docs = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), download: vi.fn(), remove: vi.fn(), validate: vi.fn() }));
+const videos = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), preview: vi.fn(), discard: vi.fn() }));
 vi.mock('../../services/adminImageAssets', () => ({
   LEGACY_ASSET_FOLDER: '__existing_product_images__',
   listAdminImageAssets: mocks.list,
@@ -12,12 +13,17 @@ vi.mock('../../services/adminImageAssets', () => ({
   getAdminImageUsage: mocks.usage,
   getAdminImageSizes: mocks.sizes,
   organizeAdminImageAssets: mocks.organize,
+  deleteAdminImageAsset: mocks.remove,
 }));
 vi.mock('../../services/adminDocuments', () => ({
   PDF_TYPE: 'application/pdf',
   DOCX_TYPE: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
   listAdminDocuments: docs.list, uploadAdminDocument: docs.upload,
-  downloadAdminDocument: docs.download, validateDocument: docs.validate,
+  downloadAdminDocument: docs.download, deleteAdminDocument: docs.remove, validateDocument: docs.validate,
+}));
+vi.mock('../../services/productVideos', () => ({
+  listLibraryVideos: videos.list, uploadLibraryVideo: videos.upload, previewProductVideo: videos.preview,
+  discardLibraryVideoDraft: videos.discard, validateMusicFile: vi.fn(), validateVideoFile: vi.fn(),
 }));
 
 let restoreDialog: () => void;
@@ -25,15 +31,48 @@ beforeEach(() => {
   restoreDialog = mockNativeDialog();
   mocks.sizes.mockResolvedValue([]);
   docs.list.mockResolvedValue([]);
+  videos.list.mockResolvedValue([]);
 });
 afterEach(() => { cleanup(); restoreDialog(); vi.clearAllMocks(); });
+
+it('confirms image deletion and reports blocked references', async () => {
+  mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
+    image_path: 'one', image_url: 'https://example.test/one.webp' }]);
+  mocks.remove.mockRejectedValueOnce(new Error('This image is still in use.'));
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete rose.jpg' }));
+  expect(mocks.remove).not.toHaveBeenCalled();
+  expect(screen.getByText(/External uses cannot be detected/)).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete image' }));
+  expect(await screen.findByRole('alert')).toHaveProperty('textContent', 'This image is still in use.');
+  expect(mocks.remove).toHaveBeenCalledWith('1');
+});
+
+it('filters and previews videos and requests deletion only after confirmation', async () => {
+  mocks.list.mockResolvedValue([]);
+  videos.list.mockResolvedValue([{ job_id: 'v1', folder: 'roses', filename: 'making.mp4',
+    product_video_jobs: { id: 'v1', status: 'review', error: null } }]);
+  videos.preview.mockResolvedValue({ videoUrl: 'https://example.test/video', posterUrl: 'https://example.test/poster' });
+  videos.discard.mockResolvedValue({ discarded: true });
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  fireEvent.change(screen.getByLabelText('Asset type'), { target: { value: 'videos' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Preview making.mp4' }));
+  expect(await screen.findByRole('dialog', { name: 'Video preview: making.mp4' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Close Video preview: making.mp4' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete making.mp4' }));
+  expect(videos.discard).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
+  await waitFor(() => expect(videos.discard).toHaveBeenCalledWith('v1'));
+});
 
 it('browses and filters private documents alongside images and downloads them', async () => {
   mocks.list.mockResolvedValue([{ id: '1', folder: 'roses', filename: 'rose.jpg',
     image_path: 'one', image_url: 'https://example.test/one.webp' }]);
   docs.list.mockResolvedValue([
-    { id: 'a', folder: 'roses', filename: 'guide.pdf', media_type: 'application/pdf', size_bytes: 1024 },
-    { id: 'b', folder: 'roses', filename: 'notes.docx', media_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size_bytes: 2048 },
+    { id: 'a', folder: 'roses', filename: 'guide.pdf', media_type: 'application/pdf', size_bytes: 1024, status: 'available' },
+    { id: 'b', folder: 'roses', filename: 'notes.docx', media_type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', size_bytes: 2048, status: 'available' },
   ]);
   render(<AdminImageLibrary />);
   expect(await screen.findByText('3.0 KiB registered document storage')).toBeTruthy();

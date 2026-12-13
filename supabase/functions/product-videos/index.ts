@@ -192,7 +192,8 @@ Deno.serve(async (request) => {
     const secretAccessKey = Deno.env.get('R2_SECRET_ACCESS_KEY');
     const serviceKey = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY');
     const publicUrl = (Deno.env.get('R2_VIDEO_PUBLIC_URL') || Deno.env.get('R2_PUBLIC_URL'))?.replace(/\/+$/, '');
-    if (!account || !bucket || !publicBucket || bucket === publicBucket || !accessKeyId || !secretAccessKey || !serviceKey || !publicUrl) {
+    if (!account || !bucket || !publicBucket || !legacyBucket || bucket === publicBucket || bucket === legacyBucket
+      || !accessKeyId || !secretAccessKey || !serviceKey || !publicUrl) {
       return json({ error: 'Private video storage is not configured.' }, 503);
     }
     const service = createClient(Deno.env.get('SUPABASE_URL')!, serviceKey, { auth: { persistSession: false } });
@@ -224,8 +225,13 @@ Deno.serve(async (request) => {
       if (error) throw error;
       if (data?.status === 'discarding') await cleanup(id);
     };
-    if (body.action === 'prepare') {
-      if (!uuid.test(body.productId) || body.type !== 'video/mp4' || !Number.isSafeInteger(body.size) ||
+    if (body.action === 'prepare' || body.action === 'prepare-library') {
+      const library = body.action === 'prepare-library';
+      if ((!library && !uuid.test(body.productId)) || (library &&
+        (typeof body.folder !== 'string' || body.folder.length > 240 ||
+          !/^[a-z0-9][a-z0-9_-]{0,59}(\/[a-z0-9][a-z0-9_-]{0,59})*$/.test(body.folder) ||
+          typeof body.filename !== 'string' || !body.filename.trim() || body.filename.length > 255)) ||
+        body.type !== 'video/mp4' || !Number.isSafeInteger(body.size) ||
         body.size < 1 || body.size > MAX_VIDEO_SOURCE_BYTES) {
         return json({ error: 'Choose an MP4 video no larger than 500 MB. Clips must still be 1–60 seconds.' }, 400);
       }
@@ -237,13 +243,54 @@ Deno.serve(async (request) => {
         ![undefined, 'mix', 'replace'].includes(music.mode) || music.rightsConfirmed !== true)) {
         return json({ error: 'Choose MP3, M4A or WAV music up to 20 MB and confirm permission to use it.' }, 400);
       }
-      const jobId = await rpc(brand ? 'reserve_product_video_with_brand_music'
+      const jobId = library ? await rpc('reserve_library_video', {
+        p_folder: body.folder, p_filename: body.filename, p_bytes: body.size,
+        p_music_source: brand ? 'brand' : null,
+        p_music_bytes: music && !brand ? music.size : null,
+        p_music_type: music && !brand ? music.type : null,
+        p_music_rights: music && !brand ? music.rightsConfirmed : false,
+      }) : await rpc(brand ? 'reserve_product_video_with_brand_music'
         : music ? 'reserve_product_video_with_music' : 'reserve_product_video',
         { p_product_id: body.productId, p_bytes: body.size, ...(music && !brand ? {
           p_music_bytes: music.size, p_music_type: music.type, p_music_mode: 'replace',
           p_music_rights: music.rightsConfirmed,
         } : {}) });
       return json({ jobId });
+    }
+    if (body.action === 'attach-library') {
+      if (typeof body.jobId !== 'string' || !uuid.test(body.jobId) ||
+        typeof body.productId !== 'string' || !uuid.test(body.productId)) {
+        return json({ error: 'Invalid library video selection.' }, 400);
+      }
+      const [job] = await rpc('begin_library_video_attachment', {
+        p_job_id: body.jobId, p_product_id: body.productId,
+      });
+      if (!job || !uuid.test(job.id) || !uuid.test(job.lease)) throw new Error('Video attachment reservation was not confirmed.');
+      const finish = (error?: string) => serviceRpc('finish_library_video_attachment', {
+        p_job_id: job.id, p_lease: job.lease, p_error: error ?? null,
+      });
+      try {
+        for (const [file, type] of [['video.mp4', 'video/mp4'], ['poster.webp', 'image/webp']]) {
+          const response = await r2.fetch(`${privateEndpoint}/making-videos/${job.id}/${file}`, {
+            method: 'PUT', signal: AbortSignal.timeout(30_000),
+            headers: { 'x-amz-copy-source': `/${bucket}/making-videos/${body.jobId}/${file}`,
+              'x-amz-metadata-directive': 'REPLACE', 'Content-Type': type, 'Cache-Control': 'private, no-store' },
+          });
+          const result = await response.text();
+          if (!response.ok || /<Error(?:\s|>)/.test(result) || !result.includes('<CopyObjectResult')) {
+            throw new Error(`Private video copy failed (HTTP ${response.status}). Discard the product draft and retry.`);
+          }
+        }
+        if (!await finish()) {
+          await cleanupIfDiscarded(job.id);
+          throw new Error('Video attachment was cancelled. Reload the product status.');
+        }
+        return json({ attached: true, jobId: job.id });
+      } catch (error) {
+        await finish(errorMessage(error));
+        await cleanupIfDiscarded(job.id);
+        throw error;
+      }
     }
     if (body.action === 'start') {
       if (binary || !uuid.test(body.jobId)) return json({ error: 'Invalid video upload.' }, 400);
@@ -381,6 +428,13 @@ Deno.serve(async (request) => {
       if (!uuid.test(body.productId)) return json({ error: 'Invalid product ID.' }, 400);
       const [job] = await rpc('discard_product_video', { p_product_id: body.productId });
       if (!job) return json({ discarded: true });
+      const discarded = await cleanup(job.id);
+      return json({ discarded, pending: !discarded });
+    }
+    if (body.action === 'discard-library') {
+      if (typeof body.jobId !== 'string' || !uuid.test(body.jobId)) return json({ error: 'Invalid video draft ID.' }, 400);
+      const [job] = await rpc('discard_library_video_draft', { p_job_id: body.jobId });
+      if (!job) throw new Error('Library draft discard was not confirmed.');
       const discarded = await cleanup(job.id);
       return json({ discarded, pending: !discarded });
     }

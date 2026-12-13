@@ -12,6 +12,7 @@ export interface AdminDocumentAsset {
   filename: string;
   media_type: typeof PDF_TYPE | typeof DOCX_TYPE;
   size_bytes: number;
+  status: 'available' | 'deleting';
 }
 
 async function client() {
@@ -25,19 +26,28 @@ export async function listAdminDocuments(): Promise<AdminDocumentAsset[]> {
   const documents: AdminDocumentAsset[] = [];
   for (let offset = 0; ; offset += 500) {
     const { data, error } = await db.from('admin_document_assets')
-      .select('id,folder,filename,media_type,size_bytes')
+      .select('id,folder,filename,media_type,size_bytes,status').neq('status', 'deleted')
       .order('created_at', { ascending: false }).order('id').range(offset, offset + 499);
     if (error) throw new Error(`Unable to load private documents: ${error.message}`);
     if (!Array.isArray(data) || data.some(item => !item || typeof item.id !== 'string'
       || typeof item.folder !== 'string' || !isValidAssetFolder(item.folder)
       || typeof item.filename !== 'string' || !item.filename
       || ![PDF_TYPE, DOCX_TYPE].includes(item.media_type)
+      || !['available', 'deleting'].includes(item.status)
       || !Number.isSafeInteger(item.size_bytes) || item.size_bytes < 1 || item.size_bytes > MAX_DOCUMENT_BYTES)) {
       throw new Error('Private documents returned an invalid response.');
     }
     documents.push(...data);
     if (data.length < 500) return documents;
   }
+}
+
+export async function deleteAdminDocument(id: string): Promise<void> {
+  const { data, error } = await (await client()).functions.invoke('admin-documents', {
+    body: { action: 'delete', id },
+  });
+  if (error) throw new Error(await getImageStorageErrorMessage(error));
+  if (data?.deleted !== true) throw new Error('Document deletion was not confirmed. Refresh the library before retrying.');
 }
 
 export function validateDocument(file: File) {

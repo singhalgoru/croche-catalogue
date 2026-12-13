@@ -11,6 +11,7 @@ test('browses nested folders and selects multiple local images on desktop and mo
   let folders: Array<{ image_path: string; folder: string }> = [];
   await installMockSupabase(page);
   await page.route('**/rest/v1/admin_document_assets*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_video_assets*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/admin_image_assets*', route => route.fulfill({ json: [{
     id, folder: `flowers/${nestedFolder}`,
     filename: 'red-rose.webp', image_path: imagePath,
@@ -122,8 +123,9 @@ test('browses nested folders and selects multiple local images on desktop and mo
 });
 
 test('uploads and filters private documents in nested folders', async ({ page }) => {
-  const documents: Array<{ id: string; folder: string; filename: string; media_type: string; size_bytes: number }> = [];
+  const documents: Array<{ id: string; folder: string; filename: string; media_type: string; size_bytes: number; status: string }> = [];
   await installMockSupabase(page);
+  await page.route('**/rest/v1/admin_video_assets*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/admin_image_assets*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/admin_image_folders*', route => route.fulfill({ json: [] }));
   await page.route('**/rest/v1/admin_document_assets*', route => route.fulfill({ json: documents }));
@@ -132,13 +134,14 @@ test('uploads and filters private documents in nested folders', async ({ page })
     if (request.headers()['content-type']?.startsWith('multipart/form-data')) {
       expect(request.postData()).toContain('flowers/roses');
       documents.push({ id: '11111111-1111-4111-8111-111111111111', folder: 'flowers/roses',
-        filename: 'guide.pdf', media_type: 'application/pdf', size_bytes: 8 });
+        filename: 'guide.pdf', media_type: 'application/pdf', size_bytes: 8, status: 'available' });
       await route.fulfill({ json: { uploaded: true, id: documents[0].id } });
     } else {
       expect(request.postDataJSON()).toEqual({ action: 'download', id: documents[0].id });
       await route.fulfill({ contentType: 'application/octet-stream', body: '%PDF-1.7' });
     }
   });
+
   await page.goto('./#admin');
   await page.getByLabel('Email').fill('admin@luvia.test');
   await page.getByLabel('Password').fill('test-password');
@@ -157,5 +160,36 @@ test('uploads and filters private documents in nested folders', async ({ page })
   const download = page.waitForEvent('download');
   await page.getByRole('button', { name: 'Download guide.pdf' }).click();
   expect((await download).suggestedFilename()).toBe('guide.pdf');
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
+test('filters private videos by folder and opens the processed preview', async ({ page }) => {
+  const id = '11111111-1111-4111-8111-111111111111';
+  await installMockSupabase(page);
+  await page.route('**/rest/v1/admin_image_assets*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_image_folders*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_document_assets*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_video_assets*', route => route.fulfill({ json: [{
+    job_id: id, folder: 'roses/making', filename: 'making.mp4',
+    product_video_jobs: { id, status: 'review', error: null, updated_at: new Date().toISOString(), original_deleted_at: null },
+  }] }));
+  await page.route('**/functions/v1/product-videos', route => route.fulfill({ json: {
+    videoUrl: 'https://account.r2.cloudflarestorage.com/private/video.mp4?signature=fixture',
+    posterUrl: 'https://account.r2.cloudflarestorage.com/private/poster.webp?signature=fixture',
+    durationSeconds: 10, videoBytes: 500, width: 720, height: 480, expiresAt: '2026-12-14T00:00:00Z',
+  } }));
+  await page.goto('./#admin');
+  await page.getByLabel('Email').fill('admin@luvia.test');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await goToAdminSection(page, 'Asset library');
+  await page.getByRole('button', { name: 'Open folder roses' }).click();
+  await page.getByRole('button', { name: 'Open folder making' }).click();
+  await page.getByLabel('Asset type').selectOption('images');
+  await expect(page.getByText('making.mp4 — review')).not.toBeVisible();
+  await page.getByLabel('Asset type').selectOption('videos');
+  await expect(page.getByText('making.mp4 — review')).toBeVisible();
+  await page.getByRole('button', { name: 'Preview making.mp4' }).click();
+  await expect(page.getByRole('dialog', { name: 'Video preview: making.mp4' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

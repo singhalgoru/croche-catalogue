@@ -22,7 +22,7 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
     );
     return () => { active = false; };
   }, []);
-  const selectableAssets = assets.filter(asset => !asset.id.startsWith('existing:'));
+  const selectableAssets = assets.filter(asset => !asset.id.startsWith('existing:') && asset.status !== 'deleting');
   const folders = childAssetFolders(selectableAssets, folder);
   const toggle = (asset: AdminImageAsset) => {
     setSelected(current => {
@@ -37,7 +37,7 @@ export default function ImageAssetPicker({ maxSelection, onSelect, onClose }: {
     <div className="space-y-4 p-4">
       {loading && <p role="status">Loading images…</p>}
       {error && <p role="alert" className="text-red-700">{error}</p>}
-      {assets.length !== selectableAssets.length && <p className="text-sm text-cocoa/75">
+      {assets.some(asset => asset.id.startsWith('existing:')) && <p className="text-sm text-cocoa/75">
         Existing product images are not available for reuse yet.
       </p>}
       {folder && <button type="button" onClick={() => setFolder('')}

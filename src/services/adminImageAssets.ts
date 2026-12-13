@@ -12,6 +12,7 @@ export interface AdminImageAsset {
   filename: string;
   image_path: string;
   image_url: string;
+  status?: 'available' | 'deleting';
 }
 
 export interface AdminImageSize {
@@ -94,21 +95,32 @@ export async function getAdminImageUsage(asset: AdminImageAsset): Promise<Array<
   return data;
 }
 
+export async function deleteAdminImageAsset(id: string): Promise<void> {
+  const client = await loadSupabase();
+  if (!client) throw new Error('Supabase is not configured.');
+  const { data, error } = await client.functions.invoke('r2-images', { body: { action: 'delete-library', id } });
+  if (error) throw new Error(await getImageStorageErrorMessage(error));
+  if (data?.deleted !== true) throw new Error(data?.error || 'Image deletion was not confirmed. Refresh and retry.');
+}
+
 export async function listAdminImageAssets(): Promise<AdminImageAsset[]> {
   const client = await loadSupabase();
   if (!client) throw new Error('Supabase is not configured.');
   const assets: AdminImageAsset[] = [];
+  const seen = new Set<string>();
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await client.from('admin_image_assets')
-      .select('id,folder,filename,image_path,image_url')
+      .select('id,folder,filename,image_path,image_url,status')
       .order('created_at', { ascending: false }).order('id')
       .range(offset, offset + PAGE_SIZE - 1);
     if (error) throw new Error(`Unable to load the image library: ${error.message}`);
-    const page = data as AdminImageAsset[];
-    assets.push(...page);
+    const page = data as Array<Omit<AdminImageAsset, 'status'> & { status: 'available' | 'deleting' | 'deleted' }>;
+    for (const asset of page) {
+      seen.add(asset.image_path);
+      if (asset.status !== 'deleted') assets.push({ ...asset, status: asset.status });
+    }
     if (page.length < PAGE_SIZE) break;
   }
-  const seen = new Set(assets.map(asset => asset.image_path));
   for (let offset = 0; ; offset += PAGE_SIZE) {
     const { data, error } = await client.from('products')
       .select('name,image_path,image_url,product_variants(name,image_path,image_url,sort_order,product_variant_images(image_path,image_url,sort_order))')

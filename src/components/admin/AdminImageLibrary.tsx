@@ -1,10 +1,12 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import AdminDialog from './AdminDialog';
-import { getAdminImageSizes, getAdminImageUsage, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset, type AdminImageSize } from '../../services/adminImageAssets';
+import { deleteAdminImageAsset, getAdminImageSizes, getAdminImageUsage, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset, type AdminImageSize } from '../../services/adminImageAssets';
 import { assetFolderLabel, childAssetFolders, folderImageStorage, formatImageStorage, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
 import { getProductCardSrcSet, getProductImageUrl, normalizeProductImageUrl } from '../../utils/productImageUrl';
 import { MAX_PRODUCT_IMAGE_SOURCE_SIZE } from '../../utils/imageUploadLimits';
-import { DOCX_TYPE, PDF_TYPE, downloadAdminDocument, listAdminDocuments, uploadAdminDocument, validateDocument, type AdminDocumentAsset } from '../../services/adminDocuments';
+import { DOCX_TYPE, PDF_TYPE, deleteAdminDocument, downloadAdminDocument, listAdminDocuments, uploadAdminDocument, validateDocument, type AdminDocumentAsset } from '../../services/adminDocuments';
+import { discardLibraryVideoDraft, listLibraryVideos, previewProductVideo, uploadLibraryVideo, validateMusicFile, validateVideoFile,
+  type LibraryVideo, type VideoPreview, type VideoUploadProgress } from '../../services/productVideos';
 
 export default function AdminImageLibrary() {
   const [assets, setAssets] = useState<AdminImageAsset[]>([]);
@@ -15,7 +17,21 @@ export default function AdminImageLibrary() {
   const [documentFiles, setDocumentFiles] = useState<File[]>([]);
   const [documentInputKey, setDocumentInputKey] = useState(0);
   const [documentBusy, setDocumentBusy] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'images' | 'pdf' | 'docx'>('all');
+  const [documentToDelete, setDocumentToDelete] = useState<AdminDocumentAsset | null>(null);
+  const [filter, setFilter] = useState<'all' | 'images' | 'videos' | 'pdf' | 'docx'>('all');
+  const [videos, setVideos] = useState<LibraryVideo[]>([]);
+  const [videoLoading, setVideoLoading] = useState(true);
+  const [videoError, setVideoError] = useState('');
+  const [videoMessage, setVideoMessage] = useState('');
+  const [videoBusy, setVideoBusy] = useState(false);
+  const [videoFile, setVideoFile] = useState<File | null>(null);
+  const [videoInputKey, setVideoInputKey] = useState(0);
+  const [videoMusic, setVideoMusic] = useState<'brand' | 'none' | 'custom'>('brand');
+  const [musicFile, setMusicFile] = useState<File | null>(null);
+  const [musicRights, setMusicRights] = useState(false);
+  const [videoProgress, setVideoProgress] = useState<VideoUploadProgress | null>(null);
+  const [videoPreview, setVideoPreview] = useState<{ asset: LibraryVideo; preview: VideoPreview } | null>(null);
+  const [videoToDelete, setVideoToDelete] = useState<LibraryVideo | null>(null);
   const [folder, setFolder] = useState('');
   const [selectedFolder, setSelectedFolder] = useState('');
   const [files, setFiles] = useState<File[]>([]);
@@ -32,6 +48,7 @@ export default function AdminImageLibrary() {
   } | null>(null);
   const [checkingUsage, setCheckingUsage] = useState(false);
   const [preview, setPreview] = useState<AdminImageAsset | null>(null);
+  const [imageToDelete, setImageToDelete] = useState<AdminImageAsset | null>(null);
   const [previewError, setPreviewError] = useState(false);
   const [selectedPaths, setSelectedPaths] = useState<string[]>([]);
   const [destination, setDestination] = useState('');
@@ -76,6 +93,21 @@ export default function AdminImageLibrary() {
       reason => { if (active) { setDocumentError(reason instanceof Error ? reason.message : 'Unable to load private documents.'); setDocumentsLoading(false); } },
     );
     return () => { active = false; };
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    const refreshVideos = async () => {
+      try {
+        const data = await listLibraryVideos();
+        if (active) { setVideos(data); setVideoLoading(false); }
+      } catch (reason) {
+        if (active) { setVideoError(reason instanceof Error ? reason.message : 'Unable to load videos.'); setVideoLoading(false); }
+      }
+    };
+    void refreshVideos();
+    const timer = window.setInterval(() => void refreshVideos(), 10000);
+    return () => { active = false; window.clearInterval(timer); };
   }, []);
 
   useEffect(() => {
@@ -148,7 +180,72 @@ export default function AdminImageLibrary() {
     catch (reason) { setDocumentError(reason instanceof Error ? reason.message : 'Unable to download the document.'); }
     finally { setDocumentBusy(false); }
   };
-  const folders = childAssetFolders([...assets, ...documents], selectedFolder);
+  const deleteDocument = async (asset: AdminDocumentAsset) => {
+    setDocumentError(''); setDocumentMessage(''); setDocumentBusy(true);
+    try {
+      await deleteAdminDocument(asset.id);
+      setDocumentMessage('Private document deleted.');
+      setDocuments(await listAdminDocuments());
+    } catch (reason) {
+      setDocumentError(reason instanceof Error ? reason.message : 'Unable to delete the document.');
+      try { setDocuments(await listAdminDocuments()); }
+      catch (refreshError) {
+        setDocumentError(current => `${current} ${refreshError instanceof Error ? refreshError.message : 'Unable to refresh documents.'}`.trim());
+      }
+    } finally { setDocumentBusy(false); }
+  };
+  const uploadVideo = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!videoFile) { setVideoError('Choose an MP4 video.'); return; }
+    if (videoMusic === 'custom' && (!musicFile || !musicRights)) {
+      setVideoError('Choose your music file and confirm permission.'); return;
+    }
+    setVideoBusy(true); setVideoError(''); setVideoMessage('');
+    try {
+      await uploadLibraryVideo(folder, videoFile, videoMusic === 'brand' ? { source: 'brand' }
+        : videoMusic === 'custom' && musicFile ? { file: musicFile, rightsConfirmed: musicRights } : undefined,
+      setVideoProgress);
+      setSelectedFolder(folder);
+      setVideoMessage('Video uploaded privately and queued for processing.');
+    } catch (reason) {
+      setVideoError(reason instanceof Error ? reason.message : 'Video upload failed. Check the library before retrying.');
+    } finally {
+      setVideoFile(null); setVideoInputKey(value => value + 1); setVideoProgress(null);
+      try { setVideos(await listLibraryVideos()); }
+      catch (reason) { setVideoError(current => `${current} ${reason instanceof Error ? reason.message : 'Unable to refresh videos.'}`.trim()); }
+      setVideoBusy(false);
+    }
+  };
+  const showVideoPreview = async (asset: LibraryVideo) => {
+    setVideoBusy(true); setVideoError('');
+    try { setVideoPreview({ asset, preview: await previewProductVideo(asset.job_id) }); }
+    catch (reason) { setVideoError(reason instanceof Error ? reason.message : 'Unable to preview video.'); }
+    finally { setVideoBusy(false); }
+  };
+  const discardVideoDraft = async (asset: LibraryVideo) => {
+    setVideoBusy(true); setVideoError(''); setVideoMessage('');
+    try {
+      const result = await discardLibraryVideoDraft(asset.job_id);
+      setVideoMessage(result.discarded ? 'Library video deleted.' : 'Deletion requested; cleanup is still pending.');
+      setVideos(await listLibraryVideos());
+    } catch (reason) { setVideoError(reason instanceof Error ? reason.message : 'Unable to discard upload.'); }
+    finally { setVideoBusy(false); }
+  };
+  const deleteImage = async (asset: AdminImageAsset) => {
+    setBusy(true); setError(''); setMessage('');
+    try {
+      await deleteAdminImageAsset(asset.id);
+      setSelectedPaths(current => current.filter(path => path !== asset.image_path));
+      setMessage('Library image deleted.');
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Unable to delete the image.');
+    } finally {
+      try { await refresh(); }
+      catch (reason) { setError(current => `${current} ${reason instanceof Error ? reason.message : 'Unable to refresh the library.'}`.trim()); }
+      setBusy(false);
+    }
+  };
+  const folders = childAssetFolders([...assets, ...documents, ...videos], selectedFolder);
   const checkUsage = async (asset: AdminImageAsset) => {
     setCheckingUsage(true);
     setError('');
@@ -201,6 +298,7 @@ export default function AdminImageLibrary() {
         {folders.map(name => {
           const imageCount = assets.filter(asset => asset.folder === name || asset.folder.startsWith(`${name}/`)).length;
           const folderDocuments = documents.filter(asset => asset.folder === name || asset.folder.startsWith(`${name}/`));
+          const videoCount = videos.filter(asset => asset.folder === name || asset.folder.startsWith(`${name}/`)).length;
           const storage = imageCount ? sizes && folderImageStorage(assets, sizes, name) : { bytes: 0, incomplete: 0 };
           return <button key={name} type="button" disabled={busy || organizing}
           onClick={() => navigateFolder(name)} aria-label={`Open folder ${assetFolderLabel(name)}`}
@@ -210,7 +308,7 @@ export default function AdminImageLibrary() {
             <path d="M3 5a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v10a3 3 0 0 1-3 3H6a3 3 0 0 1-3-3V5Z" />
           </svg>
           <span className="block break-words font-semibold text-cocoa">{assetFolderLabel(name)}</span>
-          <span className="text-xs text-cocoa/70">{imageCount} images{folderDocuments.length > 0 && `, ${folderDocuments.length} documents`}</span>
+          <span className="text-xs text-cocoa/70">{imageCount} images{videoCount > 0 && `, ${videoCount} videos`}{folderDocuments.length > 0 && `, ${folderDocuments.length} documents`}</span>
           <span id={`folder-storage-${name}`} className="mt-1 block text-xs text-cocoa/70">
             {sizeError ? 'Storage unavailable' : !storage ? 'Calculating storage…'
               : storage.bytes === null ? 'Storage unavailable'
@@ -220,7 +318,7 @@ export default function AdminImageLibrary() {
             {formatImageStorage(folderDocuments.reduce((sum, item) => sum + item.size_bytes, 0))} registered document storage
           </span>}
         </button>; })}
-      </div> : !selectedFolder && !error && !documentsLoading && !documentError && <p className="text-sm text-cocoa/70">No folders yet. Upload assets to create one.</p>}
+      </div> : !selectedFolder && !error && !documentsLoading && !documentError && !videoLoading && !videoError && <p className="text-sm text-cocoa/70">No folders yet. Upload assets to create one.</p>}
       {sizeError && <p role="alert" className="mt-2 text-sm text-red-700">{sizeError}</p>}
       {!!folders.length && <p className="mt-2 text-xs text-cocoa/70">Folder storage is a snapshot of listed images and their stored copies, including nested folders and private originals. Unknown sizes and unlisted objects are not included.</p>}
     </div>}
@@ -228,10 +326,11 @@ export default function AdminImageLibrary() {
       <label className="block text-sm font-semibold">Asset type
         <select value={filter} onChange={event => {
           const value = event.target.value;
-          if (value === 'all' || value === 'images' || value === 'pdf' || value === 'docx') setFilter(value);
+          if (value === 'all' || value === 'images' || value === 'videos' || value === 'pdf' || value === 'docx') setFilter(value);
         }} className="ml-2 rounded-lg border border-cocoa/30 px-2 py-1">
           <option value="all">All assets</option>
           <option value="images">Images</option>
+          <option value="videos">Videos</option>
           <option value="pdf">PDF documents</option>
           <option value="docx">DOCX documents</option>
         </select>
@@ -248,7 +347,7 @@ export default function AdminImageLibrary() {
             <label className="flex min-h-11 items-center gap-2 text-xs">
               <input type="checkbox" aria-label={`Select ${asset.filename} for organization`}
                 checked={selectedPaths.includes(asset.image_path)}
-                disabled={busy || organizing || (!selectedPaths.includes(asset.image_path) && selectedPaths.length >= 100)}
+                disabled={busy || organizing || asset.status === 'deleting' || (!selectedPaths.includes(asset.image_path) && selectedPaths.length >= 100)}
                 onChange={event => setSelectedPaths(current => event.target.checked
                   ? [...current, asset.image_path] : current.filter(path => path !== asset.image_path))} />
               Select
@@ -258,18 +357,47 @@ export default function AdminImageLibrary() {
             <button type="button" disabled={checkingUsage} onClick={() => void checkUsage(asset)}
               aria-label={`Check usage of ${asset.filename}`}
               className="min-h-11 text-xs font-semibold text-cocoa underline disabled:opacity-50">Check usage</button>
+            {!asset.id.startsWith('existing:') && <button type="button" disabled={busy || organizing}
+              onClick={() => setImageToDelete(asset)} aria-label={`Delete ${asset.filename}`}
+              className="ml-3 min-h-11 text-xs font-semibold text-red-700 underline disabled:opacity-50">
+              {asset.status === 'deleting' ? 'Retry deletion' : 'Delete'}
+            </button>}
           </figure>)}
       </div>
       </>}
-      {filter !== 'images' && <>
+      {(filter === 'all' || filter === 'videos') && <>
+        <h3 className="font-semibold text-cocoa">Private videos</h3>
+        {videoLoading ? <p role="status">Loading videos…</p> : <ul className="space-y-2">
+          {videos.filter(asset => asset.folder === selectedFolder).map(asset => <li key={asset.job_id}
+            className="flex flex-wrap items-center gap-3 rounded-lg border border-cocoa/20 p-3">
+            <span className="break-all text-sm">{asset.filename} — {asset.product_video_jobs.status}</span>
+            {asset.product_video_jobs.error && <span className="text-sm text-red-700">{asset.product_video_jobs.error}</span>}
+            {asset.product_video_jobs.status === 'review' && <button type="button" disabled={videoBusy}
+              onClick={() => void showVideoPreview(asset)} className="min-h-11 text-sm font-semibold text-cocoa underline">
+              Preview {asset.filename}
+            </button>}
+            {['uploading', 'receiving', 'queued', 'processing', 'review', 'failed', 'discarding'].includes(asset.product_video_jobs.status)
+              && <button type="button" disabled={videoBusy} onClick={() => setVideoToDelete(asset)}
+                className="min-h-11 text-sm font-semibold text-red-700 underline">
+                {asset.product_video_jobs.status === 'discarding' ? 'Retry deletion of' : 'Delete'} {asset.filename}
+              </button>}
+          </li>)}
+        </ul>}
+      </>}
+      {(filter === 'all' || filter === 'pdf' || filter === 'docx') && <>
         <h3 className="font-semibold text-cocoa">Private documents</h3>
         {documentsLoading ? <p role="status">Loading private documents…</p> : <ul className="space-y-2">
           {documents.filter(asset => asset.folder === selectedFolder
             && (filter === 'all' || asset.media_type === (filter === 'pdf' ? PDF_TYPE : DOCX_TYPE)))
             .map(asset => <li key={asset.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-cocoa/20 p-3">
               <span className="break-all text-sm">{asset.filename} ({formatImageStorage(asset.size_bytes)})</span>
-              <button type="button" disabled={documentBusy} onClick={() => void downloadDocument(asset)}
+              {asset.status === 'deleting' && <span className="text-sm">Deletion pending</span>}
+              <button type="button" disabled={documentBusy || asset.status !== 'available'} onClick={() => void downloadDocument(asset)}
                 aria-label={`Download ${asset.filename}`} className="min-h-11 text-sm font-semibold text-cocoa underline disabled:opacity-50">Download</button>
+              <button type="button" disabled={documentBusy} onClick={() => setDocumentToDelete(asset)}
+                aria-label={`Delete ${asset.filename}`} className="min-h-11 text-sm font-semibold text-red-700 underline disabled:opacity-50">
+                {asset.status === 'deleting' ? 'Retry deletion' : 'Delete'}
+              </button>
             </li>)}
         </ul>}
       </>}
@@ -331,6 +459,54 @@ export default function AdminImageLibrary() {
         {busy ? 'Uploading…' : `Upload ${files.length || ''} images`}
       </button>
     </form>
+    <form onSubmit={event => void uploadVideo(event)} className="space-y-3 rounded-xl border border-cocoa/20 p-3">
+      <h3 className="font-semibold text-cocoa">Upload private video</h3>
+      <p className="text-sm text-cocoa/75">MP4 up to 500 MB and 60 seconds. Processing removes source audio and adds the Luvia watermark. Videos stay private until published on a product. Video folders are organizational; storage keys do not change.</p>
+      <label className="block text-sm font-semibold">Video folder
+        <input required value={folder} onChange={event => setFolder(event.target.value)} maxLength={240}
+          pattern="[a-z0-9][a-z0-9_\-]{0,59}(/[a-z0-9][a-z0-9_\-]{0,59})*" disabled={videoBusy}
+          className="mt-1 block w-full rounded-lg border border-cocoa/30 px-3 py-2" />
+      </label>
+      <label className="block text-sm font-semibold">Background music
+        <select value={videoMusic} disabled={videoBusy} onChange={event => {
+          if (event.target.value === 'brand' || event.target.value === 'none' || event.target.value === 'custom') setVideoMusic(event.target.value);
+        }} className="ml-2 rounded-lg border border-cocoa/30 px-2 py-1">
+          <option value="brand">Luvia instrumental</option>
+          <option value="none">No music</option>
+          <option value="custom">Upload my own music</option>
+        </select>
+      </label>
+      {videoMusic === 'custom' && <>
+        <label className="block text-sm font-semibold">Music file
+          <input type="file" accept=".mp3,.m4a,.wav,audio/mpeg,audio/mp4,audio/wav,audio/x-wav" disabled={videoBusy}
+            onChange={event => {
+              const file = event.target.files?.[0];
+              setMusicFile(null); setMusicRights(false);
+              if (!file) return;
+              try { validateMusicFile(file); setMusicFile(file); setVideoError(''); }
+              catch (reason) { setVideoError(reason instanceof Error ? reason.message : 'Invalid music file.'); }
+            }} />
+        </label>
+        <label className="block text-sm"><input type="checkbox" checked={musicRights} disabled={videoBusy}
+          onChange={event => setMusicRights(event.target.checked)} /> I own this music or have permission to use it.</label>
+      </>}
+      <label className="block text-sm font-semibold">Video file
+        <input key={videoInputKey} type="file" accept=".mp4,video/mp4" disabled={videoBusy}
+          onChange={event => {
+            const file = event.target.files?.[0];
+            setVideoFile(null);
+            if (!file) return;
+            try { validateVideoFile(file); setVideoFile(file); setVideoError(''); }
+            catch (reason) { setVideoError(reason instanceof Error ? reason.message : 'Invalid video.'); }
+          }} className="mt-1 block w-full" />
+      </label>
+      {videoProgress && <p role="status">Uploading video: {Math.floor(videoProgress.uploadedBytes / videoProgress.totalBytes * 100)}% confirmed. Keep this tab open.</p>}
+      <button disabled={videoBusy || !videoFile} className="min-h-11 rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream disabled:opacity-50">
+        {videoBusy ? 'Working…' : 'Upload video'}
+      </button>
+      {videoMessage && <p role="status">{videoMessage}</p>}
+      {videoError && <p role="alert" className="text-sm text-red-700">{videoError}</p>}
+    </form>
     <form onSubmit={event => void uploadDocuments(event)} className="space-y-3 rounded-xl border border-cocoa/20 p-3">
       <h3 className="font-semibold text-cocoa">Upload private documents</h3>
       <p className="text-sm text-cocoa/75">PDF or DOCX, up to 10 MB per file. Documents remain private and are available only to admins.</p>
@@ -379,6 +555,42 @@ export default function AdminImageLibrary() {
         {previewError ? <p role="alert">Unable to load the full-size image.</p>
           : <img src={normalizeProductImageUrl(preview.image_url)} alt={`Preview of ${preview.filename}`}
             onError={() => setPreviewError(true)} className="max-h-[75dvh] max-w-full object-contain" />}
+      </div>
+    </AdminDialog>}
+    {videoPreview && <AdminDialog title={`Video preview: ${videoPreview.asset.filename}`} onClose={() => setVideoPreview(null)}>
+      <div className="p-4">
+        <video src={videoPreview.preview.videoUrl} poster={videoPreview.preview.posterUrl} controls playsInline
+          className="mx-auto max-h-[75dvh] max-w-full" aria-label={`Preview of ${videoPreview.asset.filename}`} />
+        <p className="text-sm">Private preview expires after five minutes.</p>
+      </div>
+    </AdminDialog>}
+    {imageToDelete && <AdminDialog title="Delete library image" onClose={() => setImageToDelete(null)}>
+      <div className="space-y-3 p-4 text-sm">
+        <p>Delete {imageToDelete.filename}, its public copies and private original? Recorded use blocks deletion. External uses cannot be detected, and cached public copies may remain accessible.</p>
+        <button type="button" disabled={busy} className="min-h-11 rounded-full bg-red-700 px-4 text-white disabled:opacity-50"
+          onClick={() => { const asset = imageToDelete; setImageToDelete(null); void deleteImage(asset); }}>Delete image</button>
+      </div>
+    </AdminDialog>}
+    {videoToDelete && <AdminDialog title="Delete library video" onClose={() => setVideoToDelete(null)}>
+      <div className="space-y-3 p-4 text-sm">
+        <p>Delete {videoToDelete.filename} and its private original and processed files? Deletion is blocked while a product uses this video. External links cannot be checked.</p>
+        <button type="button" disabled={videoBusy} className="min-h-11 rounded-full bg-red-700 px-4 text-white disabled:opacity-50"
+          onClick={() => {
+            const asset = videoToDelete;
+            setVideoToDelete(null);
+            void discardVideoDraft(asset);
+          }}>Delete video</button>
+      </div>
+    </AdminDialog>}
+    {documentToDelete && <AdminDialog title="Delete private document" onClose={() => setDocumentToDelete(null)}>
+      <div className="space-y-3 p-4 text-sm">
+        <p>Delete {documentToDelete.filename} from private storage? This cannot be undone from the library.</p>
+        <button type="button" disabled={documentBusy} className="min-h-11 rounded-full bg-red-700 px-4 text-white disabled:opacity-50"
+          onClick={() => {
+            const asset = documentToDelete;
+            setDocumentToDelete(null);
+            void deleteDocument(asset);
+          }}>Delete document</button>
       </div>
     </AdminDialog>}
   </section>;

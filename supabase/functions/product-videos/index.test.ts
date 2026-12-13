@@ -43,6 +43,8 @@ beforeEach(() => {
     if (name === 'reserve_product_video') return { data: id };
     if (name === 'reserve_product_video_with_music') return { data: id };
     if (name === 'reserve_product_video_with_brand_music') return { data: id };
+    if (name === 'reserve_library_video') return { data: id };
+    if (name === 'begin_library_video_attachment') { status = 'receiving'; writer = true; return { data: [row()] }; }
     if (name === 'reprocess_product_video') { status = 'queued'; return { data: true }; }
     if (name === 'begin_product_video_upload') { status = 'receiving'; writer = true; }
     if (name === 'claim_product_video_transfer') {
@@ -56,6 +58,7 @@ beforeEach(() => {
     }
     if (name === 'begin_product_video_publish') { status = 'publishing'; writer = true; }
     if (name === 'discard_product_video') status = 'discarding';
+    if (name === 'discard_library_video_draft') status = 'discarding';
     return { data: [row()] };
   });
   serviceRpc.mockImplementation(async (name: string, args: {
@@ -64,6 +67,13 @@ beforeEach(() => {
     if (name === 'finish_product_video_discard') {
       if (writer || args.p_error) return { data: false };
       status = 'cancelled'; return { data: true };
+    }
+    if (name === 'finish_library_video_attachment') {
+      if (!writer) return { data: false };
+      writer = false;
+      if (status !== 'receiving') return { data: false };
+      status = args.p_error ? 'failed' : 'review';
+      return { data: !args.p_error };
     }
     if (name === 'finish_product_video_transfer') {
       if (!writer) return { data: false };
@@ -95,6 +105,34 @@ it('rejects unauthenticated and non-admin access before any storage operation', 
   rpc.mockResolvedValue({ data: false });
   expect((await handler(request({ action: 'preview', jobId: id }))).status).toBe(403);
   expect(sign).not.toHaveBeenCalled(); expect(storageFetch).not.toHaveBeenCalled();
+});
+it('reserves private library uploads with folder and selected music', async () => {
+  const response = await handler(request({ action: 'prepare-library', folder: 'roses/making',
+    filename: 'rose.mp4', size: 1000, type: 'video/mp4', music: { source: 'brand' } }));
+  expect(response.status).toBe(200);
+  expect(rpc).toHaveBeenCalledWith('reserve_library_video', expect.objectContaining({
+    p_folder: 'roses/making', p_filename: 'rose.mp4', p_bytes: 1000, p_music_source: 'brand',
+  }));
+  expect((await handler(request({ action: 'prepare-library', folder: '../private',
+    filename: 'rose.mp4', size: 1000, type: 'video/mp4' }))).status).toBe(400);
+});
+it('copies a reviewed library video into a private product draft without reprocessing or public storage', async () => {
+  const response = await handler(request({ action: 'attach-library', jobId: id, productId: id }));
+  expect(response.status).toBe(200);
+  expect(await response.json()).toEqual({ attached: true, jobId: id });
+  expect(storageFetch).toHaveBeenCalledTimes(2);
+  expect(storageFetch.mock.calls.every(([url, opts]) => url.includes('/private/making-videos/')
+    && opts.headers['x-amz-copy-source'].startsWith('/private/making-videos/'))).toBe(true);
+  expect(serviceRpc).toHaveBeenCalledWith('finish_library_video_attachment', expect.objectContaining({ p_error: null }));
+});
+it('leaves a failed product copy for explicit discard and retains the library source', async () => {
+  storageFetch.mockResolvedValueOnce(new Response('<Error/>', { status: 500 }));
+  const response = await handler(request({ action: 'attach-library', jobId: id, productId: id }));
+  expect(response.status).toBe(400);
+  expect(serviceRpc).toHaveBeenCalledWith('finish_library_video_attachment', expect.objectContaining({
+    p_error: expect.stringContaining('Private video copy failed'),
+  }));
+  expect(storageFetch.mock.calls.every(([, opts]) => opts.method !== 'DELETE')).toBe(true);
 });
 it('downloads only the current published video after admin authorization', async () => {
   const query = { select: () => query, eq: () => query, maybeSingle: async () => ({
@@ -136,6 +174,9 @@ it('validates MIME, exact bounds and IDs before reserving jobs, and requires sep
   }
   env.R2_ORIGINALS_BUCKET = 'public';
   expect((await handler(request({ action: 'prepare', productId: id, size: 1000, type: 'video/mp4' }))).status).toBe(503);
+  env.R2_VIDEO_BUCKET = 'videos';
+  expect((await handler(request({ action: 'prepare-library', folder: 'roses', filename: 'rose.mp4',
+    size: 1000, type: 'video/mp4' }))).status).toBe(503);
   expect(rpc.mock.calls.every(call => call[0] === 'is_catalogue_admin')).toBe(true);
 });
 it('uploads only bounded binary bytes under a safe private key and queues them without browser FFmpeg', async () => {

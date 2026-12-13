@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { getAdminImageSizes, getAdminImageUsage, isValidAssetFolder, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, LEGACY_ASSET_FOLDER } from './adminImageAssets';
+import { deleteAdminImageAsset, getAdminImageSizes, getAdminImageUsage, isValidAssetFolder, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, LEGACY_ASSET_FOLDER } from './adminImageAssets';
 
 const mocks = vi.hoisted(() => ({ convert: vi.fn(), archive: vi.fn(), upload: vi.fn(), load: vi.fn() }));
 vi.mock('../utils/imageUploadConversion', () => ({ convertImageForUpload: mocks.convert }));
@@ -8,6 +8,17 @@ vi.mock('./r2ImageStorage', () => ({ uploadImageToR2: mocks.upload, getImageStor
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: mocks.load }));
 
 describe('admin image assets', () => {
+  it('requires confirmed deletion and reports storage errors', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce({ data: { deleted: true }, error: null })
+      .mockResolvedValueOnce({ data: {}, error: null })
+      .mockResolvedValueOnce({ data: null, error: { message: 'In use' } });
+    mocks.load.mockResolvedValue({ functions: { invoke } });
+    await deleteAdminImageAsset('image-id');
+    expect(invoke).toHaveBeenCalledWith('r2-images', { body: { action: 'delete-library', id: 'image-id' } });
+    await expect(deleteAdminImageAsset('image-id')).rejects.toThrow('not confirmed');
+    await expect(deleteAdminImageAsset('image-id')).rejects.toThrow('In use');
+  });
+
   it('rejects incomplete or malformed image-storage results', async () => {
     const invoke = vi.fn().mockResolvedValueOnce({ data: { sizes: [] }, error: null })
       .mockResolvedValueOnce({ data: null, error: { message: 'Access denied' } });

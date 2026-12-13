@@ -6,6 +6,29 @@ export interface VideoJob {
   status: 'uploading' | 'receiving' | 'queued' | 'processing' | 'review' | 'publishing' | 'ready' | 'failed' | 'discarding' | 'cancelled' | 'replaced';
   error: string | null;
   updated_at?: string;
+  original_deleted_at?: string | null;
+  library_source_job_id?: string | null;
+}
+
+export interface LibraryVideo {
+  job_id: string;
+  folder: string;
+  filename: string;
+  product_video_jobs: VideoJob;
+}
+
+function isLibraryVideo(value: unknown): value is LibraryVideo {
+  if (!value || typeof value !== 'object' || !('job_id' in value) || typeof value.job_id !== 'string'
+    || !('folder' in value) || typeof value.folder !== 'string'
+    || !('filename' in value) || typeof value.filename !== 'string'
+    || !('product_video_jobs' in value) || !value.product_video_jobs || typeof value.product_video_jobs !== 'object') return false;
+  const job = value.product_video_jobs;
+  return 'id' in job && job.id === value.job_id && 'status' in job && typeof job.status === 'string'
+    && ['uploading', 'receiving', 'queued', 'processing', 'review', 'publishing', 'ready', 'failed',
+      'discarding', 'cancelled', 'replaced'].includes(job.status)
+    && 'error' in job && (job.error === null || typeof job.error === 'string')
+    && (!('updated_at' in job) || typeof job.updated_at === 'string')
+    && (!('original_deleted_at' in job) || job.original_deleted_at === null || typeof job.original_deleted_at === 'string');
 }
 
 export interface VideoPreview {
@@ -68,6 +91,18 @@ export async function uploadProductVideo(
   music?: VideoMusic,
   onProgress?: (progress: VideoUploadProgress) => void,
 ) {
+  return uploadVideo({ action: 'prepare', productId }, file, music, onProgress);
+}
+
+export async function uploadLibraryVideo(
+  folder: string, file: File, music?: VideoMusic, onProgress?: (progress: VideoUploadProgress) => void,
+) {
+  return uploadVideo({ action: 'prepare-library', folder, filename: file.name }, file, music, onProgress);
+}
+
+async function uploadVideo(
+  target: Record<string, string>, file: File, music?: VideoMusic, onProgress?: (progress: VideoUploadProgress) => void,
+) {
   validateVideoFile(file);
   const custom = music && 'file' in music ? music : undefined;
   if (music && !custom && !('source' in music && music.source === 'brand')) throw new Error('Choose a valid music option.');
@@ -78,7 +113,7 @@ export async function uploadProductVideo(
   const report = (stage: VideoUploadProgress['stage'], uploadedBytes: number) =>
     onProgress?.({ stage, uploadedBytes, totalBytes: file.size });
   report('preparing', 0);
-  const { jobId } = await invoke({ action: 'prepare', productId, size: file.size, type: 'video/mp4',
+  const { jobId } = await invoke({ ...target, size: file.size, type: 'video/mp4',
     ...(custom ? { music: { size: custom.file.size, type: custom.file.type, mode: 'replace',
       rightsConfirmed: custom.rightsConfirmed } } : music ? { music: { source: 'brand' } } : {}),
   });
@@ -109,6 +144,36 @@ export async function uploadProductVideo(
   const completed = await invoke({ action: 'complete', jobId });
   if (completed.queued !== true) throw new Error(completed.error || 'Video upload did not complete. Discard the draft and retry.');
   return jobId as string;
+}
+
+export async function listLibraryVideos(): Promise<LibraryVideo[]> {
+  const db = await client();
+  const result: LibraryVideo[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const { data, error } = await db.from('admin_video_assets')
+      .select('job_id,folder,filename,product_video_jobs!admin_video_assets_job_id_fkey!inner(id,status,error,updated_at,original_deleted_at)')
+      .order('created_at', { ascending: false }).order('job_id').range(offset, offset + 499);
+    if (error) throw new Error(`Unable to load library videos: ${error.message}`);
+    const rows: unknown = data;
+    if (!Array.isArray(rows) || !rows.every(isLibraryVideo)) {
+      throw new Error('Video library returned an invalid response.');
+    }
+    result.push(...rows.filter(item => item.product_video_jobs.status !== 'cancelled'));
+    if (rows.length < 500) return result;
+  }
+}
+
+export async function attachLibraryVideo(productId: string, jobId: string) {
+  const data = await invoke({ action: 'attach-library', productId, jobId });
+  if (data.attached !== true || typeof data.jobId !== 'string') {
+    throw new Error('Video attachment was not confirmed. Reload the product status before retrying.');
+  }
+}
+
+export async function discardLibraryVideoDraft(jobId: string) {
+  const data = await invoke({ action: 'discard-library', jobId });
+  if (data.discarded !== true && data.pending !== true) throw new Error('Draft deletion was not confirmed. Retry cleanup.');
+  return data as { discarded: boolean; pending?: boolean };
 }
 
 export async function removeProductVideo(productId: string) {
@@ -175,7 +240,7 @@ export async function publishProductVideo(jobId: string) {
 
 export async function getProductVideoJob(productId: string): Promise<VideoJob | null> {
   const { data, error } = await (await client()).from('product_video_jobs')
-    .select('id,status,error,updated_at').eq('product_id', productId).order('created_at', { ascending: false }).limit(1).maybeSingle();
+    .select('id,status,error,updated_at,original_deleted_at,library_source_job_id').eq('product_id', productId).order('created_at', { ascending: false }).limit(1).maybeSingle();
   if (error) throw new Error(`Unable to check video processing: ${error.message}`);
   return data as VideoJob | null;
 }

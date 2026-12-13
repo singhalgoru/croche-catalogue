@@ -79,3 +79,16 @@ it('does not offer legacy product images, even after they are organized into a l
   expect(screen.queryByRole('button', { name: 'Select legacy.jpg' })).toBeNull();
   expect(screen.getByText(/Existing product images are not available for reuse yet/)).toBeTruthy();
 });
+
+it('does not offer images awaiting deletion', async () => {
+  mocks.list.mockResolvedValue([
+    { id: '1', folder: 'flowers', filename: 'pending.jpg', image_path: 'r2:pending',
+      image_url: 'https://example.test/pending.webp', status: 'deleting' },
+    { id: '2', folder: 'flowers', filename: 'ready.jpg', image_path: 'r2:ready',
+      image_url: 'https://example.test/ready.webp', status: 'available' },
+  ]);
+  render(<ImageAssetPicker maxSelection={1} onSelect={() => {}} onClose={() => {}} />);
+  fireEvent.click(await screen.findByRole('button', { name: 'flowers' }));
+  expect(screen.queryByRole('button', { name: 'Select pending.jpg' })).toBeNull();
+  expect(screen.getByRole('button', { name: 'Select ready.jpg' })).toBeTruthy();
+});

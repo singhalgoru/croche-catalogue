@@ -2,8 +2,9 @@ import { useEffect, useRef, useState } from 'react';
 import type { Product } from '../../types/product';
 import { compressProductVideo, supportsVideoCompression } from '../../services/videoCompression';
 import { discardProductVideo, downloadProductVideo, getProductVideoJob, previewProductVideo, publishProductVideo, removeProductVideo,
-  renameProductVideo, reprocessProductVideo, uploadProductVideo, validateMusicFile, type VideoJob, type VideoMusic,
+  renameProductVideo, reprocessProductVideo, uploadProductVideo, validateMusicFile, attachLibraryVideo, type VideoJob, type VideoMusic,
   type VideoPreview, type VideoUploadProgress } from '../../services/productVideos';
+import LibraryVideoPicker from './LibraryVideoPicker';
 
 type MusicChoice = 'brand' | 'custom' | 'none';
 const browseClass = 'min-h-11 text-sm font-semibold text-cocoa underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa disabled:cursor-not-allowed disabled:opacity-50';
@@ -26,6 +27,7 @@ export default function ProductVideoManager({ product, initiallyOpen = false }: 
   const [music, setMusic] = useState<File | null>(null);
   const [musicChoice, setMusicChoice] = useState<MusicChoice>('brand');
   const [musicRights, setMusicRights] = useState(false);
+  const [libraryOpen, setLibraryOpen] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const musicInput = useRef<HTMLInputElement>(null);
   const previousStatus = useRef('');
@@ -206,6 +208,19 @@ export default function ProductVideoManager({ product, initiallyOpen = false }: 
         onClick={() => input.current?.click()} className={`my-2 ${browseClass}`}>
         Browse video
       </button>
+      <button type="button" disabled={busy || draft || checking}
+        onClick={() => setLibraryOpen(true)} className={`ml-4 my-2 ${browseClass}`}>
+        Choose from video library
+      </button>
+      {libraryOpen && <LibraryVideoPicker onClose={() => setLibraryOpen(false)} onSelect={video => {
+        setLibraryOpen(false);
+        void action(async () => {
+          await attachLibraryVideo(product.id, video.job_id);
+          setPreview(null);
+          await refresh();
+          setMessage('Library video copied to a private product draft. Preview and publish it when ready.');
+        });
+      }} />}
       {job?.status === 'review' && <div className="my-3 flex flex-wrap gap-2">
         <button type="button" disabled={busy} className="rounded-full border border-cocoa/30 px-4 py-2 text-sm"
           onClick={() => void action(async () => { setPreview(await previewProductVideo(job.id)); })}>
@@ -216,16 +231,17 @@ export default function ProductVideoManager({ product, initiallyOpen = false }: 
             await publishProductVideo(job.id); setHasPublished(true); setPreview(null); await refresh();
             setMessage('Video published. Reload the catalogue to see it.');
           })}>Publish video</button>
-        <button type="button" disabled={busy} className="rounded-full border border-cocoa/30 px-4 py-2 text-sm disabled:opacity-50"
+        <button type="button" disabled={busy || Boolean(job.original_deleted_at || job.library_source_job_id)} className="rounded-full border border-cocoa/30 px-4 py-2 text-sm disabled:opacity-50"
           onClick={() => void action(async () => {
             setPreview(null);
             await reprocessProductVideo(job.id, musicChoice === 'custom' ? 'keep' : musicChoice);
             await refresh();
             setMessage('Reprocessing from the retained original without re-upload. Original sound is removed; preview the new draft before publishing. The published video is unchanged.');
           })}>Reprocess draft</button>
-        <p className="w-full text-xs text-cocoa/75">Reprocess draft applies the music option above: the Luvia default or
+        {job.original_deleted_at || job.library_source_job_id ? <p className="w-full text-xs text-cocoa/75">This draft has no source original and cannot be reprocessed. Select another library video or upload a new draft.</p>
+          : <p className="w-full text-xs text-cocoa/75">Reprocess draft applies the music option above: the Luvia default or
           No music. Upload my own music keeps this draft&apos;s previously supplied track (or no audio if none).
-          The original is kept until publication succeeds, then automatically deleted.</p>
+          The original is kept until publication succeeds, then automatically deleted.</p>}
       </div>}
       {preview && job?.status === 'review' && <div className="my-3">
         <video src={preview.videoUrl} poster={preview.posterUrl} controls controlsList="nodownload"
