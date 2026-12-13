@@ -58,6 +58,8 @@ it('filters and previews videos and requests deletion only after confirmation', 
   render(<AdminImageLibrary />);
   fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
   fireEvent.change(screen.getByLabelText('Asset type'), { target: { value: 'videos' } });
+  expect((await screen.findByRole('img', { name: 'Video thumbnail: making.mp4' })).getAttribute('src'))
+    .toBe('https://example.test/poster');
   fireEvent.click(screen.getByRole('button', { name: 'Preview making.mp4' }));
   expect(await screen.findByRole('dialog', { name: 'Video preview: making.mp4' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Close Video preview: making.mp4' }));
@@ -65,6 +67,24 @@ it('filters and previews videos and requests deletion only after confirmation', 
   expect(videos.discard).not.toHaveBeenCalled();
   fireEvent.click(screen.getByRole('button', { name: 'Delete video' }));
   await waitFor(() => expect(videos.discard).toHaveBeenCalledWith('v1'));
+});
+
+it('shows video thumbnail failures and processing states without hiding actions', async () => {
+  mocks.list.mockResolvedValue([]);
+  videos.list.mockResolvedValue([
+    { job_id: 'v1', folder: 'roses', filename: 'ready.mp4', product_video_jobs: { id: 'v1', status: 'review', error: null } },
+    { job_id: 'v2', folder: 'roses', filename: 'pending.mp4', product_video_jobs: { id: 'v2', status: 'queued', error: null } },
+    { job_id: 'v3', folder: 'roses', filename: 'failed.mp4', product_video_jobs: { id: 'v3', status: 'failed', error: 'Processing failed' } },
+  ]);
+  videos.preview.mockRejectedValue(new Error('Preview unavailable'));
+  render(<AdminImageLibrary />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
+  expect(await screen.findByText('Thumbnail unavailable. Use Preview to retry.')).toBeTruthy();
+  expect(screen.getByText('Video processing')).toBeTruthy();
+  expect(screen.getByText('Thumbnail unavailable')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Preview ready.mp4' })).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Delete pending.mp4' })).toBeTruthy();
+  expect(videos.preview).toHaveBeenCalledTimes(1);
 });
 
 it('browses and filters private documents alongside images and downloads them', async () => {
@@ -79,11 +99,41 @@ it('browses and filters private documents alongside images and downloads them', 
   fireEvent.click(screen.getByRole('button', { name: 'Open folder roses' }));
   expect(screen.getByText('rose.jpg')).toBeTruthy();
   expect(screen.getByText(/guide.pdf/)).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'PDF document' })).toBeTruthy();
+  expect(screen.getByRole('img', { name: 'DOCX document' })).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Asset type'), { target: { value: 'pdf' } });
   expect(screen.queryByText('rose.jpg')).toBeNull();
   expect(screen.queryByText(/notes.docx/)).toBeNull();
   fireEvent.click(screen.getByRole('button', { name: 'Download guide.pdf' }));
   await waitFor(() => expect(docs.download).toHaveBeenCalledWith(expect.objectContaining({ id: 'a' })));
+});
+
+it('searches names and folders across all asset types and opens a result folder', async () => {
+  mocks.list.mockResolvedValue([
+    { id: '1', folder: 'flowers/roses', filename: 'red.jpg', image_path: 'one', image_url: 'https://example.test/one.webp' },
+    { id: '2', folder: 'tulips', filename: 'rose.jpg', image_path: 'two', image_url: 'https://example.test/two.webp' },
+  ]);
+  docs.list.mockResolvedValue([{ id: 'd', folder: 'flowers/roses', filename: 'guide.pdf',
+    media_type: 'application/pdf', size_bytes: 20, status: 'available' }]);
+  videos.list.mockResolvedValue([{ job_id: 'v', folder: 'flowers/roses', filename: 'making.mp4',
+    product_video_jobs: { id: 'v', status: 'queued', error: null } }]);
+  render(<AdminImageLibrary />);
+  await screen.findByRole('button', { name: 'Open folder flowers' });
+  fireEvent.change(screen.getByLabelText('Search assets'), { target: { value: '  ROSE  ' } });
+  expect(screen.getByText('red.jpg')).toBeTruthy();
+  expect(screen.getByText('rose.jpg')).toBeTruthy();
+  expect(screen.getByText(/guide.pdf/)).toBeTruthy();
+  expect(screen.getByText(/making.mp4/)).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Asset type'), { target: { value: 'pdf' } });
+  expect(screen.queryByText('red.jpg')).toBeNull();
+  expect(screen.getByRole('button', { name: 'Download guide.pdf' })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Search assets'), { target: { value: 'missing' } });
+  expect(screen.getByText('No matching assets.')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Search assets'), { target: { value: 'guide' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Open folder of guide.pdf' }));
+  expect((screen.getByLabelText('Search assets') as HTMLInputElement).value).toBe('');
+  expect((screen.getByLabelText('R2 folder') as HTMLInputElement).value).toBe('flowers/roses');
+  expect(screen.getByText(/guide.pdf/)).toBeTruthy();
 });
 
 it('opens folders to browse one thumbnail per logical image', async () => {
@@ -123,14 +173,17 @@ it('shows nested folder storage with an explicit warning when sizes are incomple
     { id: '2', folder: 'flowers', filename: 'two.jpg', image_path: 'two', image_url: 'https://example.test/two.webp' },
   ]);
   mocks.sizes.mockResolvedValue([
-    { path: 'one', publicBytes: 1024, originalBytes: 1024, originalKey: 'shared', complete: true },
-    { path: 'two', publicBytes: 512, originalBytes: 1024, originalKey: 'shared', complete: false },
+    { path: 'one', fullBytes: 256, publicBytes: 1024, originalBytes: 1024, originalKey: 'shared', complete: true },
+    { path: 'two', fullBytes: null, publicBytes: 512, originalBytes: 1024, originalKey: 'shared', complete: false },
   ]);
   render(<AdminImageLibrary />);
   expect(await screen.findByText('2.5 KiB + unknown (1) of image storage')).toBeTruthy();
   expect(screen.getByText(/unlisted objects are not included/)).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Open folder flowers' }));
   expect(await screen.findByText('2.0 KiB of image storage')).toBeTruthy();
+  expect(screen.getByText('Image size unavailable')).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Open folder roses' }));
+  expect(screen.getByText('Full image size: 256 B')).toBeTruthy();
 });
 
 it('reports storage lookup errors instead of showing zero bytes', async () => {

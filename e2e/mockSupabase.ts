@@ -1037,7 +1037,7 @@ export async function installMockSupabase(
         const body = getRequestBody<{ action: string; paths: string[] }>(route);
         if (body.action === 'asset-sizes') {
           await json(route, { sizes: body.paths.map(path => ({
-            path, publicBytes: 1024, originalBytes: 512, originalKey: path, complete: true,
+            path, fullBytes: 256, publicBytes: 1024, originalBytes: 512, originalKey: path, complete: true,
           })) });
           return;
         }

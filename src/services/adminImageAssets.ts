@@ -17,6 +17,7 @@ export interface AdminImageAsset {
 
 export interface AdminImageSize {
   path: string;
+  fullBytes?: number | null;
   publicBytes: number;
   originalBytes: number;
   originalKey: string | null;
@@ -36,6 +37,8 @@ export async function getAdminImageSizes(paths: string[]): Promise<AdminImageSiz
   const requested = new Set(paths);
   if (!Array.isArray(sizes) || sizes.length !== paths.length
     || sizes.some(item => !item || typeof item.path !== 'string'
+      || (item.fullBytes !== undefined && item.fullBytes !== null
+        && (!Number.isSafeInteger(item.fullBytes) || item.fullBytes < 0))
       || !Number.isSafeInteger(item.publicBytes) || item.publicBytes < 0
       || !Number.isSafeInteger(item.originalBytes) || item.originalBytes < 0
       || (item.originalKey !== null && typeof item.originalKey !== 'string')

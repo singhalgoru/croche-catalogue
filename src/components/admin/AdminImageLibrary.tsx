@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import AdminDialog from './AdminDialog';
 import { deleteAdminImageAsset, getAdminImageSizes, getAdminImageUsage, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset, type AdminImageSize } from '../../services/adminImageAssets';
 import { assetFolderLabel, childAssetFolders, folderImageStorage, formatImageStorage, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
@@ -7,6 +7,64 @@ import { MAX_PRODUCT_IMAGE_SOURCE_SIZE } from '../../utils/imageUploadLimits';
 import { DOCX_TYPE, PDF_TYPE, deleteAdminDocument, downloadAdminDocument, listAdminDocuments, uploadAdminDocument, validateDocument, type AdminDocumentAsset } from '../../services/adminDocuments';
 import { discardLibraryVideoDraft, listLibraryVideos, previewProductVideo, uploadLibraryVideo, validateMusicFile, validateVideoFile,
   type LibraryVideo, type VideoPreview, type VideoUploadProgress } from '../../services/productVideos';
+
+function VideoThumbnail({ video }: { video: LibraryVideo }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [visible, setVisible] = useState(() => typeof IntersectionObserver === 'undefined');
+  const [poster, setPoster] = useState('');
+  const [failed, setFailed] = useState(false);
+  const ready = video.product_video_jobs.status === 'review';
+  const processing = ['uploading', 'receiving', 'queued', 'processing'].includes(video.product_video_jobs.status);
+
+  useEffect(() => {
+    if (!ref.current || typeof IntersectionObserver === 'undefined') return;
+    const observer = new IntersectionObserver(([entry]) => setVisible(entry.isIntersecting), { rootMargin: '200px' });
+    observer.observe(ref.current);
+    return () => observer.disconnect();
+  }, []);
+
+  useEffect(() => {
+    if (!visible || !ready) return;
+    let active = true;
+    let timer: number | undefined;
+    const load = async () => {
+      try {
+        const preview = await previewProductVideo(video.job_id);
+        if (!active) return;
+        setPoster(preview.posterUrl);
+        setFailed(false);
+        timer = window.setTimeout(() => void load(), 240_000);
+      } catch {
+        if (active) setFailed(true);
+      }
+    };
+    void load();
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [ready, video.job_id, visible]);
+
+  return <div ref={ref} className="relative flex aspect-square items-center justify-center overflow-hidden rounded-lg bg-cocoa/10">
+    {ready && visible && poster && !failed
+      ? <img src={poster} alt={`Video thumbnail: ${video.filename}`} loading="lazy"
+        referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={() => setFailed(true)} />
+      : <span className="px-2 text-center text-xs text-cocoa/75">
+        {ready ? failed ? 'Thumbnail unavailable. Use Preview to retry.' : 'Loading thumbnail…'
+          : processing ? 'Video processing' : 'Thumbnail unavailable'}
+      </span>}
+    {ready && !failed && poster && visible && <span aria-hidden="true"
+      className="pointer-events-none absolute rounded-full bg-cocoa/75 px-3 py-2 text-white">▶</span>}
+  </div>;
+}
+
+function DocumentThumbnail({ type }: { type: string }) {
+  const label = type === PDF_TYPE ? 'PDF' : 'DOCX';
+  return <div role="img" aria-label={`${label} document`} className="flex aspect-square flex-col items-center justify-center rounded-lg bg-cocoa/10 text-cocoa">
+    <svg aria-hidden="true" viewBox="0 0 48 56" className="h-16 w-14" fill="none">
+      <path d="M8 3h22l10 10v40H8z" fill="white" stroke="currentColor" strokeWidth="2" />
+      <path d="M30 3v10h10M14 25h20M14 32h20M14 39h14" stroke="currentColor" strokeWidth="2" />
+    </svg>
+    <span aria-hidden="true" className="mt-2 text-sm font-bold">{label}</span>
+  </div>;
+}
 
 export default function AdminImageLibrary() {
   const [assets, setAssets] = useState<AdminImageAsset[]>([]);
@@ -19,6 +77,7 @@ export default function AdminImageLibrary() {
   const [documentBusy, setDocumentBusy] = useState(false);
   const [documentToDelete, setDocumentToDelete] = useState<AdminDocumentAsset | null>(null);
   const [filter, setFilter] = useState<'all' | 'images' | 'videos' | 'pdf' | 'docx'>('all');
+  const [search, setSearch] = useState('');
   const [videos, setVideos] = useState<LibraryVideo[]>([]);
   const [videoLoading, setVideoLoading] = useState(true);
   const [videoError, setVideoError] = useState('');
@@ -61,8 +120,15 @@ export default function AdminImageLibrary() {
   };
   const navigateFolder = (nextFolder: string) => {
     setSelectedFolder(nextFolder);
+    setSearch('');
     setUsage(null);
     setFolder(nextFolder === LEGACY_ASSET_FOLDER ? '' : nextFolder);
+  };
+  const imageSizeLabel = (asset: AdminImageAsset) => {
+    if (sizeError) return 'Image size unavailable';
+    if (!sizes) return 'Calculating image size…';
+    const bytes = sizes.get(asset.image_path)?.fullBytes;
+    return bytes == null ? 'Image size unavailable' : `Full image size: ${formatImageStorage(bytes)}`;
   };
   const refresh = async () => setAssets(await listAdminImageAssets());
   const chooseFiles = (selected: File[]) => {
@@ -246,6 +312,21 @@ export default function AdminImageLibrary() {
     }
   };
   const folders = childAssetFolders([...assets, ...documents, ...videos], selectedFolder);
+  const query = search.trim().toLocaleLowerCase();
+  const matches = (asset: { filename: string; folder: string }) => query
+    ? `${asset.filename} ${asset.folder} ${assetFolderLabel(asset.folder)}`.toLocaleLowerCase().includes(query)
+    : asset.folder === selectedFolder;
+  const visibleImages = (filter === 'all' || filter === 'images') ? assets.filter(matches) : [];
+  const visibleVideos = (filter === 'all' || filter === 'videos') ? videos.filter(matches) : [];
+  const visibleDocuments = (filter === 'all' || filter === 'pdf' || filter === 'docx')
+    ? documents.filter(asset => matches(asset)
+      && (filter === 'all' || asset.media_type === (filter === 'pdf' ? PDF_TYPE : DOCX_TYPE))) : [];
+  const searchFolder = (asset: { filename: string; folder: string }) => <button type="button"
+    disabled={busy || organizing} onClick={() => navigateFolder(asset.folder)}
+    aria-label={`Open folder of ${asset.filename}`}
+    className="block min-h-11 break-all text-left text-xs text-cocoa underline">
+    Folder: {asset.folder === LEGACY_ASSET_FOLDER ? assetFolderLabel(asset.folder) : asset.folder}
+  </button>;
   const checkUsage = async (asset: AdminImageAsset) => {
     setCheckingUsage(true);
     setError('');
@@ -283,8 +364,12 @@ export default function AdminImageLibrary() {
   };
   return <section aria-label="Asset library" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm">
     <h2 className="font-heading text-xl font-bold text-cocoa">Asset library</h2>
+    {!loading && <label className="block text-sm font-semibold">Search assets
+      <input type="search" value={search} onChange={event => setSearch(event.target.value)}
+        placeholder="Search filenames or folders" className="mt-1 block w-full rounded-lg border border-cocoa/30 px-3 py-2" />
+    </label>}
     {loading && <p role="status">Loading folders…</p>}
-    {!loading && <div>
+    {!loading && !query && <div>
       {selectedFolder && <div>
         <button type="button" disabled={busy || organizing} onClick={() => navigateFolder('')}
           className="min-h-11 text-sm font-semibold text-cocoa underline">All folders</button>
@@ -322,7 +407,7 @@ export default function AdminImageLibrary() {
       {sizeError && <p role="alert" className="mt-2 text-sm text-red-700">{sizeError}</p>}
       {!!folders.length && <p className="mt-2 text-xs text-cocoa/70">Folder storage is a snapshot of listed images and their stored copies, including nested folders and private originals. Unknown sizes and unlisted objects are not included.</p>}
     </div>}
-    {!loading && selectedFolder && <div className="space-y-3">
+    {!loading && (selectedFolder || query) && <div className="space-y-3">
       <label className="block text-sm font-semibold">Asset type
         <select value={filter} onChange={event => {
           const value = event.target.value;
@@ -335,15 +420,23 @@ export default function AdminImageLibrary() {
           <option value="docx">DOCX documents</option>
         </select>
       </label>
+      {!!query && sizeError && <p role="alert" className="text-sm text-red-700">{sizeError}</p>}
+      {!!query && (error || documentError || videoError) && <p role="status" className="text-sm text-cocoa/70">
+        Search results may be incomplete because some assets could not be loaded.
+      </p>}
+      {query && !documentsLoading && !videoLoading && !visibleImages.length && !visibleVideos.length && !visibleDocuments.length
+        && !error && !documentError && !videoError && <p role="status" className="text-sm text-cocoa/70">No matching assets.</p>}
       {(filter === 'all' || filter === 'images') && <>
       <h3 className="font-semibold text-cocoa">Images</h3>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        {assets.filter(asset => asset.folder === selectedFolder).map(asset =>
+        {visibleImages.map(asset =>
           <figure key={asset.id} className="min-w-0">
             <img src={getProductImageUrl(asset.image_url, 480)} srcSet={getProductCardSrcSet(asset.image_url)}
               sizes="(min-width: 640px) 25vw, 50vw" alt={asset.filename}
               onDoubleClick={() => openPreview(asset)} className="aspect-square w-full rounded-lg object-cover" />
             <figcaption className="break-all text-xs"><span>{asset.filename}</span></figcaption>
+            <p className="text-xs text-cocoa/70">{imageSizeLabel(asset)}</p>
+            {!!query && searchFolder(asset)}
             <label className="flex min-h-11 items-center gap-2 text-xs">
               <input type="checkbox" aria-label={`Select ${asset.filename} for organization`}
                 checked={selectedPaths.includes(asset.image_path)}
@@ -367,35 +460,39 @@ export default function AdminImageLibrary() {
       </>}
       {(filter === 'all' || filter === 'videos') && <>
         <h3 className="font-semibold text-cocoa">Private videos</h3>
-        {videoLoading ? <p role="status">Loading videos…</p> : <ul className="space-y-2">
-          {videos.filter(asset => asset.folder === selectedFolder).map(asset => <li key={asset.job_id}
-            className="flex flex-wrap items-center gap-3 rounded-lg border border-cocoa/20 p-3">
-            <span className="break-all text-sm">{asset.filename} — {asset.product_video_jobs.status}</span>
-            {asset.product_video_jobs.error && <span className="text-sm text-red-700">{asset.product_video_jobs.error}</span>}
+        {videoLoading ? <p role="status">Loading videos…</p> : <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {visibleVideos.map(asset => <li key={asset.job_id}
+            className="min-w-0">
+            <VideoThumbnail video={asset} />
+            <p className="break-all text-xs">{asset.filename} — {asset.product_video_jobs.status}</p>
+            {!!query && searchFolder(asset)}
+            {asset.product_video_jobs.error && <p className="break-words text-xs text-red-700">{asset.product_video_jobs.error}</p>}
             {asset.product_video_jobs.status === 'review' && <button type="button" disabled={videoBusy}
-              onClick={() => void showVideoPreview(asset)} className="min-h-11 text-sm font-semibold text-cocoa underline">
-              Preview {asset.filename}
+              aria-label={`Preview ${asset.filename}`}
+              onClick={() => void showVideoPreview(asset)} className="mr-3 min-h-11 text-xs font-semibold text-cocoa underline disabled:opacity-50">
+              Preview
             </button>}
             {['uploading', 'receiving', 'queued', 'processing', 'review', 'failed', 'discarding'].includes(asset.product_video_jobs.status)
               && <button type="button" disabled={videoBusy} onClick={() => setVideoToDelete(asset)}
-                className="min-h-11 text-sm font-semibold text-red-700 underline">
-                {asset.product_video_jobs.status === 'discarding' ? 'Retry deletion of' : 'Delete'} {asset.filename}
+                aria-label={`${asset.product_video_jobs.status === 'discarding' ? 'Retry deletion of' : 'Delete'} ${asset.filename}`}
+                className="min-h-11 text-xs font-semibold text-red-700 underline disabled:opacity-50">
+                {asset.product_video_jobs.status === 'discarding' ? 'Retry deletion' : 'Delete'}
               </button>}
           </li>)}
         </ul>}
       </>}
       {(filter === 'all' || filter === 'pdf' || filter === 'docx') && <>
         <h3 className="font-semibold text-cocoa">Private documents</h3>
-        {documentsLoading ? <p role="status">Loading private documents…</p> : <ul className="space-y-2">
-          {documents.filter(asset => asset.folder === selectedFolder
-            && (filter === 'all' || asset.media_type === (filter === 'pdf' ? PDF_TYPE : DOCX_TYPE)))
-            .map(asset => <li key={asset.id} className="flex flex-wrap items-center gap-3 rounded-lg border border-cocoa/20 p-3">
-              <span className="break-all text-sm">{asset.filename} ({formatImageStorage(asset.size_bytes)})</span>
-              {asset.status === 'deleting' && <span className="text-sm">Deletion pending</span>}
+        {documentsLoading ? <p role="status">Loading private documents…</p> : <ul className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {visibleDocuments.map(asset => <li key={asset.id} className="min-w-0">
+              <DocumentThumbnail type={asset.media_type} />
+              <p className="break-all text-xs">{asset.filename} ({formatImageStorage(asset.size_bytes)})</p>
+              {!!query && searchFolder(asset)}
+              {asset.status === 'deleting' && <p className="text-xs">Deletion pending</p>}
               <button type="button" disabled={documentBusy || asset.status !== 'available'} onClick={() => void downloadDocument(asset)}
-                aria-label={`Download ${asset.filename}`} className="min-h-11 text-sm font-semibold text-cocoa underline disabled:opacity-50">Download</button>
+                aria-label={`Download ${asset.filename}`} className="mr-3 min-h-11 text-xs font-semibold text-cocoa underline disabled:opacity-50">Download</button>
               <button type="button" disabled={documentBusy} onClick={() => setDocumentToDelete(asset)}
-                aria-label={`Delete ${asset.filename}`} className="min-h-11 text-sm font-semibold text-red-700 underline disabled:opacity-50">
+                aria-label={`Delete ${asset.filename}`} className="min-h-11 text-xs font-semibold text-red-700 underline disabled:opacity-50">
                 {asset.status === 'deleting' ? 'Retry deletion' : 'Delete'}
               </button>
             </li>)}
@@ -445,13 +542,18 @@ export default function AdminImageLibrary() {
             } else chooseFiles(dropped);
           }
         }}
-        className={`rounded-xl border-2 border-dashed p-4 ${dragging ? 'border-cocoa bg-mustard/20' : 'border-cocoa/30'}`}>
-        <p className="mb-2 text-sm text-cocoa/75">Drag and drop images here, or choose files.</p>
-        <label className="block text-sm font-semibold">Images
-          <input key={inputKey} type="file" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || organizing}
-            onChange={event => chooseFiles(Array.from(event.target.files ?? []))} className="mt-1 block w-full" />
+        className={`rounded-xl border-2 border-dashed transition-colors focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-cocoa ${dragging ? 'border-cocoa bg-mustard/20' : 'border-cocoa/30 bg-cream/40 hover:border-cocoa/60'}`}>
+        <label className={`flex min-h-40 flex-col items-center justify-center gap-2 p-5 text-center ${busy || organizing ? 'cursor-not-allowed opacity-50' : 'cursor-pointer'}`}>
+          <input key={inputKey} type="file" aria-label="Images" accept="image/jpeg,image/png,image/webp" multiple disabled={busy || organizing}
+            onChange={event => chooseFiles(Array.from(event.target.files ?? []))} className="sr-only" />
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" className="h-9 w-9 text-cocoa">
+            <path strokeLinecap="round" strokeLinejoin="round" d="M12 16V4m-4 4 4-4 4 4M4 16v3a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-3" />
+          </svg>
+          <span className="text-sm font-semibold text-cocoa">Drag and drop images here</span>
+          <span className="text-xs text-cocoa/70">JPG, PNG or WebP, up to 20 MB each</span>
+          <span className="rounded-full bg-cocoa px-4 py-2 text-sm font-semibold text-cream">Browse images</span>
         </label>
-        {files.length > 0 && <p className="mt-2 break-words text-xs text-cocoa/75">
+        {files.length > 0 && <p className="break-words px-5 pb-4 text-center text-xs text-cocoa/75" role="status">
           Selected: {files.map(file => file.name).join(', ')}
         </p>}
       </div>

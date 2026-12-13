@@ -38,10 +38,17 @@ test('browses nested folders and selects multiple local images on desktop and mo
   await expect(page.getByRole('heading', { name: 'Manage catalogue' })).toBeVisible();
   await goToAdminSection(page, 'Asset library');
   await expect(page.getByText('1.5 KiB of image storage')).toBeVisible();
+  await page.getByLabel('Search assets').fill('RED-ROSE');
+  await expect(page.getByRole('img', { name: 'red-rose.webp' })).toBeVisible();
+  await expect(page.getByText(`Folder: flowers/${nestedFolder}`)).toBeVisible();
+  await page.getByRole('button', { name: 'Open folder of red-rose.webp' }).click();
+  await expect(page.getByLabel('Search assets')).toHaveValue('');
+  await page.getByRole('button', { name: 'All folders' }).click();
   await page.getByRole('button', { name: 'Open folder flowers' }).click();
   await page.getByRole('button', { name: `Open folder ${nestedFolder}` }).click();
   const image = page.getByRole('img', { name: 'red-rose.webp' });
   await expect(image).toBeVisible();
+  await expect(page.getByText('Full image size: 256 B')).toBeVisible();
   await page.getByRole('button', { name: 'Check usage of red-rose.webp' }).click();
   const usage = page.getByRole('dialog', { name: 'Recorded usage: red-rose.webp' });
   await expect(usage.getByText('Product: Red rose')).toBeVisible();
@@ -61,7 +68,11 @@ test('browses nested folders and selects multiple local images on desktop and mo
   const folder = page.getByLabel('R2 folder');
   await expect(folder).toHaveValue(`flowers/${nestedFolder}`);
   expect(await folder.evaluate((element: HTMLInputElement) => element.validity.valid)).toBe(true);
-  await page.getByLabel('Images', { exact: true }).setInputFiles([
+  const [chooser] = await Promise.all([
+    page.waitForEvent('filechooser'),
+    page.getByText('Browse images', { exact: true }).click(),
+  ]);
+  await chooser.setFiles([
     { name: 'one.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('one') },
     { name: 'two.png', mimeType: 'image/png', buffer: Buffer.from('two') },
   ]);
@@ -114,6 +125,7 @@ test('browses nested folders and selects multiple local images on desktop and mo
   }
   await expect(form.getByRole('button', { name: 'Remove additional photo 1' })).toBeVisible();
   await form.getByRole('button', { name: 'Save draft', exact: true }).click();
+  await expect(page.getByText('Draft saved for all admins on every device. Open Drafts to continue.')).toBeVisible();
   await page.reload();
   await page.getByRole('button', { name: 'Drafts (1)', exact: true }).click();
   await page.getByRole('button', { name: 'Continue Library rose', exact: true }).click();
@@ -154,6 +166,7 @@ test('uploads and filters private documents in nested folders', async ({ page })
   await page.getByRole('button', { name: 'Upload 1 document' }).click();
   await expect(page.getByText('1 document uploaded privately.')).toBeVisible();
   await expect(page.getByText(/guide.pdf/)).toBeVisible();
+  await expect(page.getByRole('img', { name: 'PDF document' })).toBeVisible();
   await page.getByLabel('Asset type').selectOption('images');
   await expect(page.getByText(/guide.pdf/)).not.toBeVisible();
   await page.getByLabel('Asset type').selectOption('pdf');
@@ -178,6 +191,10 @@ test('filters private videos by folder and opens the processed preview', async (
     posterUrl: 'https://account.r2.cloudflarestorage.com/private/poster.webp?signature=fixture',
     durationSeconds: 10, videoBytes: 500, width: 720, height: 480, expiresAt: '2026-12-14T00:00:00Z',
   } }));
+  await page.route('**/private/poster.webp*', route => route.fulfill({
+    contentType: 'image/png',
+    body: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=', 'base64'),
+  }));
   await page.goto('./#admin');
   await page.getByLabel('Email').fill('admin@luvia.test');
   await page.getByLabel('Password').fill('test-password');
@@ -189,6 +206,10 @@ test('filters private videos by folder and opens the processed preview', async (
   await expect(page.getByText('making.mp4 — review')).not.toBeVisible();
   await page.getByLabel('Asset type').selectOption('videos');
   await expect(page.getByText('making.mp4 — review')).toBeVisible();
+  await page.getByText('making.mp4 — review').scrollIntoViewIfNeeded();
+  const thumbnail = page.getByRole('img', { name: 'Video thumbnail: making.mp4' });
+  await expect(thumbnail).toBeVisible();
+  await expect.poll(() => thumbnail.evaluate((image: HTMLImageElement) => image.naturalWidth)).toBeGreaterThan(0);
   await page.getByRole('button', { name: 'Preview making.mp4' }).click();
   await expect(page.getByRole('dialog', { name: 'Video preview: making.mp4' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);

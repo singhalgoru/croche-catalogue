@@ -203,19 +203,22 @@ it('sums all image renditions and private originals across paginated bucket list
   }));
   expect(response.status).toBe(200);
   expect(await response.json()).toEqual({ sizes: [{
-    path: `r2:${base}`, publicBytes: 100, originalBytes: 50, originalKey: `${admin}/${id}`, complete: true,
+    path: `r2:${base}`, fullBytes: 10, publicBytes: 100, originalBytes: 50, originalKey: `${admin}/${id}`, complete: true,
   }] });
   expect(mocks.fetch.mock.calls.some(([url]) => url.includes('continuation-token=page%262'))).toBe(true);
 });
 
 it('marks missing or unsupported image objects as incomplete', async () => {
   mocks.fetch.mockImplementation(async () => new Response('<ListBucketResult><IsTruncated>false</IsTruncated></ListBucketResult>'));
+  const missing = `r2:products/flowers/${admin}/${id}`;
   const response = await handler(new Request('https://example.test', {
     method: 'POST', headers: { Authorization: 'Bearer fixture', 'Content-Type': 'application/json' },
-    body: JSON.stringify({ action: 'asset-sizes', paths: ['legacy-storage-image'] }),
+    body: JSON.stringify({ action: 'asset-sizes', paths: ['legacy-storage-image', missing] }),
   }));
   expect(await response.json()).toEqual({ sizes: [{
-    path: 'legacy-storage-image', publicBytes: 0, originalBytes: 0, originalKey: null, complete: false,
+    path: 'legacy-storage-image', fullBytes: null, publicBytes: 0, originalBytes: 0, originalKey: null, complete: false,
+  }, {
+    path: missing, fullBytes: null, publicBytes: 0, originalBytes: 0, originalKey: `${admin}/${id}`, complete: false,
   }] });
 });
 

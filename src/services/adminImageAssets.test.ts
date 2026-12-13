@@ -27,6 +27,17 @@ describe('admin image assets', () => {
     await expect(getAdminImageSizes(['one'])).rejects.toThrow('Access denied');
   });
 
+  it('accepts a measured full-size image and rejects invalid byte counts', async () => {
+    const invoke = vi.fn().mockResolvedValueOnce({ data: { sizes: [{
+      path: 'one', fullBytes: 25, publicBytes: 50, originalBytes: 0, originalKey: null, complete: false,
+    }] }, error: null }).mockResolvedValueOnce({ data: { sizes: [{
+      path: 'one', fullBytes: -1, publicBytes: 50, originalBytes: 0, originalKey: null, complete: false,
+    }] }, error: null });
+    mocks.load.mockResolvedValue({ functions: { invoke } });
+    expect((await getAdminImageSizes(['one']))[0].fullBytes).toBe(25);
+    await expect(getAdminImageSizes(['one'])).rejects.toThrow('invalid size response');
+  });
+
   it('rejects unsafe and invalid folder names', () => {
     for (const folder of ['', '../private', '/foo', 'Foo', 'a//b', 'a/../b', 'a/', '-foo', 'a'.repeat(61)]) {
       expect(isValidAssetFolder(folder)).toBe(false);

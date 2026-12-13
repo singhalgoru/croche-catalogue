@@ -57,7 +57,7 @@ export async function getAssetSizes(client: R2Client, publicEndpoint: string, pr
   ]);
   return paths.map(path => {
     const base = PATH.exec(path)?.[1];
-    if (!base) return { path, publicBytes: 0, originalBytes: 0, originalKey: null, complete: false };
+    if (!base) return { path, fullBytes: null, publicBytes: 0, originalBytes: 0, originalKey: null, complete: false };
     const keys = [`${base}.webp`, ...['w160', 'w480', 'w960'].map(size => `${base}-${size}.webp`)];
     const publicBytes = keys.reduce((sum, key) => sum + (published.get(key) ?? 0), 0);
     const segments = base.split('/');
@@ -66,7 +66,7 @@ export async function getAssetSizes(client: R2Client, publicEndpoint: string, pr
     const originalKeys = originalKey ? ['webp', 'jpg', 'png'].map(ext => `${originalKey}/original.${ext}`) : [];
     const originalBytes = originalKeys.reduce((sum, key) => sum + (originals.get(key) ?? 0), 0);
     return {
-      path, publicBytes, originalBytes, originalKey,
+      path, fullBytes: published.get(keys[0]) ?? null, publicBytes, originalBytes, originalKey,
       complete: keys.every(key => published.has(key)) && originalKeys.some(key => originals.has(key)),
     };
   });

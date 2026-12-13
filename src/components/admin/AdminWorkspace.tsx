@@ -3,6 +3,20 @@ import { useId, useState, type ReactNode } from 'react';
 const sections = ['Products', 'Asset library', 'Orders', 'Customers', 'Customer Love', 'Artisans', 'Sales', 'Materials', 'Financial snapshots', 'Marketing', 'Settings'] as const;
 type Section = typeof sections[number];
 
+const sectionColors: Record<Section, string> = {
+  Products: 'bg-amber-100 text-amber-950 hover:bg-amber-200',
+  'Asset library': 'bg-violet-100 text-violet-950 hover:bg-violet-200',
+  Orders: 'bg-sky-100 text-sky-950 hover:bg-sky-200',
+  Customers: 'bg-emerald-100 text-emerald-950 hover:bg-emerald-200',
+  'Customer Love': 'bg-rose-100 text-rose-950 hover:bg-rose-200',
+  Artisans: 'bg-orange-100 text-orange-950 hover:bg-orange-200',
+  Sales: 'bg-teal-100 text-teal-950 hover:bg-teal-200',
+  Materials: 'bg-lime-100 text-lime-950 hover:bg-lime-200',
+  'Financial snapshots': 'bg-indigo-100 text-indigo-950 hover:bg-indigo-200',
+  Marketing: 'bg-pink-100 text-pink-950 hover:bg-pink-200',
+  Settings: 'bg-slate-100 text-slate-950 hover:bg-slate-200',
+};
+
 export default function AdminWorkspace({ children, onSectionChange, initialSection = 'Products' }: {
   children: Record<Section, ReactNode>;
   onSectionChange?: (section: Section) => void;
@@ -21,14 +35,15 @@ export default function AdminWorkspace({ children, onSectionChange, initialSecti
       </label>
       <select id={`${id}-section`} aria-label="Jump to admin section" value={active}
         onChange={event => changeSection(event.target.value as Section)}
-        className="mt-1 min-h-12 w-full rounded-xl border border-cocoa/25 bg-white px-3 text-base font-semibold text-cocoa">
+        className={`mt-1 min-h-12 w-full rounded-xl border border-cocoa/25 px-3 text-base font-semibold ${sectionColors[active]}`}>
         {sections.map(section => <option key={section} value={section}>{section}</option>)}
       </select>
     </div>
     <nav aria-label="Admin workspace" className="mb-4 hidden grid-cols-4 gap-2 rounded-2xl bg-white p-2 shadow-sm sm:grid lg:grid-cols-6 xl:grid-cols-11">
       {sections.map(section => <button key={section} type="button" aria-pressed={active === section}
         aria-controls={`${id}-${section}`} onClick={() => changeSection(section)}
-        className={`min-h-11 rounded-xl px-2 text-sm font-semibold ${active === section ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>
+        className={`min-h-11 rounded-xl px-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${sectionColors[section]} ${active === section ? 'ring-2 ring-cocoa ring-inset' : ''}`}>
+        {active === section && <span aria-hidden="true">✓ </span>}
         {section}
       </button>)}
     </nav>

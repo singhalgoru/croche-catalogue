@@ -12,9 +12,15 @@ it('shows only one workspace while preserving entries when switching sections', 
     Orders: <p>Cart orders</p>, Customers: <p>Registered customers</p>, Artisans: <p>Artisan applications</p>, Sales: <p>Monthly sales</p>, Materials: <p>Material purchases</p>, 'Financial snapshots': <p>Sales snapshots</p>, Marketing: <p>Marketing overview</p>, Settings: <p>Store settings</p>,
   }}</AdminWorkspace>);
   fireEvent.change(screen.getByLabelText('Product draft'), { target: { value: 'Rose' } });
+  const products = screen.getByRole('button', { name: 'Products' });
+  const library = screen.getByRole('button', { name: 'Asset library' });
+  expect(products.getAttribute('aria-pressed')).toBe('true');
+  expect(products.className).not.toBe(library.className);
   expect(screen.getByRole('region', { name: 'Products workspace' })).toBeTruthy();
   expect(screen.queryByRole('region', { name: 'Sales workspace' })).toBeNull();
-  fireEvent.click(screen.getByRole('button', { name: 'Asset library' }));
+  fireEvent.click(library);
+  expect(products.getAttribute('aria-pressed')).toBe('false');
+  expect(library.getAttribute('aria-pressed')).toBe('true');
   expect(screen.getByRole('region', { name: 'Asset library workspace' })).toBeTruthy();
   fireEvent.click(screen.getByRole('button', { name: 'Customers' }));
   expect(screen.getByRole('region', { name: 'Customers workspace' })).toBeTruthy();
@@ -46,7 +52,9 @@ it('provides a touch-friendly mobile section picker and notifies the workspace o
   }}</AdminWorkspace>);
   const picker = screen.getByRole('combobox', { name: 'Jump to admin section' });
   expect(picker.className).toContain('min-h-12');
+  const initialStyle = picker.className;
   fireEvent.change(picker, { target: { value: 'Marketing' } });
+  expect(picker.className).not.toBe(initialStyle);
   expect(onSectionChange).toHaveBeenCalledWith('Marketing');
   expect(screen.getByRole('region', { name: 'Marketing workspace' })).toBeTruthy();
   fireEvent.change(picker, { target: { value: 'Asset library' } });
