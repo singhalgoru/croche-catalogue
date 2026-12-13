@@ -85,17 +85,64 @@ jobs:
         if: steps.verified.outputs.cache-hit != 'true'
         run: npm run test:e2e
 
-      - name: Cashfree checkout browser tests (desktop and mobile)
+      # Cache only successful gateway runs, keyed by shared checkout and
+      # provider-specific inputs. A cache miss or eviction reruns the tests.
+      - name: Fingerprint checkout browser inputs
+        id: checkout-inputs
         if: steps.verified.outputs.cache-hit != 'true'
+        run: node scripts/checkout-browser-fingerprint.mjs >> "$GITHUB_OUTPUT"
+
+      - name: Check Cashfree browser test cache
+        id: cashfree-tested
+        if: steps.verified.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .gateway-verified/cashfree
+          key: cashfree-browser-v1-${{ steps.checkout-inputs.outputs.cashfree }}
+          lookup-only: true
+
+      - name: Check Easebuzz browser test cache
+        id: easebuzz-tested
+        if: steps.verified.outputs.cache-hit != 'true'
+        uses: actions/cache/restore@v4
+        with:
+          path: .gateway-verified/easebuzz
+          key: easebuzz-browser-v1-${{ steps.checkout-inputs.outputs.easebuzz }}
+          lookup-only: true
+
+      - name: Cashfree checkout browser tests (desktop and mobile)
+        if: steps.verified.outputs.cache-hit != 'true' && steps.cashfree-tested.outputs.cache-hit != 'true'
         run: npx playwright test cashfree-live-checkout.spec.ts
         env:
           VITE_ENABLE_CASHFREE_LIVE_CHECKOUT: "true"
 
+      - name: Record Cashfree browser test pass
+        if: steps.verified.outputs.cache-hit != 'true' && steps.cashfree-tested.outputs.cache-hit != 'true'
+        run: mkdir -p .gateway-verified && echo passed > .gateway-verified/cashfree
+
+      - name: Save Cashfree browser test pass
+        if: steps.verified.outputs.cache-hit != 'true' && steps.cashfree-tested.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .gateway-verified/cashfree
+          key: cashfree-browser-v1-${{ steps.checkout-inputs.outputs.cashfree }}
+
       - name: Easebuzz checkout browser tests (desktop and mobile)
-        if: steps.verified.outputs.cache-hit != 'true'
+        if: steps.verified.outputs.cache-hit != 'true' && steps.easebuzz-tested.outputs.cache-hit != 'true'
         run: npx playwright test easebuzz-live-checkout.spec.ts
         env:
           VITE_ENABLE_EASEBUZZ_LIVE_CHECKOUT: "true"
+
+      - name: Record Easebuzz browser test pass
+        if: steps.verified.outputs.cache-hit != 'true' && steps.easebuzz-tested.outputs.cache-hit != 'true'
+        run: mkdir -p .gateway-verified && echo passed > .gateway-verified/easebuzz
+
+      - name: Save Easebuzz browser test pass
+        if: steps.verified.outputs.cache-hit != 'true' && steps.easebuzz-tested.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v4
+        with:
+          path: .gateway-verified/easebuzz
+          key: easebuzz-browser-v1-${{ steps.checkout-inputs.outputs.easebuzz }}
 
       - name: Upload browser test report
         if: failure()
