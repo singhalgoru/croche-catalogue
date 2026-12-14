@@ -56,6 +56,20 @@ describe('ChatGPT live feed verification', () => {
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
 
+  it('retries a transient image error and verifies the recovered image', async () => {
+    const { routes, items, fetcher, sha256 } = fixture();
+    const url = items[0].additionalImages[0];
+    let attempts = 0;
+    routes.set(url, () => {
+      attempts += 1;
+      return attempts === 1
+        ? new Response(null, { status: 503 })
+        : new Response(null, { headers: { 'content-type': 'image/webp' } });
+    });
+    expect(await verifyChatGPTFeed(origin, sha256, fetcher)).toEqual({ records: 2, images: 2, sha256 });
+    expect(attempts).toBe(2);
+  });
+
   it.each([
     ['price', '"price":"360"', '"price":"361"'],
     ['stock', 'https://schema.org/InStock', 'https://schema.org/OutOfStock'],
@@ -81,6 +95,8 @@ describe('ChatGPT live feed verification', () => {
     const url = resource === 'page' ? items[0].url : items[0].additionalImages[0];
     routes.set(url, () => new Response(null, { status, headers: { 'content-type': contentType } }));
     await expect(verifyChatGPTFeed(origin, sha256, fetcher)).rejects.toThrow(error);
+    const attempts = fetcher.mock.calls.filter(([input]) => new URL(String(input)).pathname === new URL(url).pathname);
+    expect(attempts).toHaveLength(status === 503 ? 3 : 1);
   });
 
   it.each([

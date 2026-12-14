@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto';
 import { gunzipSync } from 'node:zlib';
+import { setTimeout as delay } from 'node:timers/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -7,9 +8,16 @@ export const verifyChatGPTFeed = async (origin, expectedSha256, fetchImpl = fetc
   const request = async (value, method = 'GET') => {
     const url = new URL(value);
     if (expectedSha256) url.searchParams.set('deploy-check', expectedSha256);
-    const response = await fetchImpl(url.href, { method, signal: AbortSignal.timeout(30000) });
-    if (!response.ok) throw new Error(`ChatGPT verification HTTP ${response.status}: ${value}`);
-    return response;
+    for (let attempt = 0; ; attempt += 1) {
+      const response = await fetchImpl(url.href, { method, signal: AbortSignal.timeout(30000) });
+      if (response.ok) return response;
+      if (![502, 503, 504].includes(response.status) || attempt === 2) {
+        throw new Error(`ChatGPT verification HTTP ${response.status}: ${value}`);
+      }
+      console.warn(`ChatGPT verification HTTP ${response.status}; retrying: ${value}`);
+      await response.body?.cancel();
+      await delay(1000 * (attempt + 1));
+    }
   };
   const response = await request(new URL('/chatgpt-products.jsonl.gz', origin));
   const bytes = Buffer.from(await response.arrayBuffer());
