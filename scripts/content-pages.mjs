@@ -26,6 +26,12 @@ export { collectionPath };
 
 const ORIGIN = 'https://luviacreations.com';
 const descriptions = storeContent.collectionDescriptions;
+const collectionImageSizes = '(min-width: 1120px) 268px, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw';
+const budgetImageSizes = '(min-width: 1120px) 360px, (min-width: 1024px) 33vw, 50vw';
+const responsiveImageAttributes = (source, sizes) => {
+  const srcSet = getProductCardSrcSet(source);
+  return srcSet ? ` srcset="${escapeHtml(srcSet)}" sizes="${sizes}"` : '';
+};
 
 const navigation = () => '<a href="/">Shop all</a><a href="/search/">Search products</a><a href="/collections/">Collections</a><a href="/bestsellers/">Bestsellers</a><a href="/featured/">Featured products</a><a href="/style-guide/">Guides</a><a href="/crochet-gift-guide/">Crochet gift guide</a><a href="/customer-love/">Customer Love</a><a href="/from-instagram/">From Instagram</a><a href="/about/">About &amp; contact</a><a href="/faq/">Ordering FAQ</a><a href="/bulk-orders/">Bulk orders &amp; corporate gifting</a>'
   + `<a href="${internationalQuote.path}">International quotes</a>`
@@ -90,7 +96,7 @@ const productCards = items => items.map((product, index) => {
   const price = range ? `${range.low !== range.high ? 'From ' : ''}₹${range.low.toLocaleString('en-IN')}` : 'Price on request';
   return `<li class="card product-card" style="position:relative"><a class="product-photo" href="/p/${toProductSlug(product)}/" aria-label="View ${escapeHtml(product.name)}">
   ${product.image ? `<img class="photo-backdrop" src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" alt="" aria-hidden="true" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">
-  <img src="${escapeHtml(getProductImageUrl(product.image, 480))}" width="480" height="480" alt="${escapeHtml(product.cardName?.trim() || product.name)}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">` : ''}
+  <img src="${escapeHtml(getProductImageUrl(product.image, 480))}"${responsiveImageAttributes(product.image, '(min-width: 1120px) 270px, (min-width: 640px) 50vw, 100vw')} width="480" height="480" alt="${escapeHtml(product.cardName?.trim() || product.name)}" loading="${index === 0 ? 'eager' : 'lazy'}" decoding="async">` : ''}
   </a>${product.makingVideo ? `<a href="/p/${toProductSlug(product)}/?watch=making-video#making-video" aria-label="Watch making video for ${escapeHtml(product.name)}" title="Watch making video" style="position:absolute;top:8px;right:8px;display:flex;align-items:center;justify-content:center;width:44px;height:44px;border-radius:50%;border:1px solid #60423933;background:#fffaf0f2;color:#604239;box-shadow:0 1px 2px #0002"><svg aria-hidden="true" viewBox="0 0 24 24" width="16" height="16" fill="currentColor"><path d="M8 5.5a1 1 0 0 1 1.5-.86l10 6.5a1 1 0 0 1 0 1.72l-10 6.5A1 1 0 0 1 8 18.5z"/></svg></a>` : ''}<div class="product-copy"><h2><a href="/p/${toProductSlug(product)}/">${escapeHtml(product.cardName || product.name)}</a></h2><p class="product-price">${price}</p>
   <p>View photos, product details and current availability.</p>
   <a class="button" href="/p/${toProductSlug(product)}/">Choose options &amp; add to cart</a>
@@ -136,7 +142,7 @@ const budgetGiftGuide = (article, products, bestsellerIds) => {
     const url = variant && product.variants.length > 1 && variant.name
       ? `/p/${toProductSlug(product)}/variant/${toVariantSlug(variant)}/` : `/p/${toProductSlug(product)}/`;
     return `<li class="budget-card"><a class="product-photo" href="${escapeHtml(url)}" aria-label="View ${escapeHtml(product.name)}">
-      ${product.image ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}" alt="${escapeHtml(product.cardName?.trim() || product.name)}" width="480" height="480" loading="lazy" decoding="async">` : ''}</a>
+      ${product.image ? `<img src="${escapeHtml(getProductImageUrl(product.image, 480))}"${responsiveImageAttributes(product.image, budgetImageSizes)} alt="${escapeHtml(product.cardName?.trim() || product.name)}" width="480" height="480" loading="lazy" decoding="async">` : ''}</a>
       <div class="product-copy"><p class="budget-category">${escapeHtml(product.category)}</p>
         <h3><a href="${escapeHtml(url)}">${escapeHtml(product.cardName || product.name)}</a></h3>
         <div class="budget-purchase"><p class="product-price">${low !== high ? 'From ' : ''}${money(low)}</p>
@@ -267,7 +273,7 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
       const summary = settings?.shortDescription ?? storeContent.collectionSummaries[category];
       collectionLinks.push(`<li class="card product-card"><a class="collection-tile" href="${pathname}" aria-label="${escapeHtml(collectionDisplayName(category))}">
         <span class="collection-photo">${image ? `<img class="photo-backdrop" src="${escapeHtml(src)}" alt="" aria-hidden="true" width="480" height="480" loading="lazy" decoding="async">` : ''}
-        <img src="${escapeHtml(src)}" alt="" width="480" height="480" loading="lazy" decoding="async"></span>
+        <img src="${escapeHtml(src)}"${image ? responsiveImageAttributes(image, collectionImageSizes) : ''} alt="" width="480" height="480" loading="lazy" decoding="async"></span>
         <div class="product-copy"><h2>${escapeHtml(collectionDisplayName(category))}</h2><p>${items.length} ${items.length === 1 ? 'product' : 'products'}</p>${summary ? `<p>${escapeHtml(summary)}</p>` : ''}</div></a></li>`);
     }
   }

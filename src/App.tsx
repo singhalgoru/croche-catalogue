@@ -65,6 +65,7 @@ import {
   type CataloguePriceRange,
 } from './utils/cataloguePrice';
 import { getProductMetaDescription } from './utils/productMetaDescription';
+import { getVariantMetaDescription } from './utils/metaDescription.js';
 import { getProductMetaTitle } from './utils/productMetaTitle.js';
 import { collectionPath } from './utils/collectionLink.js';
 import { reloadWithFreshAssets } from './utils/chunkLoadRecovery';
@@ -330,7 +331,10 @@ function App() {
     if (canonical) canonical.href = resolvedVariant && isVariantPath
       ? toProductVariantPageUrl(selectedProduct, resolvedVariant) : toProductPageUrl(selectedProduct);
     const description = document.querySelector<HTMLMetaElement>('meta[name="description"]');
-    const summary = getProductMetaDescription(selectedProduct);
+    const productSummary = getProductMetaDescription(selectedProduct);
+    const summary = resolvedVariant && isVariantPath
+      ? getVariantMetaDescription(selectedProduct.name, resolvedVariant.name, productSummary)
+      : productSummary;
     if (description) description.content = summary;
     for (const { element } of initialMetadata.current.socialDescriptions) element.content = summary;
   }, [pageReference, selectedProduct]);
@@ -944,7 +948,9 @@ function App() {
       ) : (
       <main className="max-w-6xl w-full mx-auto px-4 py-3 sm:py-8 flex-1 space-y-3 sm:space-y-6">
         {effectiveActiveCategory === 'All' && !query.trim() && <section aria-labelledby="brand-story-teaser-title" className="grid grid-cols-[80px_minmax(0,1fr)] items-start gap-x-4 gap-y-2 rounded-2xl border border-mustard/40 bg-white/70 p-4 text-cocoa sm:grid-cols-[128px_minmax(0,1fr)] sm:p-6">
-          <img {...productImageProtection} src={storeContent.brandStory.portrait.thumbnail} alt={storeContent.brandStory.portrait.alt} width={150} height={200}
+          <img {...productImageProtection} src={storeContent.brandStory.portrait.thumbnail}
+            srcSet={`${storeContent.brandStory.portrait.thumbnail} 150w, ${storeContent.brandStory.portrait.src} 450w`}
+            sizes="(min-width: 640px) 128px, 80px" alt={storeContent.brandStory.portrait.alt} width={150} height={200}
             className="row-span-2 w-full rounded-xl sm:row-span-5" decoding="async" />
           <p className="text-xs font-semibold uppercase tracking-wider">Meet Luvia &amp; our founder</p>
           <h2 id="brand-story-teaser-title" className="font-heading text-xl font-bold sm:text-2xl">{storeContent.brandStory.teaser.title}<sup aria-hidden="true">™</sup></h2>

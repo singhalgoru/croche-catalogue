@@ -1,6 +1,6 @@
 import type { CategorySettings, Product } from '../types/product';
 import { collectionPath } from '../utils/collectionLink.js';
-import { getProductImageUrl } from '../utils/productImageUrl';
+import { getProductCardSrcSet, getProductImageUrl } from '../utils/productImageUrl';
 import { compareCategorySettings, matchesCategory } from '../utils/categorySelection';
 import { getCategoryImage } from '../utils/categoryImage.js';
 import { productImageProtection } from '../utils/imageProtection';
@@ -28,6 +28,8 @@ export default function CollectionGrid({ categories, products }: Props) {
               {image && <img src={getProductImageUrl(image, 160)} alt="" aria-hidden="true" width={160} height={160}
                 loading="lazy" decoding="async" className="absolute inset-0 h-full w-full scale-110 object-cover opacity-70 blur-xl" {...productImageProtection} />}
               <img src={image ? getProductImageUrl(image, 480) : '/images/luvia-logo-320.webp'} alt="" width={480} height={480}
+                srcSet={image ? getProductCardSrcSet(image) : undefined}
+                sizes="(min-width: 1120px) 268px, (min-width: 1024px) 25vw, (min-width: 640px) 33vw, 50vw"
                 loading="lazy" decoding="async" className="relative h-full w-full object-contain" {...productImageProtection} />
             </div>
             <div className={`p-3 sm:p-4 ${category.isSeasonal ? 'badge-glow' : ''}`}>

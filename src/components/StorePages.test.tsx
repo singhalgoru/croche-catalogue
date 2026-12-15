@@ -168,7 +168,7 @@ describe('live store pages', () => {
     window.history.replaceState(null, '', '/handmade-gifts-by-budget/');
     const article = contentArticles.find(item => item.path === '/handmade-gifts-by-budget/')!;
     expect(isStorePage()).toBe(true);
-    const bunny = { ...products[0], variants: [
+    const bunny = { ...products[0], image: 'https://images.luviacreations.com/products/admin/bunny.webp', variants: [
       products[0].variants[0],
       { ...products[0].variants[0], id: 'v2', name: 'Gold', price: 1200 },
     ] };
@@ -186,6 +186,7 @@ describe('live store pages', () => {
     expect(screen.queryByRole('link', { name: 'Private price' })).toBeNull();
     expect(within(document.getElementById('budget-over-2000')!).getByRole('link', { name: 'Over budget' })).toBeTruthy();
     expect(within(firstBudget).getByRole('img', { name: 'Bunny' }).getAttribute('src')).toContain('bunny');
+    expect(within(firstBudget).getByRole('img', { name: 'Bunny' }).getAttribute('srcset')).toContain('bunny-w960.webp 960w');
     expect(screen.getByRole('navigation', { name: 'Choose a gift budget' }).querySelectorAll('a')).toHaveLength(4);
     expect(screen.queryByRole('heading', { name: 'Explore collections' })).toBeNull();
     expect(document.title.length).toBeLessThanOrEqual(60);

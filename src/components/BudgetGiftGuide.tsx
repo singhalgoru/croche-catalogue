@@ -1,7 +1,7 @@
 import { lazy, Suspense, useState } from 'react';
 import type { Product, ProductVariant } from '../types/product';
 import { getPublicVariantPrice } from '../utils/productPrice';
-import { getProductImageUrl } from '../utils/productImageUrl';
+import { getProductCardSrcSet, getProductImageUrl } from '../utils/productImageUrl';
 import { toProductPageUrl, toProductVariantPageUrl } from '../utils/productLink';
 import { formatINR } from '../utils/currency';
 import { productImageProtection } from '../utils/imageProtection';
@@ -46,6 +46,8 @@ export default function BudgetGiftGuide({ article, products, showCatalogue, onAd
       <a href={variant && product.variants.length > 1 ? toProductVariantPageUrl(product, variant) : toProductPageUrl(product)} aria-label={`View ${product.name}`}
         className="block aspect-square overflow-hidden bg-cream">
         {product.image && <img src={getProductImageUrl(product.image, 480)} alt={product.cardName?.trim() || product.name}
+          srcSet={getProductCardSrcSet(product.image)}
+          sizes="(min-width: 1120px) 360px, (min-width: 1024px) 33vw, 50vw"
           width={480} height={480} loading="lazy" decoding="async" {...productImageProtection}
           className="h-full w-full object-contain transition-transform duration-300 hover:scale-105" />}
       </a>

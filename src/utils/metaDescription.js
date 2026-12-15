@@ -6,6 +6,12 @@ export const getBoundedMetaDescription = (value, limit = 155) => {
   return `${(boundary > 0 ? prefix.slice(0, boundary) : prefix.slice(0, limit - 1)).trimEnd()}…`;
 };
 
+export const getVariantMetaDescription = (productName, variantName, description) => {
+  const variant = variantName.replace(/\s+/g, ' ').trim();
+  if (!variant) return description;
+  return getBoundedMetaDescription(`${productName} — ${variant}. ${description}`, 160);
+};
+
 export const getCollectionMetaDescription = (category, overview, descriptions) => {
   const text = overview.replace(/\s+/g, ' ').trim();
   if (text.length <= 155 && /[.!?]$/.test(text)) return text;

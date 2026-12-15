@@ -27,3 +27,14 @@ it('prefers the saved card description and allows it to be blank', () => {
   expect(screen.queryByText('Fresh handmade details.')).toBeNull();
   expect(screen.queryByText('Crochet flowers, coasters and home accents.')).toBeNull();
 });
+
+it('provides responsive foreground sources without enlarging the blurred backdrop', () => {
+  const image = 'https://images.luviacreations.com/products/admin/scene.webp';
+  render(<CollectionGrid categories={[{ name: 'Decor', priority: 1, coverImage: image }]}
+    products={[{ ...products[0], category: 'Decor' }]} />);
+  const [backdrop, foreground] = screen.getByRole('link', { name: 'Decor' }).querySelectorAll('img');
+  expect(backdrop.getAttribute('src')).toContain('scene-w160.webp');
+  expect(backdrop.getAttribute('srcset')).toBeNull();
+  expect(foreground.getAttribute('srcset')).toContain('scene-w960.webp 960w');
+  expect(foreground.getAttribute('sizes')).toContain('268px');
+});

@@ -201,6 +201,8 @@ describe('Hybrid product navigation', () => {
     expect(within(teaser).getByText(storeContent.brandStory.teaser.text)).toBeTruthy();
     expect(within(teaser).getByText(storeContent.brandStory.teaser.mobileText)).toBeTruthy();
     expect(within(teaser).getByRole('img', { name: storeContent.brandStory.portrait.alt }).getAttribute('src')).toBe(storeContent.brandStory.portrait.thumbnail);
+    expect(within(teaser).getByRole('img', { name: storeContent.brandStory.portrait.alt }).getAttribute('srcset'))
+      .toContain(`${storeContent.brandStory.portrait.src} 450w`);
     expect(within(teaser).getByRole('link', { name: /Read.*story/ }).getAttribute('href')).toBe('/about/');
     expect(within(teaser).queryByRole('link', { name: 'Connect with Tanushree on LinkedIn' })).toBeNull();
     expect(teaser.parentElement?.firstElementChild).toBe(teaser);
@@ -251,12 +253,24 @@ describe('Hybrid product navigation', () => {
       product.variants[0],
       { ...product.variants[0], id: 'variant-white', name: 'White', publicSlug: 'white', image: '/white.webp' },
     ] }];
-    window.history.replaceState(null, '', '/p/test-coaster/variant/white/?utm_source=reddit');
-    render(<App />);
-    await screen.findByRole('heading', { name: 'Test Coaster', level: 1 });
-    expect((await screen.findByRole('img', { name: 'Test Coaster — White' })).getAttribute('src')).toBe('/white.webp');
-    expect(window.location.pathname).toBe('/p/test-coaster/variant/white/');
-    expect(new URLSearchParams(window.location.search).get('utm_source')).toBe('reddit');
+    const description = document.createElement('meta');
+    description.name = 'description';
+    const social = document.createElement('meta');
+    social.setAttribute('property', 'og:description');
+    document.head.append(description, social);
+    try {
+      window.history.replaceState(null, '', '/p/test-coaster/variant/white/?utm_source=reddit');
+      render(<App />);
+      await screen.findByRole('heading', { name: 'Test Coaster', level: 1 });
+      expect((await screen.findByRole('img', { name: 'Test Coaster — White' })).getAttribute('src')).toBe('/white.webp');
+      expect(window.location.pathname).toBe('/p/test-coaster/variant/white/');
+      expect(new URLSearchParams(window.location.search).get('utm_source')).toBe('reddit');
+      expect(description.content).toBe('Test Coaster — White. A handmade test coaster.');
+      expect(social.content).toBe(description.content);
+    } finally {
+      description.remove();
+      social.remove();
+    }
   });
 
   it('adds from a collection card and opens the shared cart without leaving the collection', async () => {

@@ -23,6 +23,20 @@ const pages = buildContentPages([toy, hair], '919205907350');
 const documentFor = (pathname: string) => new JSDOM(pages.get(pathname)).window.document;
 
 describe('collection and information pages', () => {
+  it('uses responsive foreground product images on static collection and budget cards', () => {
+    const generated = buildContentPages([toy], '919205907350', [{ name: 'Toys', priority: 1 }]);
+    const hub = new JSDOM(generated.get('/collections/')).window.document;
+    const [backdrop, foreground] = hub.querySelectorAll('.collection-photo img');
+    expect(backdrop.getAttribute('srcset')).toBeNull();
+    expect(foreground.getAttribute('srcset')).toContain('bunny-w960.webp 960w');
+    expect(foreground.getAttribute('sizes')).toContain('268px');
+    const collection = new JSDOM(generated.get('/collections/toys/')).window.document;
+    expect(collection.querySelector('.product-photo img:not(.photo-backdrop)')?.getAttribute('srcset')).toContain('bunny-w960.webp 960w');
+    const budget = new JSDOM(generated.get('/handmade-gifts-by-budget/')).window.document;
+    expect(budget.querySelector('.budget-card img')?.getAttribute('srcset')).toContain('bunny-w960.webp 960w');
+    expect(budget.querySelector('.budget-card img')?.getAttribute('sizes')).toContain('360px');
+  });
+
   it('uses the saved short card description, including an explicit blank', () => {
     const renderHub = (shortDescription: string) => new JSDOM(buildContentPages([toy], '919205907350', [{ name: 'Toys', priority: 1, shortDescription }]).get('/collections/')).window.document;
     expect(renderHub('A tiny handmade friend.').querySelector('nav[aria-label="Explore collections"]')?.textContent).toContain('A tiny handmade friend.');

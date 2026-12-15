@@ -37,6 +37,7 @@ import { getGiftBandItems, getGiftPairingSuggestions } from '../src/utils/giftPi
 import { getProductDeliveryBullets, productOrderingBullets } from '../src/utils/productDisclosureBullets.ts';
 import { parseRichTextBlocks, parseRichTextInline, richTextToPlainText } from '../src/utils/richText.ts';
 import { getGuideImageUrl } from '../src/utils/guideImage.ts';
+import { getVariantMetaDescription } from '../src/utils/metaDescription.js';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const DIST = path.join(ROOT, 'dist');
@@ -90,6 +91,7 @@ export const variantShareProduct = (product, variant) => ({
   ...product,
   seoTitle: undefined,
   seoHeading: undefined,
+  seoDescription: getVariantMetaDescription(product.name, variant.name, getProductMetaDescription(product)),
   name: product.variants.length > 1 ? `${product.name} — ${variant.name}` : product.name,
   image: variant.image || product.image,
   price: product.price === null ? null : variant.price ?? product.price,
@@ -620,7 +622,7 @@ const renderShell = (products, categorySettings = [], whatsappNumber = FALLBACK_
     `<h2 id="products">Explore the Luvia Crochet Collection</h2><p>${escapeHtml(
       `The catalogue has ${products.length} handmade crochet products across ${categories.length} categories: ${categories.join(', ')}. Add your favourites to the cart, review delivery and pay securely online.`,
     )}</p>`,
-    `<section aria-labelledby="brand-story-teaser-title"><img src="${escapeHtml(storeContent.brandStory.portrait.thumbnail)}" alt="${escapeHtml(storeContent.brandStory.portrait.alt)}" width="150" height="200" draggable="false" style="pointer-events:none;user-select:none;-webkit-touch-callout:none"><h2 id="brand-story-teaser-title">${escapeHtml(storeContent.brandStory.teaser.title)}<sup aria-hidden="true">™</sup></h2>`,
+    `<section aria-labelledby="brand-story-teaser-title"><img src="${escapeHtml(storeContent.brandStory.portrait.thumbnail)}" srcset="${escapeHtml(storeContent.brandStory.portrait.thumbnail)} 150w, ${escapeHtml(storeContent.brandStory.portrait.src)} 450w" sizes="(min-width: 640px) 128px, 80px" alt="${escapeHtml(storeContent.brandStory.portrait.alt)}" width="150" height="200" draggable="false" style="pointer-events:none;user-select:none;-webkit-touch-callout:none"><h2 id="brand-story-teaser-title">${escapeHtml(storeContent.brandStory.teaser.title)}<sup aria-hidden="true">™</sup></h2>`,
     `<p>${escapeHtml(storeContent.brandStory.teaser.text)}</p><p>${escapeHtml(storeContent.brandStory.teaser.communityLabel)}</p><a href="/about/">${escapeHtml(storeContent.brandStory.teaser.linkLabel)}</a> · <a href="#collaborate">Create with Luvia</a></section>`,
     '<section aria-labelledby="collections-heading"><h2 id="collections-heading">Explore collections</h2>',
     `<nav aria-label="Explore collections"><ul>${collectionNames.map(name =>

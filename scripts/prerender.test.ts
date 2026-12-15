@@ -327,6 +327,12 @@ describe('parity with the app helpers', () => {
     expect(html).toContain(`<meta property="og:url" content="${url}"`);
     expect(html).toContain(`<link rel="canonical" href="${url}"`);
     expect(html).toContain('Ivory Rose Gajra — Blush');
+    const doc = new DOMParser().parseFromString(html, 'text/html');
+    const description = doc.querySelector('meta[name="description"]')?.getAttribute('content');
+    expect(description).toBe('Ivory Rose Gajra — Blush. A row of hand-crocheted ivory roses that curves neatly around a bun.');
+    expect(doc.querySelector('meta[property="og:description"]')?.getAttribute('content')).toBe(description);
+    expect(doc.querySelector('meta[name="twitter:description"]')?.getAttribute('content')).toBe(description);
+    expect(renderProductPage(product)).not.toContain('Ivory Rose Gajra — Blush.');
     expect(html).toContain('₹450');
     expect(variantShareProduct({ ...product, price: null }, variant).price).toBeNull();
     expect(toVariantSlug({ id: 'AA-BB-CC', name: '✨' })).toBe('variant-aabbcc');
@@ -355,6 +361,13 @@ describe('parity with the app helpers', () => {
     for (const attribute of ['name="description"', 'property="og:description"', 'name="twitter:description"']) {
       expect(html).toContain(`${attribute} content="${sample.seoDescription}"`);
     }
+    const descriptions = sample.variants.map(variant =>
+      new DOMParser().parseFromString(renderProductPage(variantShareProduct(sample, variant)), 'text/html')
+        .querySelector('meta[name="description"]')?.getAttribute('content'));
+    expect(descriptions).toEqual([
+      'Ivory Rose Gajra — Ivory. Handmade ivory crochet roses for a bun.',
+      'Ivory Rose Gajra — Blush. Handmade ivory crochet roses for a bun.',
+    ]);
     expect(sample.description).toBe(row.description);
   });
   it('renders the saved heading and title while keeping the canonical slug', () => {
@@ -570,6 +583,7 @@ describe('renderShell', () => {
     expect(shell.match(/<img\b/g)).toHaveLength(5);
     expect(shell).toContain('src="/images/luvia-logo-320.webp"');
     expect(shell).toContain('src="/tanushree-mithal-small.webp"');
+    expect(shell).toContain('/tanushree-mithal.webp 450w');
   });
 
   it('updates every homepage guide photo from its referenced product', () => {

@@ -100,6 +100,20 @@ describe('HomepageDiscover', () => {
     expect(onSelect).toHaveBeenCalledTimes(1);
   });
 
+  it('updates responsive spotlight sources when the photo changes', () => {
+    const image = 'https://images.luviacreations.com/products/admin';
+    const item = { ...product, image: `${image}/flower.webp`, variants: [
+      { ...product.variants[0], image: `${image}/red.webp`,
+        gallery: [{ id: 'angle', image: `${image}/angle.webp`, imagePath: '' }] },
+    ] };
+    const { container } = render(<HomepageSpotlight products={[item]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
+    const mobile = within(container.querySelector<HTMLElement>('[data-spotlight-mobile]')!);
+    const photo = mobile.getByRole('img', { name: 'Crochet flower' });
+    expect(photo.getAttribute('srcset')).toContain('red-w960.webp 960w');
+    fireEvent.click(mobile.getByRole('button', { name: 'Next spotlight photo' }));
+    expect(photo.getAttribute('srcset')).toContain('angle-w960.webp 960w');
+  });
+
   it('hides private prices and omits the spotlight when no eligible product exists', () => {
     const { rerender } = render(<HomepageSpotlight products={[{ ...product, showPrice: false }]} onSelect={vi.fn()} onAddToCart={vi.fn()} />);
     expect(screen.queryByText('₹300')).toBeNull();
