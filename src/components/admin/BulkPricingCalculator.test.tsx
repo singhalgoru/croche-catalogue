@@ -28,9 +28,9 @@ it('loads product and variant costs and updates a quote without saving them', as
   expect(screen.getByRole('region', { name: 'Bulk pricing result' })).toBeTruthy();
   fireEvent.change(screen.getByLabelText('Amount for Packaging'), { target: { value: '100' } });
   fireEvent.change(screen.getByLabelText('Basis for Packaging'), { target: { value: 'order' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Remove Gateway fee' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Remove GST on gateway fee' }));
-  fireEvent.click(screen.getByRole('button', { name: 'Add cost head' }));
+  fireEvent.click(screen.getByText('Remove Gateway fee'));
+  fireEvent.click(screen.getByText('Remove GST on gateway fee'));
+  fireEvent.click(screen.getByText('Add cost head'));
   fireEvent.change(screen.getByLabelText('Cost name 8'), { target: { value: 'Labels' } });
   fireEvent.change(screen.getByLabelText('Amount for Labels'), { target: { value: '50' } });
   const result = screen.getByRole('region', { name: 'Bulk pricing result' });
@@ -49,4 +49,51 @@ it('requires missing costs instead of treating them as zero', async () => {
   fireEvent.change(screen.getByLabelText('Bulk quantity'), { target: { value: '100' } });
   expect(screen.queryByRole('region', { name: 'Bulk pricing result' })).toBeNull();
   expect(screen.getByRole('status').textContent).toContain('valid GST');
+});
+
+it('calculates gateway GST from the fee, including when it changes or is removed', async () => {
+  vi.mocked(fetchManagedProducts).mockResolvedValue([product]);
+  render(<BulkPricingCalculator refreshKey={0} />);
+  await screen.findByRole('option', { name: 'Rose' });
+  fireEvent.change(screen.getByLabelText('Bulk product'), { target: { value: 'p1' } });
+  fireEvent.change(screen.getByLabelText('Bulk quantity'), { target: { value: '100' } });
+  expect(screen.getByText('Gateway fee: ₹1,750.00')).toBeTruthy();
+  expect(screen.getByText('GST on gateway fee: ₹315.00')).toBeTruthy();
+  expect(screen.getByText(/Bulk margin vs retail:/).textContent).toContain('points higher');
+  fireEvent.change(screen.getByLabelText('Amount for Gateway fee'), { target: { value: '0' } });
+  expect(screen.getByText('Gateway fee: ₹0.00')).toBeTruthy();
+  expect(screen.getByText('GST on gateway fee: ₹0.00')).toBeTruthy();
+  fireEvent.change(screen.getByLabelText('Amount for GST on gateway fee'), { target: { value: '-1' } });
+  expect(screen.queryByRole('region', { name: 'Bulk pricing result' })).toBeNull();
+  fireEvent.change(screen.getByLabelText('Amount for GST on gateway fee'), { target: { value: '18' } });
+  fireEvent.change(screen.getByLabelText('Amount for Gateway fee'), { target: { value: '2' } });
+  fireEvent.change(screen.getByLabelText('Basis for Gateway fee'), { target: { value: 'order' } });
+  expect(screen.getByText('Gateway fee: ₹2.00')).toBeTruthy();
+  expect(screen.getByText('GST on gateway fee: ₹0.36')).toBeTruthy();
+  fireEvent.click(screen.getByText('Remove Gateway fee'));
+  expect(screen.getByText('GST on gateway fee: ₹0.00')).toBeTruthy();
+});
+
+it('explains every field with accessible, independently toggleable help', async () => {
+  vi.mocked(fetchManagedProducts).mockResolvedValue([product]);
+  const { container } = render(<BulkPricingCalculator refreshKey={0} />);
+  await screen.findByRole('option', { name: 'Rose' });
+  fireEvent.change(screen.getByLabelText('Bulk product'), { target: { value: 'p1' } });
+  fireEvent.click(screen.getByText('Add cost head'));
+  fireEvent.click(screen.getByText('Deal thresholds'));
+
+  for (const control of container.querySelectorAll('input, select')) {
+    const helpId = control.getAttribute('aria-describedby');
+    expect(helpId).toBeTruthy();
+    expect(document.getElementById(helpId!)?.textContent?.trim()).toBeTruthy();
+  }
+  const help = screen.getByLabelText('Help for Amount for Packaging');
+  fireEvent.click(help);
+  expect(help.getAttribute('aria-expanded')).toBe('true');
+  expect(screen.getByRole('tooltip').textContent).toContain('bulk packaging');
+  fireEvent.keyDown(help, { key: 'Escape' });
+  expect(help.getAttribute('aria-expanded')).toBe('false');
+  expect(screen.queryByRole('tooltip')).toBeNull();
+  fireEvent.click(screen.getByLabelText('Help for Maximum gap below retail (points)'));
+  expect(screen.getByRole('tooltip').textContent).toContain('percentage points');
 });
