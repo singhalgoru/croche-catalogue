@@ -14,6 +14,7 @@ an India-based handmade crochet brand.
 - Share product categories, recorded materials and additional photos in the catalogue feed for ChatGPT discovery.
 - Leave a Google review for Luvia.
 - Admins can manage product images, private videos and PDF/DOCX documents in named library folders.
+- Admins can estimate bulk order margins and adjust quote-specific costs.
 
 Product availability, pricing and delivery vary. See the [ordering FAQ](https://luviacreations.com/faq/)
 and [return and refund policy](https://luviacreations.com/return-policy/) for details.

@@ -15,6 +15,7 @@ import ProductManager from './ProductManager';
 import InventoryManager from './InventoryManager';
 import HamperDraftManager from './HamperDraftManager';
 import ProductDiscountManager from './ProductDiscountManager';
+import BulkPricingCalculator from './BulkPricingCalculator';
 import ProductUploadForm from './ProductUploadForm';
 import AdminImageLibrary from './AdminImageLibrary';
 import SellerSalesDashboard from './SellerSalesDashboard';
@@ -61,11 +62,12 @@ export default function AdminPage({ onProductPublished }: Props) {
   }, []);
 
   const [productRefreshKey, setProductRefreshKey] = useState(0);
-  const [productSection, setProductSection] = useState<'products' | 'inventory' | 'hampers'>('products');
+  const [productSection, setProductSection] = useState<'products' | 'inventory' | 'hampers' | 'bulk'>('products');
   const [imageLibraryOpened, setImageLibraryOpened] = useState(false);
   const [imageLibraryActive, setImageLibraryActive] = useState(false);
   const [inventoryOpened, setInventoryOpened] = useState(false);
   const [hampersOpened, setHampersOpened] = useState(false);
+  const [bulkOpened, setBulkOpened] = useState(false);
   const [pricingRefreshKey, setPricingRefreshKey] = useState(0);
   const [categorySettings, setCategorySettings] = useState<CategorySettings[]>([]);
   const categories = categorySettings.filter(category => !category.isSeasonal).map((category) => category.name);
@@ -331,6 +333,8 @@ export default function AdminPage({ onProductPublished }: Props) {
                 className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${productSection === 'inventory' ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>Inventory</button>
               <button type="button" aria-pressed={productSection === 'hampers'} onClick={() => { setHampersOpened(true); setProductSection('hampers'); }}
                 className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${productSection === 'hampers' ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>Hampers</button>
+              <button type="button" aria-pressed={productSection === 'bulk'} onClick={() => { setBulkOpened(true); setProductSection('bulk'); }}
+                className={`min-h-11 rounded-xl px-4 text-sm font-semibold ${productSection === 'bulk' ? 'bg-cocoa text-cream' : 'text-cocoa hover:bg-mustard/20'}`}>Bulk pricing</button>
             </nav>
             <div hidden={productSection !== 'products'} className="space-y-4">
               <ProductUploadForm categories={categories} onPublished={handleProductChanged}
@@ -344,6 +348,9 @@ export default function AdminPage({ onProductPublished }: Props) {
             </div>
             <div hidden={productSection !== 'hampers'}>
               {hampersOpened && <HamperDraftManager />}
+            </div>
+            <div hidden={productSection !== 'bulk'}>
+              {bulkOpened && <BulkPricingCalculator refreshKey={productRefreshKey + pricingRefreshKey} />}
             </div>
           </>,
           'Asset library': imageLibraryOpened ? <AdminImageLibrary active={imageLibraryActive} /> : null,

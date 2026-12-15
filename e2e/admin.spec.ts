@@ -45,6 +45,31 @@ const expectNoHorizontalOverflow = async (page: Page) => {
     .toBe(true);
 };
 
+test('bulk pricing uses product costs and permits quote-only adjustments', async ({ page }) => {
+  const state = await installMockSupabase(page);
+  const product = state.products[0];
+  product.price = 700;
+  Object.assign(product, { product_profit_margins: {
+    time_spent: 2, time_unit: 'hours', labour_rate: 150, material_cost: 100,
+    packaging_cost: 10, shipping_cost: 20, gst_percent: 5, target_margin_percent: 20,
+  } });
+  await signIn(page);
+  await page.getByRole('button', { name: 'Bulk pricing', exact: true }).click();
+  await page.getByLabel('Bulk product').selectOption(product.id);
+  await expect(page.getByLabel('Amount for Labour')).toHaveValue('300');
+  await page.getByLabel('Bulk quantity').fill('100');
+  const result = page.getByRole('region', { name: 'Bulk pricing result' });
+  await expect(result).toBeVisible();
+  await page.getByLabel('Amount for Packaging').fill('100');
+  await page.getByLabel('Basis for Packaging').selectOption('order');
+  await page.getByRole('button', { name: 'Remove Gateway fee', exact: true }).click();
+  await page.getByRole('button', { name: 'Remove GST on gateway fee', exact: true }).click();
+  await result.getByText('Cost breakdown').click();
+  await expect(result.getByText('Packaging: ₹100.00')).toBeVisible();
+  await expectNoHorizontalOverflow(page);
+  expect(product.price).toBe(700);
+});
+
 test('variant price discovery is compact, inherits product inputs and remains usable on mobile', async ({ page }) => {
   if ((page.viewportSize()?.width ?? 1024) < 640) await page.setViewportSize({ width: 360, height: 780 });
   await installMockSupabase(page);
