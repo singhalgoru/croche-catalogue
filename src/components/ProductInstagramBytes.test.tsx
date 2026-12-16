@@ -57,6 +57,16 @@ it('honours curated IDs and manual overrides over automatic matches', async () =
   expect(screen.queryByRole('region', { name: 'Insta Bytes' })).toBeNull();
 });
 
+it('does not show a curated post assigned to a collection', async () => {
+  mocks.fetchFeed.mockResolvedValue({ ...feed, posts: [{
+    ...post, id: '18098446496682883', productId: null, productMatchStatus: 'unmatched',
+    productMatchSource: undefined, collectionName: null,
+  }] });
+  render(<ProductInstagramBytes productId="1012411c-0ac7-434c-a020-095b79b93c11" productName="Scarf" />);
+  await waitFor(() => expect(mocks.fetchFeed).toHaveBeenCalled());
+  expect(screen.queryByRole('region', { name: 'Insta Bytes' })).toBeNull();
+});
+
 it('hides the section when no product match exists or the feed fails', async () => {
   mocks.fetchFeed.mockResolvedValueOnce({ ...feed, posts: [{ ...post, productId: null, productMatchSource: undefined }] });
   const view = render(<ProductInstagramBytes productId="rose" productName="Rose" />);

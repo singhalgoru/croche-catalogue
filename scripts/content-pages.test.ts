@@ -157,6 +157,21 @@ describe('collection and information pages', () => {
     const outOfStock = buildContentPages([{ ...muffler, inStock: false }], '919205907350', [], [], [], snapshot);
     expect(new JSDOM(outOfStock.get('/from-instagram/')).window.document.querySelector('main a[href="/p/muffler/"]')).toBeNull();
   });
+  it('renders collection fallbacks and overrides without replacing unavailable product links', () => {
+    const snapshot = { username: 'luvia', fetchedAt: new Date().toISOString(), stale: false,
+      posts: [
+        { id: '123', permalink: 'https://www.instagram.com/p/abc/', previewUrl: '/instagram-snapshot/123.webp',
+          caption: '', timestamp: new Date().toISOString(), mediaType: 'IMAGE' },
+        { id: '18098446496682883', permalink: 'https://www.instagram.com/p/def/',
+          previewUrl: '/instagram-snapshot/18098446496682883.webp', caption: '', timestamp: new Date().toISOString(),
+          mediaType: 'IMAGE', productId: null, collectionName: 'Hair Accessories' },
+        { id: '456', permalink: 'https://www.instagram.com/p/ghi/', previewUrl: '/instagram-snapshot/456.webp',
+          caption: '', timestamp: new Date().toISOString(), mediaType: 'IMAGE', productId: 'unavailable' },
+      ] };
+    const doc = new JSDOM(buildContentPages([], '919205907350', [], [], [], snapshot).get('/from-instagram/')).window.document;
+    expect([...doc.querySelectorAll('main .shop-button')].map(link => link.getAttribute('href')))
+      .toEqual(['/collections/', '/collections/hair-accessories/']);
+  });
   it('uses manual matches ahead of curated matches in the static gallery', () => {
     const muffler = { ...toy, id: '1012411c-0ac7-434c-a020-095b79b93c11', publicSlug: 'muffler' };
     const chosen = { ...toy, id: 'manual', publicSlug: 'manual-choice' };

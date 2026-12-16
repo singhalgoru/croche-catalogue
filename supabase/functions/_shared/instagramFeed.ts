@@ -13,6 +13,7 @@ export interface InstagramFeedPost {
   productId?: string | null;
   productMatchStatus?: 'matched' | 'unmatched';
   productMatchSource?: 'manual';
+  collectionName?: string | null;
 }
 
 export interface InstagramFeed {
@@ -68,6 +69,11 @@ function parseFeedPost(value: unknown): InstagramFeedPost {
     || (value.productMatchSource !== undefined && value.productMatchSource !== 'manual')) {
     throw new Error('Instagram returned an invalid feed post.');
   }
+  if (value.collectionName !== undefined && ((value.collectionName !== null && (typeof value.collectionName !== 'string'
+    || !value.collectionName.trim() || value.collectionName.length > 200))
+    || value.productId != null || value.productMatchSource !== undefined)) {
+    throw new Error('Instagram returned an invalid collection match.');
+  }
   if ((value.productMatchStatus === 'matched' && typeof value.productId !== 'string')
     || (value.productMatchStatus === 'unmatched' && value.productId != null)
     || (value.productMatchSource === 'manual' && value.productMatchStatus !== 'matched')) {
@@ -86,6 +92,7 @@ function parseFeedPost(value: unknown): InstagramFeedPost {
     ...(value.productId !== undefined ? { productId: value.productId as string | null } : {}),
     ...(value.productMatchStatus !== undefined ? { productMatchStatus: value.productMatchStatus } : {}),
     ...(value.productMatchSource !== undefined ? { productMatchSource: value.productMatchSource } : {}),
+    ...(value.collectionName !== undefined ? { collectionName: value.collectionName as string | null } : {}),
   };
 }
 

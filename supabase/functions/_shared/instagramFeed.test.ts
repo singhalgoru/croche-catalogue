@@ -58,6 +58,7 @@ it('preserves valid engagement and automatic product match data from the cache',
     likesCount: 12, viewsCount: 120, viewsChecked: true,
     productId: 'product-1', productMatchStatus: 'matched',
   });
+
   expect(result.followerCount).toBe(12345);
   expect(() => parseInstagramFeedResponse({
     username: 'luvia', followerCount: -1, posts: [], fetchedAt: new Date(now).toISOString(), stale: false,
@@ -70,4 +71,17 @@ it('preserves valid engagement and automatic product match data from the cache',
     }],
     fetchedAt: new Date(now).toISOString(), stale: false,
   }, now)).toThrow('invalid feed post');
+});
+
+it('preserves collection destinations and rejects conflicting or malformed overrides', () => {
+  const post = { id: '1', permalink: 'https://www.instagram.com/p/a/', previewUrl: 'https://cdninstagram.com/a.jpg',
+    caption: '', mediaType: 'IMAGE', timestamp: new Date(now).toISOString(), productId: null, productMatchStatus: 'unmatched' };
+  const feed = { username: 'luvia', posts: [post], fetchedAt: new Date(now).toISOString(), stale: false };
+  for (const collectionName of ['Toys', null]) {
+    expect(parseInstagramFeedResponse({ ...feed, posts: [{ ...post, collectionName }] }, now).posts[0].collectionName).toBe(collectionName);
+  }
+  for (const invalid of ['', 123]) {
+    expect(() => parseInstagramFeedResponse({ ...feed, posts: [{ ...post, collectionName: invalid }] }, now)).toThrow('invalid collection match');
+  }
+  expect(() => parseInstagramFeedResponse({ ...feed, posts: [{ ...post, productId: 'item', collectionName: 'Toys' }] }, now)).toThrow('invalid collection match');
 });

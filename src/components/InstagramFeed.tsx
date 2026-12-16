@@ -9,6 +9,7 @@ import { toProductPageUrl } from '../utils/productLink';
 import { InstagramIcon, ShareIcon } from './SocialIcons';
 import RotatingCarousel from './RotatingCarousel';
 import { cleanInstagramCaption, instagramCaptionSummary } from '../utils/instagramContent.js';
+import { collectionPath } from '../utils/collectionLink.js';
 
 const compactCount = (value: number) => new Intl.NumberFormat('en-IN', {
   notation: 'compact', maximumFractionDigits: 1,
@@ -97,7 +98,9 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
         const mediaDescription = post.mediaType === 'VIDEO' ? 'video' : post.mediaType === 'CAROUSEL_ALBUM' ? 'photo carousel' : 'photo';
         const caption = cleanInstagramCaption(post.caption);
         const summary = instagramCaptionSummary(post.caption, presentation === 'gallery' ? 90 : 180);
-        const productId = post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id] ?? post.productId;
+        const productId = post.collectionName !== undefined ? null
+          : post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id] ?? post.productId;
+        const collectionUrl = !productId ? (post.collectionName ? collectionPath(post.collectionName) : '/collections/') : null;
         const product = productId
           ? products.find(item => item.id === productId && item.inStock)
           : undefined;
@@ -162,7 +165,7 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
             onClick={() => trackEvent('instagram_post_click', {
               instagram_media_id: post.id,
               media_type: post.mediaType,
-              has_shop_link: Boolean(product),
+              has_shop_link: Boolean(product || collectionUrl),
               ...(post.likesCount !== undefined ? { like_count: post.likesCount } : {}),
               ...(post.viewsCount !== undefined ? { view_count: post.viewsCount } : {}),
             })}
@@ -233,6 +236,12 @@ export default function InstagramFeed({ products = [], presentation = 'carousel'
             : 'mt-1 bg-cocoa text-cream hover:bg-cocoa-dark'}`}>
             {`Shop this${product.showPrice !== false && product.price !== null ? ` · ${formatINR(product.price)}` : ''}`}
             {presentation === 'gallery' && <span aria-hidden="true">→</span>}
+          </a>}
+          {collectionUrl && <a href={collectionUrl}
+            className={`inline-flex min-h-11 items-center rounded-full px-4 text-xs font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa ${presentation === 'gallery'
+              ? 'mt-2 gap-1 border border-cocoa/80 bg-cocoa/10 text-cocoa hover:bg-cocoa/20'
+              : 'mt-1 bg-cocoa text-cream hover:bg-cocoa-dark'}`}>
+            Shop collection{presentation === 'gallery' && <span aria-hidden="true">→</span>}
           </a>}
           {shareFeedback?.postId === post.id && <p role={shareFeedback.error ? 'alert' : 'status'} className="mt-1 text-[11px] text-cocoa/80">
             {shareFeedback.message}

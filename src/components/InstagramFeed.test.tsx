@@ -30,6 +30,21 @@ const post = {
   mediaType: 'VIDEO' as const, timestamp: new Date().toISOString(),
 };
 
+it.each(['carousel', 'gallery'] as const)('shows the collection fallback and respects explicit overrides in the %s', async presentation => {
+  const curatedProduct = { ...products[0], id: '1012411c-0ac7-434c-a020-095b79b93c11', inStock: true };
+  mocks.fetchInstagramFeed.mockResolvedValue({
+    username: 'luvia', fetchedAt: new Date().toISOString(), stale: false,
+    posts: [post, { ...post, id: '18098446496682883', collectionName: 'Hair Accessories' },
+      { ...post, id: '456', productId: 'unavailable' }, { ...post, id: '789', collectionName: null }],
+  });
+  render(<InstagramFeed products={[curatedProduct]} presentation={presentation} />);
+  const links = await screen.findAllByRole('link', { name: 'Shop collection' });
+  expect(links.map(link => link.getAttribute('href'))).toEqual([
+    '/collections/', '/collections/hair-accessories/', '/collections/',
+  ]);
+  expect(screen.queryByRole('link', { name: /Shop this/ })).toBeNull();
+});
+
 it('keeps the saved gallery when the live feed fails and replaces it on a successful empty response', async () => {
   const saved = { username: 'luvia', posts: [{ ...post, previewUrl: '/instagram-snapshot/123.webp' }], fetchedAt: new Date().toISOString(), stale: true };
   mocks.readInstagramSnapshot.mockReturnValue(saved);

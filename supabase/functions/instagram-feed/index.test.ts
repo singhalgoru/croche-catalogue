@@ -91,6 +91,20 @@ it('surfaces override read errors rather than serving incorrect product links', 
   expect(response.status).toBe(503);
 });
 
+it.each([true, false])('applies a collection override without changing cached matches (visible: %s)', async visible => {
+  mocks.readCache.mockResolvedValue({
+    data: { username: 'luvia', posts: [{ ...post, productId: 'auto', productMatchStatus: 'matched' }],
+      fetched_at: new Date(now - 1000).toISOString() }, error: null,
+  });
+  mocks.readOverrides.mockResolvedValue({ data: [{
+    media_id: post.id, product_id: null, category_name: 'Toys', categories: { visible },
+  }], error: null });
+  const response = await handle(request());
+  expect(response.status).toBe(200);
+  expect((await response.json()).posts).toEqual([{ ...post, productId: null, productMatchStatus: 'unmatched', collectionName: visible ? 'Toys' : null }]);
+  expect(mocks.saveCache).not.toHaveBeenCalled();
+});
+
 it('returns explicitly stale cached posts if Meta refresh fails', async () => {
   mocks.readCache.mockResolvedValue({
     data: { username: 'luvia', posts: [processedPost], fetched_at: new Date(now - 2 * 60 * 60 * 1000).toISOString() }, error: null,

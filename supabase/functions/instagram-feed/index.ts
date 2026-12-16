@@ -49,19 +49,25 @@ export async function handler(request: Request) {
 
   const service = createClient(url, serviceKey, { auth: { persistSession: false } });
   const { data: overrideRows, error: overrideError } = await service.from('instagram_product_overrides')
-    .select('media_id,product_id');
+    .select('media_id,product_id,category_name,categories(visible)');
   if (overrideError || !Array.isArray(overrideRows) || !overrideRows.every(row =>
     row && typeof row.media_id === 'string' && /^\d{1,30}$/.test(row.media_id)
-    && typeof row.product_id === 'string' && row.product_id.length > 0)) {
+    && ((typeof row.product_id === 'string' && row.product_id.length > 0 && row.category_name == null)
+      || (row.product_id == null && typeof row.category_name === 'string' && row.category_name.trim().length > 0
+        && row.categories && typeof row.categories.visible === 'boolean')))) {
     console.error('Unable to read Instagram product overrides:', overrideError?.message ?? 'Invalid override list.');
     return json({ error: unavailable }, 503);
   }
-  const overrides = new Map<string, string>(overrideRows.map(row => [row.media_id, row.product_id]));
+  const overrides = new Map(overrideRows.map(row => [row.media_id, row]));
   const withOverrides = (feed: ReturnType<typeof parseInstagramFeedResponse>) => ({
     ...feed,
     posts: feed.posts.map(post => {
-      const productId = overrides.get(post.id);
-      return productId ? { ...post, productId, productMatchStatus: 'matched' as const, productMatchSource: 'manual' as const } : post;
+      const override = overrides.get(post.id);
+      if (!override) return post;
+      if (override.product_id) return { ...post, productId: override.product_id, productMatchStatus: 'matched' as const, productMatchSource: 'manual' as const };
+      const { productMatchSource: _source, ...automaticPost } = post;
+      return { ...automaticPost, productId: null, productMatchStatus: 'unmatched' as const,
+        collectionName: override.categories.visible ? override.category_name : null };
     }),
   });
   const { data, error } = await service.from('instagram_feed_cache')

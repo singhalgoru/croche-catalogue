@@ -27,9 +27,11 @@ select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role',
   'timestamp',floor(extract(epoch from now())))))::text,true) from instagram_override_fixture;
 set local role authenticated;
 do $$
-declare product uuid; denied boolean := false;
+declare product uuid; category text; denied boolean := false;
 begin
   select product_id into product from instagram_override_fixture;
+  select name into category from public.categories where visible limit 1;
+  if category is null then raise exception 'Fixture requires a visible collection.'; end if;
   if not public.set_instagram_product_override('123', product) then raise exception 'Save failed.'; end if;
   if not exists(select 1 from public.instagram_product_overrides where media_id='123' and product_id=product) then
     raise exception 'Override not saved.';
@@ -40,6 +42,22 @@ begin
   if (select count(*) from public.instagram_product_overrides where media_id in ('456', '789') and product_id=product) <> 2 then
     raise exception 'Photo or carousel override not saved.';
   end if;
+  if not public.set_instagram_destination_override('123', null, category) then raise exception 'Collection save failed.'; end if;
+  if not exists(select 1 from public.instagram_product_overrides where media_id='123' and product_id is null and category_name=category) then
+    raise exception 'Collection did not replace product.';
+  end if;
+  if not public.set_instagram_product_override('123', product) then raise exception 'Legacy product save failed.'; end if;
+  if not exists(select 1 from public.instagram_product_overrides where media_id='123' and product_id=product and category_name is null) then
+    raise exception 'Legacy product did not replace collection.';
+  end if;
+  begin perform public.set_instagram_destination_override('123', product, category);
+  exception when invalid_parameter_value then denied := true; end;
+  if not denied then raise exception 'Multiple destinations accepted.'; end if;
+  denied := false;
+  begin perform public.set_instagram_destination_override('123', null, 'nonexistent fixture collection');
+  exception when invalid_parameter_value then denied := true; end;
+  if not denied then raise exception 'Unknown collection accepted.'; end if;
+  denied := false;
   begin perform public.set_instagram_product_override('999', product);
   exception when invalid_parameter_value then denied := true; end;
   if not denied then raise exception 'Unsupported post accepted.'; end if;
@@ -68,6 +86,10 @@ begin
   begin perform public.set_instagram_product_override('123', null);
   exception when insufficient_privilege then denied := true; end;
   if not denied then raise exception 'Unverified admin could save.'; end if;
+  denied := false;
+  begin perform public.set_instagram_destination_override('123', null, null);
+  exception when insufficient_privilege then denied := true; end;
+  if not denied then raise exception 'Unverified admin could save destination.'; end if;
 end $$;
 reset role;
 set local role anon;
@@ -77,6 +99,10 @@ begin
   begin perform public.set_instagram_product_override('123', null);
   exception when insufficient_privilege then denied := true; end;
   if not denied then raise exception 'Anonymous save allowed.'; end if;
+  denied := false;
+  begin perform public.set_instagram_destination_override('123', null, null);
+  exception when insufficient_privilege then denied := true; end;
+  if not denied then raise exception 'Anonymous destination save allowed.'; end if;
 end $$;
 reset role;
 rollback;

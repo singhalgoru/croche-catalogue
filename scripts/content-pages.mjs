@@ -531,16 +531,19 @@ export const buildContentPages = (products, whatsappNumber, categories = [], bes
   const instagramCards = (instagramSnapshot?.posts ?? []).map((post, index) => {
     const caption = instagramCaptionSummary(post.caption, 90);
     const fullCaption = post.caption.trim();
-    const productId = post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id] ?? post.productId;
+    const productId = post.collectionName !== undefined ? null
+      : post.productMatchSource === 'manual' ? post.productId : instagramProductIds[post.id] ?? post.productId;
     const product = products.find(item => item.id === productId && item.inStock);
     const productPath = product ? `/p/${toProductSlug(product)}/` : null;
+    const collectionUrl = !productId ? (post.collectionName ? collectionPath(post.collectionName) : '/collections/') : null;
     const price = product && product.showPrice !== false && product.price != null
       ? ` · ${new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR', maximumFractionDigits: 0 }).format(product.price)}` : '';
     const alt = product ? `Handmade crochet ${product.name}` : caption || `Instagram ${post.mediaType === 'VIDEO' ? 'video' : 'post'} from @${instagramSnapshot.username}`;
     return `<li class="card"><a href="${escapeHtml(post.permalink)}" target="_blank" rel="noopener noreferrer"><img src="${escapeHtml(post.previewUrl)}" alt="${escapeHtml(alt)}" width="480" height="600" loading="${index === 0 ? 'eager' : 'lazy'}" ${index === 0 ? 'fetchpriority="high" ' : ''}decoding="async" style="display:block;width:100%;height:auto;aspect-ratio:4/5;object-fit:cover;border-radius:12px"></a>
       ${post.mediaType === 'VIDEO' ? '<span aria-label="Video">▶ Video</span>' : ''}
       ${fullCaption ? `<details><summary><span class="caption-preview">${escapeHtml(caption || fullCaption)}</span> <span>Read more</span></summary><p>${escapeHtml(fullCaption)}</p></details>` : ''}<p><time datetime="${escapeHtml(post.timestamp)}">${escapeHtml(new Date(post.timestamp).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }))}</time></p>
-      ${product ? `<p><a class="button shop-button" href="${productPath}" aria-label="Shop ${escapeHtml(product.name)}${escapeHtml(price)}">Shop this${escapeHtml(price)} <span aria-hidden="true">→</span></a></p>` : ''}</li>`;
+      ${product ? `<p><a class="button shop-button" href="${productPath}" aria-label="Shop ${escapeHtml(product.name)}${escapeHtml(price)}">Shop this${escapeHtml(price)} <span aria-hidden="true">→</span></a></p>`
+        : collectionUrl ? `<p><a class="button shop-button" href="${escapeHtml(collectionUrl)}">Shop collection <span aria-hidden="true">→</span></a></p>` : ''}</li>`;
   }).join('');
   pages.set(instagramPath, page(instagramPath, instagramTitle, instagramDescription,
     `<p class="intro">${escapeHtml(instagramPageIntro)}</p>
