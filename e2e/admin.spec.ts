@@ -727,9 +727,9 @@ test('records a material purchase and shows collapsed financial snapshots', asyn
   await expectNoHorizontalOverflow(page);
 });
 
-test('links an Instagram reel to a product from admin settings', async ({ page }) => {
+test('links an Instagram reel to a product or collection from admin settings', async ({ page }) => {
   const state = await installMockSupabase(page);
-  let override: string | null = null;
+  let override: { product: string | null; collection: string | null } | null = null;
   await page.route('**/functions/v1/instagram-feed', route => route.fulfill({ json: {
     username: 'luvia', fetchedAt: new Date().toISOString(), stale: false,
     posts: [{ id: '123', permalink: 'https://www.instagram.com/reel/abc/',
@@ -737,22 +737,27 @@ test('links an Instagram reel to a product from admin settings', async ({ page }
       mediaType: 'VIDEO', timestamp: new Date().toISOString(), productId: null, productMatchStatus: 'unmatched' }],
   } }));
   await page.route('**/rest/v1/instagram_product_overrides?*', route => route.fulfill({ json: override
-    ? [{ media_id: '123', product_id: override }] : [] }));
-  await page.route('**/rest/v1/rpc/set_instagram_product_override', route => {
-    override = route.request().postDataJSON().p_product_id;
+    ? [{ media_id: '123', product_id: override.product, category_name: override.collection }] : [] }));
+  await page.route('**/rest/v1/rpc/set_instagram_destination_override', route => {
+    const body = route.request().postDataJSON();
+    override = body.p_product_id || body.p_category_name
+      ? { product: body.p_product_id, collection: body.p_category_name } : null;
     return route.fulfill({ json: true });
   });
   await signIn(page);
   await goToAdminSection(page, 'Settings');
   await page.getByRole('button', { name: 'Instagram product links' }).click();
-  const select = page.getByLabel('Product for Instagram video 123');
+  const select = page.getByLabel('Destination for Instagram post 123');
   await expect(select).toBeVisible();
-  await select.selectOption(state.products[0].id);
-  await page.getByRole('button', { name: 'Save product link' }).click();
+  await select.selectOption(`product:${state.products[0].id}`);
+  await page.getByRole('button', { name: 'Save link' }).click();
   await expect(page.getByText('Manual selection')).toBeVisible();
-  expect(override).toBe(state.products[0].id);
+  expect(override).toEqual({ product: state.products[0].id, collection: null });
+  await select.selectOption(`collection:${state.categories[0]}`);
+  await page.getByRole('button', { name: 'Save link' }).click();
+  expect(override).toEqual({ product: null, collection: state.categories[0] });
   await select.selectOption('');
-  await page.getByRole('button', { name: 'Save product link' }).click();
+  await page.getByRole('button', { name: 'Save link' }).click();
   await expect.poll(() => override).toBeNull();
   await expectNoHorizontalOverflow(page);
 });
