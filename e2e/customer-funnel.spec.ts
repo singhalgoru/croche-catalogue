@@ -92,7 +92,7 @@ test('cart uses a full-width page with products before the summary on short scre
   await expect(cart.getByRole('button', { name: 'Continue with delivery details' })).toBeVisible();
   await expect(cart.getByRole('link', { name: 'Send cart to Luvia on WhatsApp' })).toBeHidden();
   await expect(cart.getByText('Items subtotal', { exact: true })).toBeVisible();
-  await expect(cart.getByText('Save or select your delivery address to calculate shipping. The current shipping amount is an estimate.', { exact: true })).toBeVisible();
+  await expect(cart.getByText(/Save your delivery address in the next step so we can confirm delivery availability\. Shipping is flat ₹100 below ₹500 after coupon discounts, and free at ₹500 or more\./)).toBeVisible();
   await cart.getByText('Price breakdown', { exact: true }).click();
   await expect(cart.getByText('Items subtotal', { exact: true })).toBeHidden();
   await expect(cart.getByLabel('Delivery pincode (optional)')).toHaveCount(0);
@@ -228,7 +228,7 @@ test('charges shipping when the coupon reduces the items subtotal below ₹500',
   await page.reload();
   await expect(page).toHaveURL(/checkout=cart/);
   await expect(page.getByLabel('Discounted price ₹550')).toBeVisible();
-  await expect(actions.getByText(/Includes estimated shipping/)).toBeVisible();
+  await expect(actions.getByText(/Includes shipping/)).toBeVisible();
   await expect(page.getByRole('region', { name: 'Free delivery' })).toContainText('Add ₹55 more in items for free delivery!');
   await expect(page.getByText('₹100', { exact: true })).toBeVisible();
   await expect(page.getByText(/Free shipping on items worth ₹500 or more after coupon discounts/)).toBeVisible();

@@ -22,7 +22,7 @@ import CustomerFunnel from './CustomerFunnel';
 import type { DeliveryDetails, WelcomeOffer } from '../types/customer';
 import { fetchWelcomeOffer } from '../services/customer';
 import { normalizeMinimumOrderQuantity } from '../utils/minimumOrderQuantity';
-import { FREE_SHIPPING_THRESHOLD, getCartTotals, getFreeDeliveryShortfall, getShippingLabel } from '../utils/cartMessage';
+import { FLAT_SHIPPING_CHARGE, FREE_SHIPPING_THRESHOLD, getCartTotals, getFreeDeliveryShortfall, getShippingLabel } from '../utils/cartMessage';
 
 interface Props {
   accountName?: string | null;
@@ -459,9 +459,10 @@ export default function CartDrawer({
                     </p>
                   )}
                   <p className="text-xs text-cocoa/60">
-                    {isPage && !cart.deliveryDetails ? 'Save or select your delivery address to calculate shipping. The current shipping amount is an estimate.'
+                    {isPage && !cart.deliveryDetails
+                      ? `Save your delivery address in the next step so we can confirm delivery availability. Shipping is flat ${formatINR(FLAT_SHIPPING_CHARGE)} below ${formatINR(FREE_SHIPPING_THRESHOLD)} after coupon discounts, and free at ${formatINR(FREE_SHIPPING_THRESHOLD)} or more.`
                       : liveCheckout ? 'Shipping shown here is included in the online payment total.'
-                      : 'Shipping is indicative and the final delivery charge will be confirmed by Luvia.'}
+                      : `Shipping is flat ${formatINR(FLAT_SHIPPING_CHARGE)} below ${formatINR(FREE_SHIPPING_THRESHOLD)} after coupon discounts, and free at ${formatINR(FREE_SHIPPING_THRESHOLD)} or more.`}
                     {hasUnpricedItems ? ' *Items with no listed price are not included in this estimate.' : ''}
                   </p>
                 </div>
@@ -497,7 +498,7 @@ export default function CartDrawer({
               ) : <span>{formatINR(total)}</span>}
             </div>
             <p hidden={pageStep === 'confirmation' && !paidCart} className="text-xs text-cocoa/60">
-              {totals?.discount ? `Coupon saves ${formatINR(totals.discount)} · ` : ''}{totals?.shipping === 0 ? 'Free shipping' : liveCheckout && cart?.deliveryDetails ? 'Includes shipping' : 'Includes estimated shipping'}
+              {totals?.discount ? `Coupon saves ${formatINR(totals.discount)} · ` : ''}{totals?.shipping === 0 ? 'Free shipping' : 'Includes shipping'}
               {hasUnpricedItems ? ' · Unpriced items excluded' : ''}
             </p>
             {pageStep !== 'confirmation' && checkoutCart?.deliveryDetails && onSelectWelcomeCoupon && <form
@@ -568,7 +569,7 @@ export default function CartDrawer({
               </> : <p className="font-semibold text-green-800">You&apos;ve unlocked free delivery!</p>}
             </section>}
             {isPage && pageStep !== 'confirmation' && !cart?.deliveryDetails && <p className="mt-3 text-xs text-cocoa/70">
-              Save or select your delivery address in the next step to calculate shipping.
+              Save your delivery address in the next step so we can confirm delivery availability.
             </p>}
             {checkoutError && <div className="mt-2">
               <p role="alert" className="text-xs text-red-700">{checkoutError}</p>

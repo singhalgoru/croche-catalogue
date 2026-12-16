@@ -107,6 +107,8 @@ it('expands the cart price breakdown by default', () => {
   renderCart(cart);
   expect(screen.getByText('Price breakdown', { exact: true }).closest('details')?.open).toBe(true);
   expect(screen.getByText('Items subtotal')).toBeTruthy();
+  expect(screen.getByText(/Save your delivery address in the next step so we can confirm delivery availability\. Shipping is flat ₹100 below ₹500 after coupon discounts, and free at ₹500 or more\./)).toBeTruthy();
+  expect(screen.queryByText(/current shipping amount is an estimate/i)).toBeNull();
   expect(screen.getByLabelText('Checkout total').textContent).toContain(`Estimated total: ₹${getCartTotals(cart).total.toLocaleString('en-IN')}`);
   expect(screen.getByLabelText('Checkout total').closest('div')?.querySelector('h2')?.textContent).toBe('Your cart');
 });
@@ -156,7 +158,8 @@ it('places coupon entry below the checkout total and applies typed codes from th
   const summary = screen.getByLabelText('Cart order actions');
   const couponForm = screen.getByRole('form', { name: 'Apply coupon' });
   expect(summary.contains(couponForm)).toBe(true);
-  expect(summary.querySelector('form')?.previousElementSibling?.textContent).toContain('Includes estimated shipping');
+  expect(summary.querySelector('form')?.previousElementSibling?.textContent).toContain('Includes shipping');
+  expect(summary.querySelector('form')?.previousElementSibling?.textContent).not.toContain('estimated shipping');
   fireEvent.change(screen.getByLabelText('Coupon code'), { target: { value: 'iloveluvia' } });
   fireEvent.click(screen.getByRole('button', { name: 'Apply' }));
   await waitFor(() => expect(select).toHaveBeenCalledWith('ILOVELUVIA'));
