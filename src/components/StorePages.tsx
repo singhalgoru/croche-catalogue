@@ -547,7 +547,7 @@ export default function StorePages({
                     return <a key={link.href} href={link.href}
                       className="product-link group flex min-h-12 flex-col items-start gap-2 rounded-xl border border-cocoa/20 bg-cream/50 px-3 py-2 text-sm font-bold text-cocoa transition hover:border-cocoa/40 hover:bg-cream focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa">
                       <span className="min-w-0"><span className="block">{link.label}</span><span className="mt-1 block text-xs font-medium text-cocoa/70">{priceLabel}</span></span>
-                      <span className="product-link-action self-end text-xs font-semibold text-cocoa/70">Shop <span aria-hidden="true">&rarr;</span></span>
+                      <span className="product-link-action mt-auto self-end text-xs font-semibold text-cocoa/70">Shop <span aria-hidden="true">&rarr;</span></span>
                     </a>;
                   })}
                 </div>}
