@@ -174,6 +174,25 @@ jobs:
         if: ${{ inputs.test_artisan_work_progress == true }}
         run: |
           set -euo pipefail
+          # Backups use --no-privileges. Reconstruct only the reviewed legacy
+          # work ACLs before testing against this restored baseline.
+          psql "$RESTORED_DB" -X -q -1 -v ON_ERROR_STOP=1 -c "
+            revoke all on public.artisan_work_assignments,public.artisan_work_attachments,public.artisan_work_emails from public,anon,authenticated;
+            grant all on public.artisan_work_assignments,public.artisan_work_attachments,public.artisan_work_emails to service_role;
+            revoke all on function public.create_artisan_work_assignment(uuid,uuid,jsonb),
+              public.create_artisan_work_assignment_base(uuid,uuid,jsonb),
+              public.read_artisan_work_assignment(text),public.accept_artisan_work_assignment(text),
+              public.list_artisan_work_assignments(uuid),public.complete_artisan_work_assignment(uuid),
+              public.claim_artisan_work_emails() from public,anon,authenticated;
+            grant execute on function public.create_artisan_work_assignment(uuid,uuid,jsonb),
+              public.list_artisan_work_assignments(uuid),public.complete_artisan_work_assignment(uuid) to authenticated;
+            grant execute on function public.read_artisan_work_assignment(text),public.accept_artisan_work_assignment(text) to anon,authenticated;
+            grant execute on function public.claim_artisan_work_emails() to service_role;
+          " > progress-test.log 2>&1 || {
+            echo "::error::Unable to reconstruct the reviewed legacy artisan work permissions on the disposable database."
+            grep -o 'ERROR: .*' progress-test.log || true
+            exit 1
+          }
           if [ "$(psql "$RESTORED_DB" -X -Atq -c "select to_regclass('public.artisan_work_progress') is not null")" != "t" ]; then
             psql "$RESTORED_DB" -X -q -1 -v ON_ERROR_STOP=1 \
               -f supabase/migrations/20261218120000_artisan_work_progress.sql > progress-test.log 2>&1 || {
@@ -181,6 +200,9 @@ jobs:
                 grep -o 'ERROR: .*' progress-test.log || true
                 exit 1
               }
+          else
+              echo "::error::This migration preflight requires a backup taken before the artisan progress migration."
+              exit 1
           fi
           failed=0
           for test in artisan_work_assignments artisan_work_progress; do
