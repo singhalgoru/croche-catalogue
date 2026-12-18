@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import type { CustomerOrder } from '../../types/customer';
 import { fetchManagedProducts, type ManagedProduct } from '../../services/products';
 import {
@@ -9,6 +9,7 @@ import { downloadInvoice } from '../../services/invoicePdf';
 import { formatINRExact } from '../../utils/currency';
 import { localDate } from '../../utils/date';
 import { getVariantPrice } from '../../utils/productPrice';
+import OrdersPanelHeader from './OrdersPanelHeader';
 
 type LineDraft = { productId: string; variantId: string; quantity: string; price: string };
 const emptyDetails = (): InvoiceOrderDetails => ({
@@ -25,16 +26,14 @@ function paise(value: string, label: string): number {
   return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
-export default function InvoiceManager({ onlineOrder, onClearOnline }: {
-  onlineOrder: CustomerOrder | null;
-  onClearOnline: () => void;
-}) {
+export default function InvoiceManager({ onlineOrder }: { onlineOrder?: CustomerOrder } = {}) {
+  const contentId = useId();
   const [open, setOpen] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [seller, setSeller] = useState<InvoiceSeller>({ name: '', address: '' });
   const [orders, setOrders] = useState<InvoiceOrder[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
   const [products, setProducts] = useState<ManagedProduct[]>([]);
-  const [sourceOrder, setSourceOrder] = useState<CustomerOrder | null>(null);
   const [details, setDetails] = useState<InvoiceOrderDetails>(emptyDetails);
   const [lines, setLines] = useState<LineDraft[]>([]);
   const [shipping, setShipping] = useState('0');
@@ -55,6 +54,10 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
     setSeller(data.seller ?? { name: '', address: '' });
     setOrders(data.orders);
     setInvoices(data.invoices);
+    if (onlineOrder && !data.orders.some(order => order.online_order_id === onlineOrder.id) && !details.items.length) {
+      setDetails(invoiceOrderFromOnline(onlineOrder));
+      setShipping(String(onlineOrder.shipping)); setDiscount(String(onlineOrder.discount));
+    }
     for (const [key, id] of Object.entries(issueRequests.current)) {
       if (data.invoices.some(invoice => invoice.id === id)) delete issueRequests.current[key];
     }
@@ -62,18 +65,26 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
   useEffect(() => {
     if (!open) return;
     let active = true;
-    void Promise.all([fetchInvoiceData(), fetchManagedProducts()]).then(([data, productData]) => {
+    void Promise.all([fetchInvoiceData(), onlineOrder ? Promise.resolve([]) : fetchManagedProducts()]).then(([data, productData]) => {
       if (!active) return;
       setSeller(data.seller ?? { name: '', address: '' });
       setOrders(data.orders); setInvoices(data.invoices); setProducts(productData);
+      if (onlineOrder && !data.orders.some(order => order.online_order_id === onlineOrder.id)) {
+        const snapshot = invoiceOrderFromOnline(onlineOrder);
+        setDetails(current => current.items.length ? current : snapshot);
+        setShipping(String(onlineOrder.shipping)); setDiscount(String(onlineOrder.discount));
+      }
       for (const [key, id] of Object.entries(issueRequests.current)) {
         if (data.invoices.some(invoice => invoice.id === id)) delete issueRequests.current[key];
       }
-    }).catch(failure => { if (active) setError(failure instanceof Error ? failure.message : 'Unable to load invoices.'); });
+    }).catch(failure => { if (active) setError(failure instanceof Error ? failure.message : 'Unable to load invoices.'); })
+      .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
-  }, [open]);
-  const selected = orders.find(order => order.id === selectedId);
-  const selectedInvoices = invoices.filter(invoice => invoice.order_id === selectedId);
+  }, [open, onlineOrder]);
+  const scopedOrders = orders.filter(order => onlineOrder
+    ? order.online_order_id === onlineOrder.id : order.online_order_id === null);
+  const selected = onlineOrder ? scopedOrders[0] : scopedOrders.find(order => order.id === selectedId);
+  const selectedInvoices = invoices.filter(invoice => invoice.order_id === selected?.id);
   const advance = selectedInvoices.filter(invoice => invoice.kind === 'advance')
     .reduce((sum, invoice) => sum + invoice.amount_paise, 0);
   const final = selectedInvoices.some(invoice => invoice.kind === 'final');
@@ -91,13 +102,14 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
     } finally { setBusy(false); }
   }
   const resetDraft = () => {
-    setDetails(emptyDetails()); setLines([]); setShipping('0'); setDiscount('0'); setSourceOrder(null); onClearOnline();
+    setDetails(emptyDetails()); setLines([]); setShipping('0'); setDiscount('0');
     orderRequest.current = crypto.randomUUID();
   };
   const saveOrder = (event: FormEvent) => {
     event.preventDefault();
     void run(async () => {
-      const items = sourceOrder ? details.items : lines.map(line => {
+      if (onlineOrder && !confirmed) throw new Error('Confirm the document details before issuing.');
+      const items = onlineOrder ? details.items : lines.map(line => {
         const product = products.find(item => item.id === line.productId);
         const variant = product?.variants.find(item => item.id === line.variantId);
         const quantity = Number(line.quantity);
@@ -111,12 +123,26 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
       if (!items.length) throw new Error('Add at least one product.');
       const next = { ...details, items, shippingPaise: paise(shipping, 'shipping'), discountPaise: paise(discount, 'discount') };
       if (invoiceTotal(next) <= 0) throw new Error('The order total must be greater than zero.');
-      const id = await createInvoiceOrder(orderRequest.current, next, sourceOrder?.id ?? null);
-      await refresh();
-      setSelectedId(id); resetDraft();
-      setMessage('Invoice order saved. Choose an advance receipt or final invoice below.');
+      const id = await createInvoiceOrder(orderRequest.current, next, onlineOrder?.id ?? null);
+      if (onlineOrder) {
+        await issueSavedInvoice(id, 'final', 0, { method: '', reference: '', date: '' });
+      } else {
+        await refresh();
+        setSelectedId(id); resetDraft();
+        setMessage('Invoice order saved. Choose an advance receipt or final invoice below.');
+      }
     });
   };
+  async function issueSavedInvoice(orderId: string, documentKind: Invoice['kind'], value: number, documentPayment: InvoicePayment) {
+    const requestKey = `${orderId}:${documentKind}`;
+    const requestId = issueRequests.current[requestKey] ?? crypto.randomUUID();
+    issueRequests.current[requestKey] = requestId;
+    await issueInvoice(requestId, orderId, documentKind, value, documentPayment);
+    await refresh();
+    delete issueRequests.current[requestKey];
+    setAmount(''); setPayment(emptyPayment()); setConfirmed(false);
+    setMessage('Document issued and saved. Download it from invoice history.');
+  }
   const submitInvoice = (event: FormEvent) => {
     event.preventDefault();
     if (!selected) return;
@@ -128,47 +154,39 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
       }
       if (documentKind === 'advance' && (!payment.method.trim() || !payment.date)) throw new Error('Enter the payment method and date.');
       if (!confirmed) throw new Error('Confirm the document details before issuing.');
-      const requestKey = `${selected.id}:${documentKind}`;
-      const requestId = issueRequests.current[requestKey] ?? crypto.randomUUID();
-      issueRequests.current[requestKey] = requestId;
       const documentPayment = documentKind === 'advance' ? payment : { method: '', reference: '', date: '' };
-      await issueInvoice(requestId, selected.id, documentKind, value, documentPayment);
-      await refresh();
-      delete issueRequests.current[requestKey];
-      setAmount(''); setPayment(emptyPayment()); setConfirmed(false);
-      setMessage('Document issued and saved. Download it from invoice history.');
+      await issueSavedInvoice(selected.id, documentKind, value, documentPayment);
     });
   };
   const update = (key: keyof InvoiceOrderDetails, value: string) => setDetails(current => ({ ...current, [key]: value }));
-  const visible = open || Boolean(onlineOrder);
+  const toggle = () => {
+    if (!open) { setLoading(true); setError(''); }
+    setOpen(current => !current);
+  };
+  const refreshButton = <button type="button" className={button} disabled={busy || loading}
+    aria-label="Refresh invoice history" onClick={() => void run(async () => {
+      await refresh(); setMessage('Invoice history refreshed. Check it before retrying an uncertain issue.');
+    })}>Refresh</button>;
 
-  return <section id="invoice-manager" aria-label="Invoices" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 shadow-sm">
-    <button type="button" className="w-full text-left font-heading text-2xl font-bold" aria-expanded={visible}
-      onClick={() => { setOpen(!visible); if (onlineOrder) onClearOnline(); }}>Invoices {visible ? '−' : '+'}</button>
-    {visible && <div className="mt-4 space-y-6">
+  return <section aria-label={onlineOrder ? `Invoice for ${onlineOrder.reference}` : 'Offline invoices'}
+    className={onlineOrder ? 'mt-4 rounded-xl border border-mustard/40 bg-white p-4'
+      : 'mb-8 rounded-2xl border border-mustard/40 bg-white p-5 shadow-sm'}>
+    {onlineOrder ? <div className="flex flex-wrap items-center justify-between gap-2">
+      <button type="button" className={button} aria-expanded={open} aria-controls={contentId} onClick={toggle}>
+        {final ? 'View invoice' : 'Generate invoice'}
+      </button>
+      {open && refreshButton}
+    </div> : <OrdersPanelHeader title="Offline invoices"
+      description="Create offline orders, record advance receipts and download invoices."
+      expanded={open} controls={contentId} onToggle={toggle} actions={open ? refreshButton : undefined} />}
+    {open && <div id={contentId} className="mt-4 space-y-6">
       <p className="text-sm">Non-GST documents only. Invoice orders do not update inventory, payments, or the sales ledger.
-        Issued documents and order details cannot be edited; verify them before issuing. Record all received offline payments as
-        advance receipts before issuing the final invoice; no further receipts can be added afterward.</p>
+        Issued documents and order details cannot be edited; verify them before issuing.
+        {!onlineOrder && ' Record all received offline payments as advance receipts before issuing the final invoice; no further receipts can be added afterward.'}</p>
       {error && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{error}</p>}
       {message && <p role="status" className="rounded-lg bg-green-50 p-3">{message}</p>}
-      {onlineOrder && <div className="rounded-xl border border-mustard/40 p-3">
-        <p>Prepare online order {onlineOrder.reference}? This replaces any unsaved invoice-order draft.</p>
-        <button type="button" className={`${button} mt-2`} onClick={() => {
-          try {
-            setDetails(invoiceOrderFromOnline(onlineOrder));
-            setSourceOrder(onlineOrder); setShipping(String(onlineOrder.shipping)); setDiscount(String(onlineOrder.discount));
-            setOpen(true); setError(''); setMessage(''); onClearOnline();
-            orderRequest.current = crypto.randomUUID();
-          } catch (failure) {
-            setError(failure instanceof Error ? failure.message : 'Unable to prepare online order.');
-          }
-        }}>Use online order</button>
-        <button type="button" className={`${button} ml-2 mt-2`} onClick={onClearOnline}>Keep current draft</button>
-      </div>}
-      <button type="button" className={button} disabled={busy} onClick={() => void run(async () => {
-        await refresh(); setMessage('Invoice history refreshed. Check it before retrying an uncertain issue.');
-      })}>Refresh invoice history</button>
-      <details>
+      {loading ? <p role="status">Loading invoice details...</p> : <>
+      <details open={!seller.name || !seller.address || undefined}>
         <summary className="cursor-pointer font-semibold">Seller details</summary>
         <form className="mt-3 space-y-3" onSubmit={event => {
           event.preventDefault();
@@ -181,21 +199,21 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
           <button className={button} disabled={busy}>Save seller details</button>
         </form>
       </details>
-      <details open={Boolean(sourceOrder) || undefined}>
-        <summary className="cursor-pointer font-semibold">{sourceOrder ? `Prepare online order ${sourceOrder.reference}` : 'Create offline invoice order'}</summary>
+      {(!onlineOrder || !selected) && <details open={Boolean(onlineOrder) || undefined}>
+        <summary className="cursor-pointer font-semibold">{onlineOrder ? `Invoice details for ${onlineOrder.reference}` : 'Create offline invoice order'}</summary>
         <form onSubmit={saveOrder} className="mt-3 space-y-3">
-          {sourceOrder && <p className="text-sm">Order items and prices are from the paid online order. Billing defaults to the delivery address; correct it if needed.</p>}
-          <label className="block">Order reference<input className={input} maxLength={150} value={details.reference} readOnly={Boolean(sourceOrder)}
+          {onlineOrder && <p className="text-sm">Order items and prices are from this paid online order. Billing defaults to the delivery address; correct it if needed.</p>}
+          <label className="block">Order reference<input className={input} maxLength={150} value={details.reference} readOnly={Boolean(onlineOrder)}
             onChange={event => update('reference', event.target.value)} /></label>
           <label className="block">Order date<input className={input} type="date" required value={details.orderDate}
-            readOnly={Boolean(sourceOrder)} onChange={event => update('orderDate', event.target.value)} /></label>
+            readOnly={Boolean(onlineOrder)} onChange={event => update('orderDate', event.target.value)} /></label>
           <label className="block">Customer name<input className={input} required maxLength={150} value={details.customerName}
             onChange={event => update('customerName', event.target.value)} /></label>
           <label className="block">Billing address<textarea className={input} required maxLength={1000} value={details.billingAddress}
             onChange={event => update('billingAddress', event.target.value)} /></label>
           <label className="block">Shipping address<textarea className={input} required maxLength={1000} value={details.shippingAddress}
             onChange={event => update('shippingAddress', event.target.value)} /></label>
-          {sourceOrder ? <ul>{details.items.map((item, index) => <li key={index}>{item.description} · {item.quantity} × {formatINRExact(item.unitPaise / 100)}</li>)}</ul>
+          {onlineOrder ? <ul>{details.items.map((item, index) => <li key={index}>{item.description} · {item.quantity} × {formatINRExact(item.unitPaise / 100)}</li>)}</ul>
             : <div className="space-y-3">
               {lines.map((line, index) => {
                 const product = products.find(item => item.id === line.productId);
@@ -217,19 +235,23 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
               <button type="button" className={button} onClick={() => setLines(current => [...current, { productId: '', variantId: '', quantity: '1', price: '' }])}>Add product</button>
             </div>}
           <label className="block">Shipping charged (₹)<input className={input} type="number" min="0" step="0.01" required
-            readOnly={Boolean(sourceOrder)} value={shipping} onChange={event => setShipping(event.target.value)} /></label>
+            readOnly={Boolean(onlineOrder)} value={shipping} onChange={event => setShipping(event.target.value)} /></label>
           <label className="block">Discount (₹)<input className={input} type="number" min="0" step="0.01" required
-            readOnly={Boolean(sourceOrder)} value={discount} onChange={event => setDiscount(event.target.value)} /></label>
-          <button className={button} disabled={busy}>Save invoice order</button>
-          {sourceOrder && <button type="button" className={`${button} ml-2`} onClick={resetDraft}>Cancel online order</button>}
+            readOnly={Boolean(onlineOrder)} value={discount} onChange={event => setDiscount(event.target.value)} /></label>
+          {onlineOrder && <>
+            <p className="text-sm">Issuing is permanent. Confirm seller, customer, products and payment details before continuing.</p>
+            <label className="flex items-center gap-2"><input type="checkbox" required checked={confirmed}
+              onChange={event => setConfirmed(event.target.checked)} /> I have checked the document details.</label>
+          </>}
+          <button className={button} disabled={busy}>{onlineOrder ? 'Issue invoice' : 'Save invoice order'}</button>
         </form>
-      </details>
+      </details>}
       <div>
-        <label className="block font-semibold">Saved invoice order<select className={input} value={selectedId} onChange={event => {
+        {!onlineOrder && <label className="block font-semibold">Saved invoice order<select className={input} value={selectedId} onChange={event => {
           setSelectedId(event.target.value); setKind('advance'); setAmount(''); setPayment(emptyPayment()); setConfirmed(false);
         }}><option value="">Select an invoice order</option>
-          {orders.map(order => <option key={order.id} value={order.id}>{order.details.reference || order.id} · {order.details.customerName} · {formatINRExact(order.total_paise / 100)}</option>)}
-        </select></label>
+          {scopedOrders.map(order => <option key={order.id} value={order.id}>{order.details.reference || order.id} · {order.details.customerName} · {formatINRExact(order.total_paise / 100)}</option>)}
+        </select></label>}
         {selected && <div className="mt-3 space-y-3">
           <p>Order total: {formatINRExact(selected.total_paise / 100)} · Advance received: {formatINRExact(advance / 100)}
             {' '}· {selected.online_order_id ? 'Online payment received' : `Remaining: ${formatINRExact((selected.total_paise - advance) / 100)}`}</p>
@@ -244,11 +266,11 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
               {' '}· Discount: {formatINRExact(selected.details.discountPaise / 100)}</p>
           </div>
           {!final && <form className="space-y-3" onSubmit={submitInvoice}>
-            <label className="block">Document type<select className={input} value={selected.online_order_id ? 'final' : kind}
+            {!onlineOrder && <label className="block">Document type<select className={input} value={selected.online_order_id ? 'final' : kind}
               onChange={event => { setKind(event.target.value === 'final' ? 'final' : 'advance'); setConfirmed(false); }}>
               {!selected.online_order_id && <option value="advance">Advance payment receipt</option>}
               <option value="final">Final invoice</option>
-            </select></label>
+            </select></label>}
             {!selected.online_order_id && kind === 'advance' && <>
               <label className="block">Advance received (₹)<input className={input} type="number" min="0.01" step="0.01" required
                 value={amount} onChange={event => setAmount(event.target.value)} /></label>
@@ -262,9 +284,9 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
             <p className="text-sm">Issuing is permanent. Confirm seller, customer, products and payment details before continuing.</p>
             <label className="flex items-center gap-2"><input type="checkbox" required checked={confirmed}
               onChange={event => setConfirmed(event.target.checked)} /> I have checked the document details.</label>
-            <button className={button} disabled={busy}>Issue document</button>
+            <button className={button} disabled={busy}>{onlineOrder ? 'Issue invoice' : 'Issue document'}</button>
           </form>}
-          {final && <p className="text-sm">Final invoice issued. No further advance receipts can be added.</p>}
+          {final && <p className="text-sm">{onlineOrder ? 'Invoice issued. Download it below.' : 'Final invoice issued. No further advance receipts can be added.'}</p>}
           <h3 className="font-semibold">Invoice history</h3>
           {selectedInvoices.length === 0 && <p>No documents issued yet.</p>}
           <ul className="space-y-2">{selectedInvoices.map(invoice => <li key={invoice.id} className="flex flex-wrap items-center gap-3">
@@ -273,6 +295,7 @@ export default function InvoiceManager({ onlineOrder, onClearOnline }: {
           </li>)}</ul>
         </div>}
       </div>
+      </>}
     </div>}
   </section>;
 }

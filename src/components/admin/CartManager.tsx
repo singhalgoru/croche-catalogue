@@ -5,6 +5,7 @@ import { formatINR } from '../../utils/currency';
 import { formatDeliveryDays } from '../../utils/deliveryEstimate';
 import { deliveryAddressText } from '../../utils/customer';
 import { cartQualityFlags } from '../../utils/cartQuality';
+import OrdersPanelHeader from './OrdersPanelHeader';
 
 export default function CartManager() {
   const [carts, setCarts] = useState<AdminCart[]>([]);
@@ -70,38 +71,17 @@ export default function CartManager() {
 
   return (
     <section className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 shadow-sm">
-      <div className="flex items-center justify-between gap-3">
-        <button
-          type="button"
-          onClick={() => setIsExpanded((current) => !current)}
-          aria-expanded={isExpanded}
-          aria-controls="cart-activity-content"
-          className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left"
-        >
-          <span>
-            <span className="block font-heading text-2xl font-bold text-cocoa">
-              Customer cart activity
-            </span>
-            <span className="mt-1 block text-sm text-cocoa/65">
-              {carts.length} active cart{carts.length === 1 ? '' : 's'} from the last 30 days
-            </span>
-          </span>
-          <span
-            aria-hidden="true"
-            className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl text-cocoa"
-          >
-            {isExpanded ? '−' : '+'}
-          </span>
-        </button>
-        <button
+      <OrdersPanelHeader title="Customer cart activity"
+        description={`${carts.length} active cart${carts.length === 1 ? '' : 's'} from the last 30 days`}
+        expanded={isExpanded} controls="cart-activity-content" onToggle={() => setIsExpanded(current => !current)}
+        actions={<button
           type="button"
           onClick={() => void loadCarts()}
           disabled={isLoading}
-          className="rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold text-cocoa disabled:opacity-50"
+          className="min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold text-cocoa disabled:opacity-50"
         >
           {isLoading ? 'Loading…' : 'Refresh'}
-        </button>
-      </div>
+        </button>} />
 
       <div id="cart-activity-content" hidden={!isExpanded}>
         <p className="mt-4 text-sm text-cocoa/65">

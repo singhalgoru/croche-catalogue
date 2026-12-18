@@ -2,6 +2,7 @@ import { createClient } from 'https://esm.sh/@supabase/supabase-js@2';
 import { sendArtisanApplicationEmail, type ArtisanApplicationEmailJob } from '../_shared/artisanApplicationEmail.ts';
 import { isProductPatternEmailJob, sendProductPatternEmail } from '../_shared/productPatternEmail.ts';
 import { isWorkEmailJob, sendArtisanWorkEmail } from '../_shared/artisanWorkEmail.ts';
+import { isWorkProgressEmailJob, sendArtisanWorkProgressEmail } from '../_shared/artisanWorkProgressEmail.ts';
 
 const json = (body: unknown, status = 200) => new Response(JSON.stringify(body),
   { status, headers: { 'Content-Type': 'application/json' } });
@@ -149,6 +150,33 @@ Deno.serve(async request => {
         const { error: saveError } = await admin.from('artisan_work_emails')
           .update({ last_error: message.slice(0, 500) }).eq('assignment_id', candidate.id).eq('kind', candidate.kind);
         if (saveError) console.error('Unable to record work email failure:', candidate.id, saveError.message);
+      }
+    }
+  }
+  const { data: progressJobs, error: progressError } = await admin.rpc('claim_artisan_work_progress_emails');
+  if (progressError || !Array.isArray(progressJobs)) {
+    console.error('Unable to claim work progress emails:', progressError?.message);
+    return json({ accepted, failed, error: 'Unable to claim work progress emails.' }, 500);
+  }
+  for (const candidate of progressJobs) {
+    try {
+      if (!isWorkProgressEmailJob(candidate)) throw new Error('Invalid queued work progress email.');
+      const providerId = await sendArtisanWorkProgressEmail(candidate, apiKey);
+      const { data: saved, error: saveError } = await admin.from('artisan_work_progress_emails')
+        .update({ accepted_at: new Date().toISOString(), provider_id: providerId, last_error: null, token: null })
+        .eq('id', candidate.id).select('id').single();
+      if (saveError || saved?.id !== candidate.id) {
+        throw new Error('Unable to record progress email acceptance; retry will use the same provider idempotency key.');
+      }
+      accepted++;
+    } catch (failure) {
+      failed++;
+      const message = failure instanceof Error ? failure.message : 'Work progress email failed.';
+      console.error('Artisan work progress email failed:', isRecord(candidate) ? candidate.id : 'invalid job', message);
+      if (isRecord(candidate) && typeof candidate.id === 'string') {
+        const { error: saveError } = await admin.from('artisan_work_progress_emails')
+          .update({ last_error: message.slice(0, 500) }).eq('id', candidate.id);
+        if (saveError) console.error('Unable to record progress email failure:', candidate.id, saveError.message);
       }
     }
   }

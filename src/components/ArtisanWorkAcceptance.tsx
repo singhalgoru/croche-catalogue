@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { acceptWorkAssignment, readWorkAssignment } from '../services/artisanWork';
 import { workItemRateText, workPaymentSummary, type WorkOffer } from '../../supabase/functions/_shared/artisanWorkEmail';
+import ArtisanWorkProgress from './ArtisanWorkProgress';
 
 export default function ArtisanWorkAcceptance() {
   const [token] = useState(() => new URLSearchParams(window.location.hash.slice(1)).get('work') ?? '');
@@ -8,6 +9,7 @@ export default function ArtisanWorkAcceptance() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmed, setConfirmed] = useState(false);
+  const [showProgress, setShowProgress] = useState(false);
   useEffect(() => {
     let active = true;
     if (!/^[a-f0-9]{64}$/.test(token)) { setError('Invalid assignment link. Contact Luvia.'); return; }
@@ -15,6 +17,7 @@ export default function ArtisanWorkAcceptance() {
       .catch(reason => { if (active) setError(reason instanceof Error ? reason.message : 'Unable to load assignment.'); });
     return () => { active = false; };
   }, [token]);
+  if (showProgress) return <ArtisanWorkProgress token={token} />;
   return <section className="max-w-3xl space-y-4 rounded-xl bg-white p-5">
     <h1 className="font-heading text-2xl font-bold">Your Luvia work assignment</h1>
     {error && <p role="alert" className="text-red-700">{error}</p>}
@@ -48,6 +51,8 @@ export default function ArtisanWorkAcceptance() {
             {busy ? 'Accepting...' : 'Accept assignment'}
           </button>
         </form>}
+      {assignment.acceptedAt && !assignment.completedAt && <button type="button" className="min-h-11 rounded-full bg-cocoa px-5 py-2 font-semibold text-cream"
+        onClick={() => setShowProgress(true)}>Share progress or ask for help</button>}
     </>}
   </section>;
 }

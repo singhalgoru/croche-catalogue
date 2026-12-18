@@ -4,6 +4,7 @@ import { fetchManagedProducts, type ManagedProduct } from '../../services/produc
 import { fetchPatternProductIds, fetchPatternWorkspace, type ProductPattern } from '../../services/productPatterns';
 import { completeWorkAssignment, createWorkAssignment, listWorkAssignments, type WorkAssignment, type WorkDraft } from '../../services/artisanWork';
 import { buildArtisanWorkEmail, workItemRateText, workPaymentSummary, WORK_QUALITY_TERMS, type WorkOffer } from '../../../supabase/functions/_shared/artisanWorkEmail';
+import { workProgressLabels } from '../../../supabase/functions/_shared/artisanWorkProgressEmail';
 
 type Item = { key: string; productId: string; name: string; quantity: string; rate: string;
   yarnBasis: '' | 'with' | 'without'; patternChoice: '' | 'attach' | 'skip'; pattern: ProductPattern | null; loadingPattern: boolean };
@@ -97,6 +98,28 @@ export default function ArtisanWorkAssignments({ artisan, onClose }: {
               {entry.offerError && ` — ${entry.offerError}`}</p>
             {entry.acceptedAt && <p>Confirmation email to info@luviacreations.com: {entry.confirmationSentAt ? 'accepted by email provider' : (entry.confirmationAttempts ?? 0) >= 8 ? 'delivery stopped; investigate' : 'queued / retrying'}
               {entry.confirmationError && ` — ${entry.confirmationError}`}</p>}
+            {entry.progress && entry.acceptedAt && <section aria-label="Artisan progress" className="space-y-2 rounded-lg border border-cocoa/20 bg-cream/50 p-3">
+              <h4 className="font-semibold">Progress updates</h4>
+              <p>Reminders: weekly, then 7, 4 and 1 day before delivery; weekly while overdue. Reminders stop when work is completed and pause if approval or contact email changes.</p>
+              {entry.progress.reminders[0] ? <p>Latest reminder ({entry.progress.reminders[0].date}): {entry.progress.reminders[0].sentAt
+                ? 'accepted by email provider (delivery not guaranteed)' : entry.progress.reminders[0].attempts >= 8 ? 'sending stopped; investigate' : 'queued / retrying'}
+                {entry.progress.reminders[0].error && ` - ${entry.progress.reminders[0].error}`}</p> : <p>No reminder queued yet.</p>}
+              {entry.progress.updates[0] ? <>
+                <p className={`font-semibold ${entry.progress.updates[0].details.status !== 'on_track' ? 'text-red-700' : ''}`}>
+                  Latest update: {workProgressLabels[entry.progress.updates[0].details.status]}</p>
+                <details><summary className="min-h-11 cursor-pointer py-2 underline">View progress history ({entry.progress.updates.length})</summary>
+                  <ol className="space-y-3">{entry.progress.updates.map(update => <li key={update.id} className="space-y-1 border-t border-cocoa/20 pt-2">
+                    <p><time dateTime={update.createdAt}>{new Date(update.createdAt).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })}</time> (India time) - <strong>{workProgressLabels[update.details.status]}</strong></p>
+                    {entry.offer.items.map((item, index) => <p key={index}>{item.name}: {update.details.completedQuantities[index]} / {item.quantity} units completed</p>)}
+                    <p>Expected completion: {update.details.expectedDate ?? 'Not provided'}</p>
+                    <p className="whitespace-pre-wrap break-words">{update.details.comment || 'No challenges reported.'}</p>
+                    <p>Admin email: {update.notificationSentAt ? 'accepted by email provider (delivery not guaranteed)'
+                      : update.notificationAttempts >= 8 ? 'sending stopped; investigate' : 'queued / retrying'}
+                      {update.notificationError && ` - ${update.notificationError}`}</p>
+                  </li>)}</ol>
+                </details>
+              </> : <p>No progress response yet.</p>}
+            </section>}
             <details><summary className="cursor-pointer underline">View agreed terms</summary>
               <p className="whitespace-pre-wrap">{entry.offer.message}</p>
               {entry.offer.items.map((item, index) => <p key={index}>{item.name}: {item.quantity} units; {workItemRateText(item)}{item.patternFilename ? `; pattern: ${item.patternFilename}` : ''}</p>)}

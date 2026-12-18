@@ -77,7 +77,8 @@ export function invoiceDefinition(invoice: Invoice, order: InvoiceOrder, allInvo
         : `Advance received: ${money(invoice.previous_advance_paise)}`, bold: true },
       { text: `Balance ${onlinePaid ? '(online payment received)' : 'remaining'}: ${money(due)}`, bold: true, margin: [0, 4, 0, 12] },
       { text: `Payment method: ${invoice.payment.method || 'Not recorded'}\nPayment reference: ${invoice.payment.reference || 'Not recorded'}\nPayment date: ${invoice.payment.date || 'Not recorded'}` },
-      { text: `For ${invoice.seller.name}\n\n\nAuthorized Signatory`, alignment: 'right', bold: true, margin: [0, 20, 0, 0] },
+      { text: `This is a computer-generated ${invoice.kind === 'advance' ? 'receipt' : 'invoice'} and does not require a signature.`,
+        alignment: 'center', margin: [0, 20, 0, 0] },
       { text: 'No GST has been charged on this document.', margin: [0, 14, 0, 0] },
     ],
   };

@@ -94,11 +94,41 @@ it('shows assignment counts and the nearest due date and refreshes after closing
   render(<ArtisanManager />);
   const summary = await screen.findByLabelText('Work summary for Sample Maker');
   expect(within(summary).getByText('Assigned: 5 · Completed: 2 · In progress: 1')).toBeTruthy();
-  expect(within(summary).getByText('Next due (including overdue): 2026-12-10')).toBeTruthy();
+  expect(within(summary).getByText('Work in progress · 1 active assignment')).toBeTruthy();
+  expect(within(summary).getByText('10 Dec 2026').getAttribute('datetime')).toBe('2026-12-10');
   fireEvent.click(screen.getByRole('button', { name: 'Work history' }));
   const dialog = await screen.findByRole('dialog', { name: 'Assign work - Sample Maker' });
   fireEvent.click(within(dialog).getByRole('button', { name: 'Close Assign work - Sample Maker' }));
   await waitFor(() => expect(list).toHaveBeenCalledTimes(2));
+});
+it.each([
+  ['2026-12-17', '1 day overdue'],
+  ['2026-12-18', 'Due today'],
+  ['2026-12-19', 'Due in 1 day'],
+  ['2026-12-25', 'Due in 7 days'],
+  ['2026-12-26', 'Upcoming deadline'],
+])('highlights active work due %s using the India calendar date', async (due, expected) => {
+  vi.useFakeTimers({ toFake: ['Date'] });
+  vi.setSystemTime(new Date('2026-12-17T19:00:00Z'));
+  try {
+    list.mockResolvedValue({ applications: [{
+      ...application, work_assigned: 3, work_completed: 1, work_in_progress: 2, work_next_due: due,
+    }], total: 1 });
+    render(<ArtisanManager />);
+    const summary = await screen.findByLabelText('Work summary for Sample Maker');
+    expect(summary.textContent).toContain('Work in progress · 2 active assignments');
+    expect(summary.textContent).toContain(expected);
+  } finally { vi.useRealTimers(); }
+});
+it('does not present completed assignments or unaccepted offers as active work', async () => {
+  list.mockResolvedValue({ applications: [{
+    ...application, work_assigned: 4, work_completed: 2, work_in_progress: 0, work_next_due: null,
+  }], total: 1 });
+  render(<ArtisanManager />);
+  const summary = await screen.findByLabelText('Work summary for Sample Maker');
+  expect(within(summary).getByText('No work in progress')).toBeTruthy();
+  expect(summary.querySelector('time')).toBeNull();
+  expect(summary.textContent).not.toContain('overdue');
 });
 it('requests payment details instead of starting Trial and allows manual entry and confirmation', async () => {
   render(<ArtisanManager />);

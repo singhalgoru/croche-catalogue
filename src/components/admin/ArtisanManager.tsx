@@ -24,6 +24,34 @@ const statusColors: Record<ArtisanStatus, string> = {
   Inactive: 'bg-slate-100 text-slate-900',
 };
 
+function ArtisanWorkSummary({ application, checkedAt }: { application: ArtisanDirectoryApplication; checkedAt: number }) {
+  const active = application.work_in_progress > 0;
+  const due = application.work_next_due;
+  const today = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(checkedAt);
+  const days = due ? Math.round((Date.parse(due) - Date.parse(today)) / 86400000) : null;
+  const timing = days === null ? '' : days < 0 ? `${-days} day${days === -1 ? '' : 's'} overdue`
+    : days === 0 ? 'Due today' : days <= 7 ? `Due in ${days} day${days === 1 ? '' : 's'}` : 'Upcoming deadline';
+  const colors = !active ? 'border-cocoa/15 bg-cream text-cocoa/70'
+    : days !== null && days < 0 ? 'border-red-300 bg-red-50 text-red-900'
+      : days !== null && days <= 7 ? 'border-amber-300 bg-amber-50 text-amber-900'
+        : 'border-blue-200 bg-blue-50 text-blue-900';
+  return <div className={`mt-3 rounded-xl border p-3 text-sm ${colors}`}
+    aria-label={`Work summary for ${application.details.fullName}`}>
+    <p className="font-bold">{active
+      ? `Work in progress · ${application.work_in_progress} active assignment${application.work_in_progress === 1 ? '' : 's'}`
+      : 'No work in progress'}</p>
+    {active && due && <p className="mt-1 font-semibold">
+      Next due: <time dateTime={due}>{new Date(`${due}T00:00:00Z`).toLocaleDateString('en-IN', {
+        timeZone: 'UTC', day: 'numeric', month: 'short', year: 'numeric',
+      })}</time> · {timing}
+    </p>}
+    <p className="mt-2 text-xs">Assigned: {application.work_assigned} · Completed: {application.work_completed} · In progress: {application.work_in_progress}</p>
+    <p className="mt-1 text-xs">Active work is accepted and not yet completed. Assigned totals also include pending and expired offers.</p>
+  </div>;
+}
+
 function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
   application: ArtisanApplication; onClose: () => void; onChanged: () => void; onUpdated: (application: ArtisanApplication) => void;
 }) {
@@ -296,6 +324,7 @@ export default function ArtisanManager() {
   const [page, setPage] = useState(0);
   const [refresh, setRefresh] = useState(0);
   const [rows, setRows] = useState<ArtisanDirectoryApplication[]>([]);
+  const [workCheckedAt, setWorkCheckedAt] = useState(() => Date.now());
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -310,7 +339,7 @@ export default function ArtisanManager() {
   useEffect(() => {
     let current = true;
     void fetchArtisanApplications(filter.search, filter.status, page, filter.skill, filter.minimumRating).then(result => {
-      if (current) { setRows(result.applications); setTotal(result.total); }
+      if (current) { setRows(result.applications); setTotal(result.total); setWorkCheckedAt(Date.now()); }
     }).catch(failure => {
       if (current) setError(failure instanceof Error ? failure.message : 'Unable to load applications.');
     }).finally(() => { if (current) setLoading(false); });
@@ -393,6 +422,7 @@ export default function ArtisanManager() {
               </button>
             </div>
           </div>
+          <ArtisanWorkSummary application={application} checkedAt={workCheckedAt} />
           <div className="mt-2 flex flex-wrap items-center gap-x-2">
             <span className="text-sm font-semibold">Skill rating</span>
             {application.skill_rating ? <span role="img" aria-label={`Skill rating: ${application.skill_rating} out of 5 stars`}
@@ -404,12 +434,6 @@ export default function ArtisanManager() {
           <p className="text-sm">{application.details.city}, {application.details.state}</p>
           <p className="break-words text-sm">Preferred language / contact time: {application.details.language || 'Not provided'}</p>
           <p className="mt-1 line-clamp-2 break-words text-sm">{application.details.skills}</p>
-          <div className="mt-2 rounded-lg bg-cream p-3 text-sm" aria-label={`Work summary for ${application.details.fullName}`}>
-            <p className="font-semibold">Work assignments</p>
-            <p>Assigned: {application.work_assigned} · Completed: {application.work_completed} · In progress: {application.work_in_progress}</p>
-            <p>Next due (including overdue): {application.work_next_due ?? 'None'}</p>
-            <p className="text-xs">Assigned includes offers awaiting acceptance and expired offers.</p>
-          </div>
           <p className="mt-2 text-sm font-semibold">National / government ID: {identityStatus(application)}</p>
           {application.identity_verification_required && <p className="text-sm">Manual video ID review: {application.identity_live_reviewed_at ? 'Completed (not provider-verified)' : 'Pending'}</p>}
           {application.capabilities && <p className="mt-1 line-clamp-2 break-words text-sm">Can create: {application.capabilities}</p>}

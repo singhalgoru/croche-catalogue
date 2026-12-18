@@ -1,5 +1,6 @@
 -- Rollback-only checks; run against a migrated isolated TEST database.
 begin;
+update public.artisan_work_emails set next_attempt_at=now()+interval '1 day' where accepted_at is null;
 create temporary table work_fixture as select gen_random_uuid() admin_id,gen_random_uuid() session_id,
   gen_random_uuid() factor_id,gen_random_uuid() product_id,gen_random_uuid() invitation_id,gen_random_uuid() artisan_id,
   gen_random_uuid() revision,gen_random_uuid() assignment_id;
@@ -15,8 +16,8 @@ insert into public.products(id,name,category,description,color,image_path,image_
     'https://example.test/work.webp',admin_id,false from work_fixture;
 insert into public.artisan_invitations(id,token_hash,recipient_name,channel,contact)
   select invitation_id,invitation_id::text,'Synthetic Maker','email','maker@example.test' from work_fixture;
-insert into public.artisan_applications(id,invitation_id,details,consent_version,status,contact_email)
-  select artisan_id,invitation_id,'{"fullName":"Synthetic Maker"}'::jsonb,'2026-11-01.1','Approved','maker@example.test' from work_fixture;
+insert into public.artisan_applications(id,invitation_id,details,consent_version,status,contact_email,identity_type,identity_live_reviewed_at)
+  select artisan_id,invitation_id,'{"fullName":"Synthetic Maker"}'::jsonb,'2026-11-01.1','Approved','maker@example.test','alternative_id',now() from work_fixture;
 insert into public.product_patterns(product_id,revision,filename,content,pdf_filename,pdf_content,language)
   select product_id,revision,'Headband.docx',decode('504b0304','hex')||convert_to(repeat('pattern',20),'UTF8'),
     'Headband.pdf',convert_to('%PDF-1.7 '||repeat('pattern',20),'UTF8'),'en' from work_fixture;
@@ -26,7 +27,12 @@ do $$ begin
     or has_function_privilege('anon','public.create_artisan_work_assignment(uuid,uuid,jsonb)','EXECUTE')
     or has_function_privilege('authenticated','public.claim_artisan_work_emails()','EXECUTE')
     or has_function_privilege('authenticated','public.create_artisan_work_assignment_base(uuid,uuid,jsonb)','EXECUTE') then
-    raise exception 'FAIL: private work data or admin functions exposed.';
+    raise exception 'FAIL: work privileges: anon assignment read=%, authenticated attachment read=%, anon create=%, authenticated claim=%, authenticated base=%',
+      has_table_privilege('anon','public.artisan_work_assignments','SELECT'),
+      has_table_privilege('authenticated','public.artisan_work_attachments','SELECT'),
+      has_function_privilege('anon','public.create_artisan_work_assignment(uuid,uuid,jsonb)','EXECUTE'),
+      has_function_privilege('authenticated','public.claim_artisan_work_emails()','EXECUTE'),
+      has_function_privilege('authenticated','public.create_artisan_work_assignment_base(uuid,uuid,jsonb)','EXECUTE');
   end if;
 end $$;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2','session_id',session_id,

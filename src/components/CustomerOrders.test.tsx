@@ -54,6 +54,7 @@ it('hands a sample courier to an eligible paid order without booking the sample 
     render(<CustomerOrders loadOrders={load} admin />);
     await waitFor(() => expect(load).toHaveBeenCalled());
     const shippingTools = within(screen.getByRole('region',{ name: 'Courier shipping' }));
+    fireEvent.click(shippingTools.getByRole('button', { name: 'Courier shipping' }));
     fireEvent.click(screen.getByText('Compare sample shipping rates'));
     for (const [label,value] of [['Origin pincode','110001'],['Delivery pincode','110001'],['Declared invoice value (₹)','1000'],
       ['Packed weight (kg)','0.5'],['Length (cm)','20'],['Width (cm)','15'],['Height (cm)','10']]) {
@@ -121,6 +122,22 @@ it('does not present missing or unverified payment references as confirmed', asy
   fireEvent.click(screen.getByRole('button', { name: 'Show details for PENDING' }));
   expect(screen.getByText('Payment reference:').parentElement?.textContent).toContain('Not available');
   expect(screen.queryByText('unverified')).toBeNull();
+});
+it('keeps invoice actions inside paid admin orders, not unpaid orders or customer history', async () => {
+  const load = vi.fn().mockResolvedValue([order,
+    { ...order, id: 'pending', reference: 'PENDING', status: 'link_created', paidAt: null }]);
+  const { unmount } = render(<CustomerOrders loadOrders={load} admin />);
+  fireEvent.click(screen.getByRole('button', { name: 'Online orders' }));
+  fireEvent.click(await screen.findByRole('button', { name: 'Show details for LUV-ORDER1' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Show details for PENDING' }));
+  expect(within(screen.getByRole('article', { name: 'Order LUV-ORDER1' }))
+    .getByRole('button', { name: 'Generate invoice' })).toBeTruthy();
+  expect(within(screen.getByRole('article', { name: 'Order PENDING' }))
+    .queryByRole('button', { name: 'Generate invoice' })).toBeNull();
+  unmount();
+  render(<CustomerOrders loadOrders={load} />);
+  await screen.findByRole('article', { name: 'Order LUV-ORDER1' });
+  expect(screen.queryByRole('button', { name: 'Generate invoice' })).toBeNull();
 });
 it('shows the booked courier estimate to customers and replaces transit days with tracking ETA',async () => {
   const fulfilment = { status: 'processing' as const,courierName: '',trackingNumber: '',trackingUrl: '',updatedAt: null,

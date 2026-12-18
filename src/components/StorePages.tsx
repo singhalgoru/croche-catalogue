@@ -52,6 +52,7 @@ import { getGuideImageUrl } from '../utils/guideImage';
 const ArtisanApplicationForm = lazy(() => import('./ArtisanApplicationForm'));
 const ArtisanPaymentForm = lazy(() => import('./ArtisanPaymentForm'));
 const ArtisanWorkAcceptance = lazy(() => import('./ArtisanWorkAcceptance'));
+const ArtisanWorkProgress = lazy(() => import('./ArtisanWorkProgress'));
 
 interface Props {
   products: Product[];
@@ -117,6 +118,8 @@ export default function StorePages({
   const [story, setStory] = useState<Testimonial | null | undefined>(undefined);
   const isSearch = requestedPath === '/search/';
   const isArtisans = requestedPath === artisanOnboarding.path;
+  const artisanTitle = new URLSearchParams(window.location.hash.slice(1)).has('progress')
+    ? 'Artisan work progress' : artisanOnboarding.title;
   const searchInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
     if (isSearch && window.innerWidth < 640) searchInputRef.current?.focus({ preventScroll: true });
@@ -182,7 +185,7 @@ export default function StorePages({
   const description = focusedCollection?.description ?? limitCategoryOverview(selectedCategory?.overview || (category ? Object.hasOwn(descriptions, category) ? descriptions[category]
     : `Explore ${category} from Luvia Creations. View handmade designs, product details and available variants.` : ''));
   const title = productCollection?.title ?? policy?.title ?? (isStory ? story ? `Customer story from ${story.display_name}` : story === null ? 'Customer story unavailable' : 'Customer story'
-    : isCustomerLove ? 'Customer Love' : isStyleGuide ? styleGuide.title : isGiftGuide ? storeContent.giftGuide.title : isInstagramPage ? instagramPageTitle : article?.title ?? (isInternationalQuote ? internationalQuote.title : isArtisans ? artisanOnboarding.title : isSearch ? 'Search products' : isBulkOrders ? bulkOrders.title : isAbout ? storeContent.brandStory.title
+    : isCustomerLove ? 'Customer Love' : isStyleGuide ? styleGuide.title : isGiftGuide ? storeContent.giftGuide.title : isInstagramPage ? instagramPageTitle : article?.title ?? (isInternationalQuote ? internationalQuote.title : isArtisans ? artisanTitle : isSearch ? 'Search products' : isBulkOrders ? bulkOrders.title : isAbout ? storeContent.brandStory.title
     : pathname.startsWith('/faq') ? 'Ordering, delivery & care FAQ'
       : isCollection ? category ? focusedCollection?.title ?? collectionPageTitle(category) : 'Collection unavailable'
         : 'Explore our handmade collections'));
@@ -574,7 +577,8 @@ export default function StorePages({
               <a key={item.path} href={item.path} className="inline-flex min-h-11 items-center underline">{item.title}</a>)}
         </nav>
       </article> : isArtisans ? <Suspense fallback={<p role="status">Loading application...</p>}>
-        {new URLSearchParams(window.location.hash.slice(1)).has('work') ? <ArtisanWorkAcceptance />
+        {new URLSearchParams(window.location.hash.slice(1)).has('progress') ? <ArtisanWorkProgress />
+          : new URLSearchParams(window.location.hash.slice(1)).has('work') ? <ArtisanWorkAcceptance />
           : new URLSearchParams(window.location.hash.slice(1)).has('payment') ? <ArtisanPaymentForm /> : <ArtisanApplicationForm />}
       </Suspense> : isSearch ? <>
         <p className="hidden sm:block">Find handmade favourites by name, category, description or colour.</p>
