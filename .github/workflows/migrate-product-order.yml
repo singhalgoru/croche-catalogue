@@ -1,7 +1,15 @@
-name: Apply shared product order migration
+name: Apply database migration
 
 on:
   workflow_dispatch:
+    inputs:
+      migration:
+        description: Reviewed migration to apply to production
+        type: choice
+        options:
+          - shared-product-order
+          - admin-invoices
+        default: shared-product-order
 
 permissions:
   contents: read
@@ -13,6 +21,7 @@ concurrency:
 jobs:
   migrate:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -25,6 +34,7 @@ jobs:
           sudo apt-get install -y postgresql-client-17
 
       - name: Apply migration
+        if: ${{ inputs.migration != 'admin-invoices' }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -32,3 +42,33 @@ jobs:
           /usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" \
             -X -v ON_ERROR_STOP=1 \
             -f supabase/migrations/20260927090000_add_shared_product_order.sql
+
+      - name: Apply and verify invoice migration atomically
+        if: ${{ inputs.migration == 'admin-invoices' }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          /usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" \
+            -X -1 -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261218100000_admin_invoices.sql -f - <<'SQL'
+          do $$
+          begin
+            if (select count(*) from pg_class c join pg_namespace n on n.oid=c.relnamespace
+                where n.nspname='public' and c.relname in ('invoice_seller_settings','invoice_orders','invoices')
+                  and c.relrowsecurity) <> 3 then
+              raise exception 'Invoice tables or row-level security are missing.';
+            end if;
+            if not has_function_privilege('authenticated','public.create_invoice_order(uuid,uuid,jsonb)','execute')
+              or not has_function_privilege('authenticated','public.issue_invoice(uuid,uuid,text,bigint,jsonb)','execute')
+              or has_function_privilege('anon','public.create_invoice_order(uuid,uuid,jsonb)','execute')
+              or has_function_privilege('anon','public.issue_invoice(uuid,uuid,text,bigint,jsonb)','execute')
+              or has_table_privilege('anon','public.invoice_seller_settings','select')
+              or has_table_privilege('anon','public.invoice_orders','select')
+              or has_table_privilege('anon','public.invoices','select') then
+              raise exception 'Invoice privileges are incorrect.';
+            end if;
+          end $$;
+          notify pgrst, 'reload schema';
+          SQL
+          echo "Invoice migration committed; schema and privileges verified."

@@ -16,6 +16,20 @@ it.each([
   expect(screen.getByText(/Use in sandbox only/)).toBeTruthy();
 });
 
+it.each([
+  ['Razorpay', 'RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'],
+  ['PayU', 'PAYU_TEST_ENABLED', 'PAYU_TEST_SALT'],
+  ['CCAvenue', 'CCAVENUE_TEST_ENABLED', 'CCAVENUE_TEST_WORKING_KEY'],
+  ['PhonePe', 'PHONEPE_TEST_ENABLED', 'PHONEPE_TEST_CLIENT_VERSION'],
+  ['Cashfree', 'CASHFREE_TEST_ENABLED', 'CASHFREE_TEST_CLIENT_SECRET'],
+  ['Easebuzz', 'EASEBUZZ_TEST_ENABLED', 'EASEBUZZ_TEST_SALT'],
+] as const)('shows required Supabase test secrets for %s', (gateway, first, last) => {
+  render(<SandboxTestDetails gateway={gateway} />);
+  expect(screen.getByText(new RegExp(first))).toBeTruthy();
+  expect(screen.getByText(new RegExp(last))).toBeTruthy();
+  expect(screen.getByText(/Before running this test/)).toBeTruthy();
+});
+
 it('does not invent a CCAvenue test card', () => {
   render(<SandboxTestDetails gateway="CCAvenue" />);
   expect(screen.getByText(/Obtain the test card details from CCAvenue/)).toBeTruthy();

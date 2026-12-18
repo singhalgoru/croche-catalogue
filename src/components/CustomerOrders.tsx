@@ -22,11 +22,12 @@ const statusLabels: Record<CustomerOrder['status'], string> = {
   review_required: 'Payment under review',
 };
 
-export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin = false, onReorder, onOpenCart }: {
+export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin = false, onReorder, onOpenCart, onInvoice }: {
   loadOrders?: (offset: number, hidden?: boolean) => Promise<CustomerOrder[]>;
   admin?: boolean;
   onReorder?: (orderId: string) => Promise<ReorderResult>;
   onOpenCart?: () => void;
+  onInvoice?: (order: CustomerOrder) => void;
 }) {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -171,6 +172,8 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
               Payment window ends {new Date(order.expiresAt).toLocaleString('en-IN')}. Refresh orders to check the latest status.
             </p>}
             <div id={`order-details-${order.id}`} hidden={admin && !expanded.has(order.id)}>
+            {admin && order.status === 'paid' && onInvoice && <button type="button" className="mt-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold"
+              onClick={() => onInvoice(order)}>Create invoice for {order.reference}</button>}
             {admin && order.status === 'paid' && <dl className="mt-3 space-y-1 break-words text-sm">
               <div><dt className="inline font-semibold">Payment gateway: </dt><dd className="inline">
                 {order.paymentProvider === 'cashfree' ? 'Cashfree'
