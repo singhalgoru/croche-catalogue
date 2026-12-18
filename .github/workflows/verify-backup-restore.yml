@@ -50,7 +50,7 @@ jobs:
 
       - name: Start throwaway Supabase Postgres
         # Same major/minor version as production (PostgreSQL 17.6).
-        run: docker run -d --name restore-db -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:54329:5432 supabase/postgres:17.6.1.178 -c cron.launch_active_jobs=off
+        run: docker run -d --name restore-db -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:54329:5432 supabase/postgres:17.6.1.178
 
       - name: Install PostgreSQL 17 client
         run: |
@@ -84,6 +84,13 @@ jobs:
           done
           docker logs restore-db | tail -40
           exit 1
+
+      - name: Disable background jobs before restoring production data
+        run: |
+          set -euo pipefail
+          psql "$RESTORED_DB" -X -v ON_ERROR_STOP=1 -c "alter system set cron.launch_active_jobs = off"
+          psql "$RESTORED_DB" -X -v ON_ERROR_STOP=1 -c "select pg_reload_conf()"
+          test "$(psql "$RESTORED_DB" -X -Atq -v ON_ERROR_STOP=1 -c 'show cron.launch_active_jobs')" = off
 
       - name: Restore the backup
         run: |
