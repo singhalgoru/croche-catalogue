@@ -16,8 +16,8 @@ insert into public.products(id,name,category,description,color,image_path,image_
     'https://example.test/work.webp',admin_id,false from work_fixture;
 insert into public.artisan_invitations(id,token_hash,recipient_name,channel,contact)
   select invitation_id,invitation_id::text,'Synthetic Maker','email','maker@example.test' from work_fixture;
-insert into public.artisan_applications(id,invitation_id,details,consent_version,status,contact_email,identity_live_reviewed_at)
-  select artisan_id,invitation_id,'{"fullName":"Synthetic Maker"}'::jsonb,'2026-11-01.1','Approved','maker@example.test',now() from work_fixture;
+insert into public.artisan_applications(id,invitation_id,details,consent_version,status,contact_email,identity_type,identity_live_reviewed_at)
+  select artisan_id,invitation_id,'{"fullName":"Synthetic Maker"}'::jsonb,'2026-11-01.1','Approved','maker@example.test','alternative_id',now() from work_fixture;
 insert into public.product_patterns(product_id,revision,filename,content,pdf_filename,pdf_content,language)
   select product_id,revision,'Headband.docx',decode('504b0304','hex')||convert_to(repeat('pattern',20),'UTF8'),
     'Headband.pdf',convert_to('%PDF-1.7 '||repeat('pattern',20),'UTF8'),'en' from work_fixture;

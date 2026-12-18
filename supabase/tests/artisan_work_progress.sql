@@ -16,8 +16,8 @@ insert into auth.sessions(id,user_id,factor_id,aal,created_at,updated_at)
   select session_id,admin_id,factor_id,'aal2',now(),now() from progress_fixture;
 insert into public.artisan_invitations(id,token_hash,recipient_name,channel,contact)
   select invitation_id,invitation_id::text,'Synthetic Maker','email','maker@example.test' from progress_fixture;
-insert into public.artisan_applications(id,invitation_id,details,consent_version,status,contact_email,identity_live_reviewed_at)
-  select artisan_id,invitation_id,'{"fullName":"Synthetic Maker"}'::jsonb,'2026-11-01.1','Approved','maker@example.test',now() from progress_fixture;
+insert into public.artisan_applications(id,invitation_id,details,consent_version,status,contact_email,identity_type,identity_live_reviewed_at)
+  select artisan_id,invitation_id,'{"fullName":"Synthetic Maker"}'::jsonb,'2026-11-01.1','Approved','maker@example.test','alternative_id',now() from progress_fixture;
 -- Isolate the synthetic scheduler fixture from restored, real assignments, within this rollback transaction.
 update public.artisan_work_assignments set completed_at=coalesce(completed_at,now()) where accepted_at is not null;
 update public.artisan_work_progress_emails set next_attempt_at=now()+interval '1 day' where accepted_at is null;
