@@ -24,6 +24,14 @@ on:
         description: Test video library and asset deletion migrations on the restored database
         type: boolean
         default: false
+      test_admin_invoices:
+        description: Test the invoice migration and permissions on the restored database
+        type: boolean
+        default: false
+      migration_only:
+        description: Skip production comparisons and media checks for an isolated migration test
+        type: boolean
+        default: false
   schedule:
     - cron: '30 22 1 * *' # monthly, 90 minutes after the daily backup
 
@@ -33,6 +41,7 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       RESTORED_DB: postgresql://supabase_admin:postgres@localhost:54329/postgres
     steps:
@@ -57,7 +66,10 @@ jobs:
           BACKUP_GPG_PASSPHRASE: ${{ secrets.BACKUP_GPG_PASSPHRASE }}
         run: |
           set -euo pipefail
-          git clone --depth 1 "https://x-access-token:${BACKUP_REPO_TOKEN}@github.com/singhalgoru/croche-catalogue-backups.git" backup-repo
+          git clone --depth 1 --filter=blob:none --sparse "https://x-access-token:${BACKUP_REPO_TOKEN}@github.com/singhalgoru/croche-catalogue-backups.git" backup-repo
+          if [ "${{ inputs.migration_only }}" != "true" ]; then
+            git -C backup-repo sparse-checkout disable
+          fi
           echo "Backup taken at: $(cat backup-repo/last-backup-timestamp.txt)"
           gpg --batch --quiet --passphrase "$BACKUP_GPG_PASSPHRASE" -d backup-repo/backup-latest.sql.gz.gpg | gunzip > backup.sql
           echo "Decrypted dump: $(du -h backup.sql | cut -f1)"
@@ -129,7 +141,26 @@ jobs:
           psql "$RESTORED_DB" -v ON_ERROR_STOP=1 -f supabase/tests/admin-image-deletion.sql
           bash supabase/tests/admin-image-concurrency.sh
 
+      - name: Test invoice migration and permissions
+        if: ${{ inputs.test_admin_invoices == true }}
+        run: |
+          set -euo pipefail
+          psql "$RESTORED_DB" -X -q -1 -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261218100000_admin_invoices.sql > invoice-test.log 2>&1 || {
+              echo "::error::Invoice migration failed on the restored database."
+              grep -o 'ERROR: .*' invoice-test.log || true
+              exit 1
+            }
+          psql "$RESTORED_DB" -X -q -v ON_ERROR_STOP=1 \
+            -f supabase/tests/admin_invoices.sql > invoice-test.log 2>&1 || {
+              echo "::error::Invoice behavior or permission tests failed."
+              grep -o 'ERROR: .*' invoice-test.log || true
+              exit 1
+            }
+          echo "Invoice migration and behavior/permission tests passed on the disposable database."
+
       - name: Compare with production
+        if: ${{ inputs.migration_only != true }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -171,6 +202,7 @@ jobs:
           exit $failed
 
       - name: Check every referenced image is in the image backup
+        if: ${{ inputs.migration_only != true }}
         run: |
           set -euo pipefail
           psql "$RESTORED_DB" -Atq -c "
@@ -195,6 +227,7 @@ jobs:
           [ "$missing" -eq 0 ]
 
       - name: Check originals and processed videos against backup manifests
+        if: ${{ inputs.migration_only != true }}
         run: |
           set -euo pipefail
           python3 - <<'PY'
@@ -209,3 +242,9 @@ jobs:
                       raise SystemExit(f"A {directory} object is missing or has an incorrect backup size.")
               print(f"Verified {len(objects)} {directory} objects against the backup manifest.")
           PY
+
+      - name: Clean up disposable database and decrypted files
+        if: always()
+        run: |
+          docker rm -f restore-db
+          rm -f backup.sql restore.log invoice-test.log

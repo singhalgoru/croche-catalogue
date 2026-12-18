@@ -1,5 +1,14 @@
 type Gateway = 'Razorpay' | 'PayU' | 'CCAvenue' | 'PhonePe' | 'Cashfree' | 'Easebuzz';
 
+const requiredSecrets: Record<Gateway, string[]> = {
+  Razorpay: ['RAZORPAY_KEY_ID', 'RAZORPAY_KEY_SECRET'],
+  PayU: ['PAYU_TEST_ENABLED', 'PAYU_TEST_KEY', 'PAYU_TEST_SALT'],
+  CCAvenue: ['CCAVENUE_TEST_ENABLED', 'CCAVENUE_TEST_MERCHANT_ID', 'CCAVENUE_TEST_ACCESS_CODE', 'CCAVENUE_TEST_WORKING_KEY'],
+  PhonePe: ['PHONEPE_TEST_ENABLED', 'PHONEPE_TEST_CLIENT_ID', 'PHONEPE_TEST_CLIENT_SECRET', 'PHONEPE_TEST_CLIENT_VERSION'],
+  Cashfree: ['CASHFREE_TEST_ENABLED', 'CASHFREE_TEST_CLIENT_ID', 'CASHFREE_TEST_CLIENT_SECRET'],
+  Easebuzz: ['EASEBUZZ_TEST_ENABLED', 'EASEBUZZ_TEST_MERCHANT_KEY', 'EASEBUZZ_TEST_SALT'],
+};
+
 const cards: Record<Exclude<Gateway, 'CCAvenue'>, { card: string; details: string; source: string; note?: string }> = {
   Razorpay: {
     card: '4100 2800 0000 1007', details: 'Any future expiry, any CVV; use the mock success option or a 4–10 digit test OTP.',
@@ -26,14 +35,25 @@ const cards: Record<Exclude<Gateway, 'CCAvenue'>, { card: string; details: strin
 };
 
 export default function SandboxTestDetails({ gateway }: { gateway: Gateway }) {
-  if (gateway === 'CCAvenue') return <p className="mt-3 rounded-lg bg-cream p-3 text-xs">
-    <strong>Sandbox card:</strong> Obtain the test card details from CCAvenue; none have been verified for this account.
+  const credentials = <p className="mt-3 rounded-lg border border-mustard/50 bg-cream p-3 text-xs">
+    <strong>Before running this test:</strong> Add these as Supabase Edge Function secrets:
+    {' '}{requiredSecrets[gateway].map((secret, index) => <span key={secret}>
+      {index > 0 ? ', ' : ''}<code>{secret}</code>
+    </span>)}.
+    {' '}Use test-mode credentials only. Never enter secret values in this page.
   </p>;
+  if (gateway === 'CCAvenue') return <>
+    <p className="mt-3 rounded-lg bg-cream p-3 text-xs">
+      <strong>Sandbox card:</strong> Obtain the test card details from CCAvenue; none have been verified for this account.
+    </p>
+    {credentials}
+  </>;
   const card = cards[gateway];
   return <div className="mt-3 rounded-lg bg-cream p-3 text-xs">
     <p><strong>Sandbox card:</strong> {card.card}</p>
     <p>{card.details}</p>
     {card.note && <p>{card.note}</p>}
     <p>Use in sandbox only. <a href={card.source} target="_blank" rel="noopener noreferrer" className="underline">Provider test data</a></p>
+    {credentials}
   </div>;
 }

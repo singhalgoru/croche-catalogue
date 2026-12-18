@@ -34,6 +34,8 @@ import InstagramProductSettings from './InstagramProductSettings';
 import MaterialsPanel from './MaterialsPanel';
 import PaymentGateways from './PaymentGateways';
 import { hasGatewayTestReturn } from './sandboxReturn';
+import InvoiceManager from './InvoiceManager';
+import type { CustomerOrder } from '../../types/customer';
 
 const ADMIN_MANIFEST_HREF = `${import.meta.env.BASE_URL}admin-manifest.webmanifest`;
 
@@ -42,6 +44,7 @@ interface Props {
 }
 
 export default function AdminPage({ onProductPublished }: Props) {
+  const [invoiceOrder, setInvoiceOrder] = useState<CustomerOrder | null>(null);
   const [snapshotRefreshKey, setSnapshotRefreshKey] = useState(0);
   const [salesRefreshKey, setSalesRefreshKey] = useState(0);
   const [artisansOpened, setArtisansOpened] = useState(false);
@@ -354,7 +357,11 @@ export default function AdminPage({ onProductPublished }: Props) {
             </div>
           </>,
           'Asset library': imageLibraryOpened ? <AdminImageLibrary active={imageLibraryActive} /> : null,
-          Orders: <><CustomerOrders loadOrders={fetchAdminLiveOrders} admin /><CartManager /></>,
+          Orders: <><CustomerOrders loadOrders={fetchAdminLiveOrders} admin onInvoice={order => {
+            setInvoiceOrder(order);
+            document.getElementById('invoice-manager')?.scrollIntoView({ behavior: 'smooth' });
+          }} />
+            <InvoiceManager onlineOrder={invoiceOrder} onClearOnline={() => setInvoiceOrder(null)} /><CartManager /></>,
           Customers: <CustomerSummary />,
           'Customer Love': customerLoveOpened ? <CustomerLoveManager /> : null,
           Artisans: artisansOpened ? <ArtisanManager /> : null,
