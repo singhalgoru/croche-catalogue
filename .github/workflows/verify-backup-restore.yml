@@ -50,7 +50,7 @@ jobs:
 
       - name: Start throwaway Supabase Postgres
         # Same major/minor version as production (PostgreSQL 17.6).
-        run: docker run -d --name restore-db -e POSTGRES_PASSWORD=postgres -p 54329:5432 supabase/postgres:17.6.1.178
+        run: docker run -d --name restore-db -e POSTGRES_PASSWORD=postgres -p 127.0.0.1:54329:5432 supabase/postgres:17.6.1.178 -c cron.launch_active_jobs=off
 
       - name: Install PostgreSQL 17 client
         run: |

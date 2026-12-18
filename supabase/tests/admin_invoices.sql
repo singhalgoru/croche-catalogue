@@ -61,9 +61,9 @@ begin
   if not rejected then raise exception 'Order without items allowed.'; end if;
 
   select user_id into actor from invoice_fixture;
-  insert into public.payment_orders(reference,request_key,created_by,customer_user_id,customer_name,customer_contact,delivery_details,
+  insert into public.payment_orders(reference,request_key,created_by,customer_user_id,customer_name,customer_contact,customer_email,delivery_details,
     subtotal_paise,shipping_paise,discount_paise,total_paise,status,paid_at,expires_at,is_live_checkout,razorpay_order_id,razorpay_payment_id)
-  values('INVOICE-TEST-'||target,gen_random_uuid(),actor,actor,'Buyer','+919876543210','{"name":"Buyer"}',
+  values('INVOICE-TEST-'||target,gen_random_uuid(),actor,actor,'Buyer','+919876543210','invoice@example.invalid','{"name":"Buyer"}',
     20000,1000,500,20500,'paid',now(),now()+interval '1 day',true,'order_invoice_'||target,'pay_invoice_'||target)
   returning id into online_id;
   insert into public.payment_order_items(order_id,product_id,variant_id,product_name,variant_name,image_url,unit_price_paise,quantity)
