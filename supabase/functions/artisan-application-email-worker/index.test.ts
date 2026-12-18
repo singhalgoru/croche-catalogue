@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { afterAll, beforeAll, beforeEach, expect, it, vi } from 'vitest';
-const { rpc, from, sendPattern, sendApplication, sendWork } = vi.hoisted(() => ({
-  rpc: vi.fn(), from: vi.fn(), sendPattern: vi.fn(), sendApplication: vi.fn(), sendWork: vi.fn(),
+const { rpc, from, sendPattern, sendApplication, sendWork, sendProgress } = vi.hoisted(() => ({
+  rpc: vi.fn(), from: vi.fn(), sendPattern: vi.fn(), sendApplication: vi.fn(), sendWork: vi.fn(), sendProgress: vi.fn(),
 }));
 vi.mock('https://esm.sh/@supabase/supabase-js@2', () => ({ createClient: () => ({ rpc, from }) }));
 vi.mock('../_shared/productPatternEmail.ts', async original => ({
@@ -10,6 +10,9 @@ vi.mock('../_shared/productPatternEmail.ts', async original => ({
 vi.mock('../_shared/artisanApplicationEmail.ts', () => ({ sendArtisanApplicationEmail: sendApplication }));
 vi.mock('../_shared/artisanWorkEmail.ts', async original => ({
   ...await original<typeof import('../_shared/artisanWorkEmail')>(), sendArtisanWorkEmail: sendWork,
+}));
+vi.mock('../_shared/artisanWorkProgressEmail.ts', async original => ({
+  ...await original<typeof import('../_shared/artisanWorkProgressEmail')>(), sendArtisanWorkProgressEmail: sendProgress,
 }));
 let handle: (request: Request) => Promise<Response>;
 let env: Record<string, string>;
@@ -102,4 +105,23 @@ it('processes work offers and acceptance notifications with separate provider re
   expect(sendWork).toHaveBeenCalledTimes(2);
   expect(updates).toHaveLength(2);
   expect(updates[0]).toMatchObject({ table: 'artisan_work_emails', value: { provider_id: 'work-provider', token: null } });
+});
+it('processes reminders, clears plaintext tokens only after persistence, and surfaces failed receipts', async () => {
+  const progressJob = { id: job.id, kind: 'reminder', token: 'a'.repeat(64), expiresAt: '2099-12-01T00:00:00Z',
+    progress: null, recipientEmail: job.recipient_email,
+    offer: { reference: job.id, recipientName: 'Maker', subject: 'Work offer', message: 'Please review',
+      deliveryDate: '2099-12-01', courierCap: 50, items: [{ name: 'Lotus', quantity: 2,
+        rateWithYarn: 100, rateWithoutYarn: 75, patternFilename: null }] } };
+  rpc.mockImplementation(async name => ({ data: name === 'claim_artisan_work_progress_emails' ? [progressJob] : [] }));
+  sendProgress.mockResolvedValue('progress-provider');
+  expect(await (await handle(request())).json()).toEqual({ accepted: 1, failed: 0 });
+  expect(sendProgress).toHaveBeenCalledWith(progressJob, 'test-key');
+  expect(updates[0]).toMatchObject({ table: 'artisan_work_progress_emails',
+    value: { provider_id: 'progress-provider', token: null, accepted_at: expect.any(String) } });
+  updates.length = 0;
+  persistenceFailed = true;
+  const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+  expect((await handle(request())).status).toBe(502);
+  expect(updates[1]!.value).toEqual({ last_error: expect.stringContaining('same provider idempotency key') });
+  log.mockRestore();
 });

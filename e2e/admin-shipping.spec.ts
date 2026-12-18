@@ -36,6 +36,7 @@ test('admin saves a Shadowfax pickup address and uses it for a standalone draft'
   await page.getByLabel('Password').fill('test-password');
   await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
   await goToAdminSection(page,'Orders');
+  await page.getByRole('button',{ name: 'Courier shipping',exact: true }).click();
   await page.getByRole('region',{ name: 'Courier shipping' }).getByRole('button',{ name: 'Manage standalone prepaid shipments' }).click();
   const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
   await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
@@ -89,6 +90,7 @@ for (const provider of ['shiprocket','delhivery'] as const) {
     await page.getByLabel('Password').fill('test-password');
     await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
     await goToAdminSection(page,'Orders');
+    await page.getByRole('button',{ name: 'Courier shipping',exact: true }).click();
     await page.getByRole('region',{ name: 'Courier shipping' }).getByRole('button',{ name: 'Manage standalone prepaid shipments' }).click();
     const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
     await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
@@ -152,6 +154,7 @@ test('admin books a standalone prepaid parcel and downloads its waybill',async (
   await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
   await goToAdminSection(page,'Orders');
   const panel = page.getByRole('region',{ name: 'Courier shipping',exact: true });
+  await panel.getByRole('button',{ name: 'Courier shipping',exact: true }).click();
   await panel.getByRole('button',{ name: 'Manage standalone prepaid shipments' }).click();
   const dialog = page.getByRole('dialog',{ name: 'Standalone prepaid shipments' });
   await dialog.getByRole('button',{ name: 'New standalone shipment' }).click();
@@ -377,6 +380,7 @@ test('admin compares a sample parcel without creating an order',async ({ page })
   await page.getByRole('button',{ name: 'Sign in',exact: true }).click();
   await goToAdminSection(page,'Orders');
   const panel = page.getByRole('region',{ name: 'Courier shipping',exact: true });
+  await panel.getByRole('button',{ name: 'Courier shipping',exact: true }).click();
   await panel.getByText('Compare sample shipping rates').click();
   await panel.getByLabel('Sample product').selectOption({ label: 'Bunny Toy' });
   await panel.getByRole('button',{ name: 'Add product' }).click();

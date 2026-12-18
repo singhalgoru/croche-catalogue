@@ -11,6 +11,8 @@ import AdminDialog from './admin/AdminDialog';
 import OrderDeliveryEstimate from './OrderDeliveryEstimate';
 import { trackEvent } from '../services/analytics';
 import type { SampleRateResult, ShippingQuote } from '../services/orderShipping';
+import OrdersPanelHeader from './admin/OrdersPanelHeader';
+import InvoiceManager from './admin/InvoiceManager';
 
 const statusLabels: Record<CustomerOrder['status'], string> = {
   creating_link: 'Preparing payment',
@@ -22,12 +24,11 @@ const statusLabels: Record<CustomerOrder['status'], string> = {
   review_required: 'Payment under review',
 };
 
-export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin = false, onReorder, onOpenCart, onInvoice }: {
+export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin = false, onReorder, onOpenCart }: {
   loadOrders?: (offset: number, hidden?: boolean) => Promise<CustomerOrder[]>;
   admin?: boolean;
   onReorder?: (orderId: string) => Promise<ReorderResult>;
   onOpenCart?: () => void;
-  onInvoice?: (order: CustomerOrder) => void;
 }) {
   const [orders, setOrders] = useState<CustomerOrder[]>([]);
   const [loading, setLoading] = useState(true);
@@ -45,6 +46,7 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
   const [bookingChoice, setBookingChoice] = useState<{ provider: SampleRateResult['provider']; quote: ShippingQuote } | null>(null);
   const [bookingOrderId, setBookingOrderId] = useState('');
   const [standaloneOpen, setStandaloneOpen] = useState(false);
+  const [shippingExpanded, setShippingExpanded] = useState(false);
   const [standaloneSelection, setStandaloneSelection] = useState<{
     provider: SampleRateResult['provider']; courierId: number; mode?: 'AIR' | 'SURFACE';
     courierName?: string; details?: SampleBookingDetails;
@@ -74,25 +76,20 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
     <section aria-label={admin ? 'Online orders' : 'Your orders'} className={admin
       ? 'mb-8 rounded-2xl border border-mustard/40 bg-white p-5 shadow-sm'
       : 'mt-4 border-t border-cocoa/20 pt-4'}>
-      <div className="flex items-center justify-between gap-3">
-        {admin ? <button type="button" aria-label="Online orders" aria-expanded={isExpanded}
-          aria-controls="online-orders-content" onClick={() => setIsExpanded(current => !current)}
-          className="flex min-w-0 flex-1 items-center justify-between gap-4 text-left">
-          <span>
-            <span className="block font-heading text-2xl font-bold text-cocoa">Online orders</span>
-            <span className="mt-1 block text-sm text-cocoa/65">
-              {loading ? 'Loading online orders...' : `${orders.length}${hasMore ? '+' : ''} online order${orders.length === 1 ? '' : 's'} loaded`}
-            </span>
-          </span>
-          <span aria-hidden="true" className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-mustard/20 text-xl text-cocoa transition-transform ${isExpanded ? 'rotate-180' : ''}`}>⌄</span>
-        </button> : <h3 className="font-semibold">Your orders</h3>}
-        <button type="button" disabled={loading || removing} aria-label="Refresh orders" className={admin
-          ? 'rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold text-cocoa disabled:opacity-50'
-          : 'min-h-11 underline disabled:opacity-50'}
+      {admin ? <OrdersPanelHeader title="Online orders"
+        description={loading ? 'Loading online orders...' : `${orders.length}${hasMore ? '+' : ''} online order${orders.length === 1 ? '' : 's'} loaded`}
+        expanded={isExpanded} controls="online-orders-content" onToggle={() => setIsExpanded(current => !current)}
+        actions={<button type="button" disabled={loading || removing} aria-label="Refresh orders"
+          className="min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold text-cocoa disabled:opacity-50"
           onClick={() => { setLoading(true); setError(''); setPage(previous => ({ offset: 0, refresh: previous.refresh + 1 })); }}>
-          {admin ? loading ? 'Loading…' : 'Refresh' : 'Refresh orders'}
+          {loading ? 'Loading…' : 'Refresh'}
+        </button>} /> : <div className="flex items-center justify-between gap-3">
+        <h3 className="font-semibold">Your orders</h3>
+        <button type="button" disabled={loading || removing} className="min-h-11 underline disabled:opacity-50"
+          onClick={() => { setLoading(true); setError(''); setPage(previous => ({ offset: 0, refresh: previous.refresh + 1 })); }}>
+          Refresh orders
         </button>
-      </div>
+      </div>}
       {error && <p role="alert" className={admin
         ? 'mt-4 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-700'
         : 'text-red-700'}>{error}</p>}
@@ -172,8 +169,6 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
               Payment window ends {new Date(order.expiresAt).toLocaleString('en-IN')}. Refresh orders to check the latest status.
             </p>}
             <div id={`order-details-${order.id}`} hidden={admin && !expanded.has(order.id)}>
-            {admin && order.status === 'paid' && onInvoice && <button type="button" className="mt-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold"
-              onClick={() => onInvoice(order)}>Create invoice for {order.reference}</button>}
             {admin && order.status === 'paid' && <dl className="mt-3 space-y-1 break-words text-sm">
               <div><dt className="inline font-semibold">Payment gateway: </dt><dd className="inline">
                 {order.paymentProvider === 'cashfree' ? 'Cashfree'
@@ -205,6 +200,7 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
               <div className="flex justify-between"><dt>Shipping</dt><dd>{order.shipping ? formatINR(order.shipping) : 'Free'}</dd></div>
               <div className="flex justify-between font-bold"><dt>Total</dt><dd>{formatINR(order.total)}</dd></div>
             </dl>
+            {admin && order.status === 'paid' && <InvoiceManager onlineOrder={order} />}
             {order.status === 'paid' && order.fulfilment && <div className="mt-3 break-words text-sm">
               <OrderDeliveryEstimate fulfilment={order.fulfilment} />
               {order.fulfilment.courierName && <p>Courier: {order.fulfilment.courierName}</p>}
@@ -255,8 +251,11 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
     </section>
     {admin && <>
       <section aria-label="Courier shipping" className="mb-8 rounded-2xl border border-mustard/40 bg-white p-5 shadow-sm">
-        <h2 className="font-heading text-2xl font-bold text-cocoa">Courier shipping</h2>
-        <p className="mt-1 text-sm text-cocoa/65">Compare rates and book prepaid shipments, or manage saved standalone shipments.</p>
+        <OrdersPanelHeader title="Courier shipping"
+          description="Compare rates, book prepaid shipments and manage standalone shipments."
+          expanded={shippingExpanded} controls="courier-shipping-content"
+          onToggle={() => setShippingExpanded(current => !current)} />
+        <div id="courier-shipping-content" hidden={!shippingExpanded}>
         <div className="mt-3"><SampleShippingRates
           onBook={(provider,quote,details) => {
             setStandaloneSelection({ provider,courierId: quote.id,mode: quote.mode,courierName: quote.name,details });
@@ -265,6 +264,7 @@ export default function CustomerOrders({ loadOrders = fetchCustomerOrders, admin
           onBookOrder={(provider,quote) => { setBookingOrderId(''); setBookingChoice({ provider,quote }); }} /></div>
         <button type="button" className="mt-3 min-h-11 rounded-full border border-cocoa/25 px-4 py-2 text-sm font-semibold"
           onClick={() => { setStandaloneSelection(undefined); setStandaloneOpen(true); }}>Manage standalone prepaid shipments</button>
+        </div>
       </section>
       {bookingChoice && <AdminDialog title={`Book ${bookingChoice.quote.name}`} onClose={() => setBookingChoice(null)}>
         <div className="p-4">

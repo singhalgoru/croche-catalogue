@@ -31,7 +31,47 @@ test('artisan explicitly accepts a work assignment without accepting on link ope
   expect(await page.evaluate(() => ({ ga: typeof window.gtag, meta: typeof window.fbq })))
     .toEqual({ ga: 'undefined', meta: 'undefined' });
 });
-test('admin previews an assignment and completes accepted work', async ({ page }) => {
+test('artisan reports work progress and challenges privately with retry-safe submission', async ({ page }, testInfo) => {
+  await installMockSupabase(page);
+  const submissions: { request_id: string; token: string; details: unknown }[] = [];
+  await page.route('**/rest/v1/rpc/read_artisan_work_progress', route =>
+    route.fulfill({ json: { assignmentId: '00000000-0000-4000-8000-000000000001', recipientName: 'Sample Maker',
+      subject: 'Crochet flowers', deliveryDate: '2099-12-01', completedAt: null,
+      items: [{ name: 'Custom flower', quantity: 5 }], latestUpdate: null } }));
+  await page.route('**/rest/v1/rpc/submit_artisan_work_progress', route => {
+    const body = route.request().postDataJSON();
+    submissions.push(body);
+    return submissions.length === 1
+      ? route.fulfill({ status: 503, json: { message: 'Temporary connection failure' } })
+      : route.fulfill({ json: body.request_id });
+  });
+  await page.goto(`./artisans/#progress=${token}`);
+  const quantity = page.getByLabel('Custom flower - completed out of 5');
+  await quantity.fill('2');
+  await page.getByLabel('How is the work going?').selectOption('help_needed');
+  await page.getByLabel('Expected completion date (optional)').fill('2099-12-02');
+  await page.getByLabel('Comments, challenges or materials needed').fill('Need more blue yarn to finish.');
+  expect(new URL(page.url()).hash).toBe(`#progress=${token}`);
+  const send = page.getByRole('button', { name: 'Send progress update' });
+  expect(await send.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  expect(await quantity.evaluate(element => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+  await send.click();
+  await expect(page.getByRole('alert')).toHaveText('Temporary connection failure');
+  await expect(quantity).toBeDisabled();
+  await page.getByRole('button', { name: 'Retry same update' }).click();
+  await expect(page.getByText('Update saved.', { exact: false })).toBeVisible();
+  expect(submissions).toHaveLength(2);
+  expect(submissions[0]).toEqual(submissions[1]);
+  expect(submissions[0]).toMatchObject({ token, details: {
+    completedQuantities: [2], status: 'help_needed', expectedDate: '2099-12-02', comment: 'Need more blue yarn to finish.',
+  } });
+  await expect(page.getByText(/does not close the assignment/)).toBeVisible();
+  expect(await page.evaluate(() => ({ ga: typeof window.gtag, meta: typeof window.fbq })))
+    .toEqual({ ga: 'undefined', meta: 'undefined' });
+  await page.screenshot({ path: testInfo.outputPath('artisan-progress.png'), fullPage: true });
+});
+test('admin previews an assignment and completes accepted work', async ({ page }, testInfo) => {
   await installMockSupabase(page);
   const application = { id: '00000000-0000-4000-8000-000000000001',
     details: { fullName: 'Sample Maker', mobile: '9876543210', city: 'Gurugram', state: 'Haryana', pin: '122001',
@@ -80,6 +120,7 @@ test('admin previews an assignment and completes accepted work', async ({ page }
   await expect(overview.getByText('30', { exact: true })).toBeVisible();
   await expect(overview.getByText('7', { exact: true })).toBeVisible();
   await expect(page.getByLabel('Work summary for Sample Maker')).toContainText('Assigned: 0 · Completed: 0 · In progress: 0');
+  await expect(page.getByLabel('Work summary for Sample Maker')).toContainText('No work in progress');
   const badgeColors = await Promise.all(['New', 'Trial', 'Approved', 'Declined'].map(async status =>
     page.getByLabel(`Current status: ${status}`).evaluate(badge => getComputedStyle(badge).backgroundColor)));
   expect(new Set(badgeColors).size).toBe(4);
@@ -124,11 +165,18 @@ test('admin previews an assignment and completes accepted work', async ({ page }
   await expect(modal.frameLocator('iframe[title="Assignment email preview"]').locator('p').filter({ hasText: 'Balance after work completion' })).toContainText('INR 225.00');
   await modal.getByRole('button', { name: 'Send assignment email' }).click();
   await expect(modal.getByText('Work in progress')).toBeVisible();
+  await modal.getByRole('button', { name: 'Close Assign work - Sample Maker' }).click();
+  const workSummary = page.getByLabel('Work summary for Sample Maker');
+  await expect(workSummary).toContainText('Work in progress · 1 active assignment');
+  await expect(workSummary).toContainText('Next due: 1 Dec 2099');
+  await workSummary.locator('..').screenshot({ path: testInfo.outputPath('artisan-active-work.png') });
+  await page.getByRole('button', { name: 'Assign Work' }).click();
   await modal.getByRole('button', { name: 'Mark work complete' }).click();
   await modal.getByRole('button', { name: 'Confirm completion' }).click();
   await expect(modal.getByText('Completed', { exact: true })).toBeVisible();
   await modal.getByRole('button', { name: 'Close Assign work - Sample Maker' }).click();
   await expect(page.getByLabel('Work summary for Sample Maker')).toContainText('Assigned: 1 · Completed: 1 · In progress: 0');
+  await expect(page.getByLabel('Work summary for Sample Maker')).toContainText('No work in progress');
 });
 test('artisan privately submits payment details before Trial',async ({ page }) => {
   await installMockSupabase(page);

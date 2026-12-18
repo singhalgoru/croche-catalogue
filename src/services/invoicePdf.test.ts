@@ -30,10 +30,17 @@ describe('invoice documents', () => {
     expect(finalPdf).toContain('Balance remaining: ₹105.25');
     expect(finalPdf).toContain('No GST has been charged');
   });
-  it('renders the invoice definition as a PDF', async () => {
+  it.each([
+    ['advance', 'receipt'],
+    ['final', 'invoice'],
+  ] as const)('renders a computer-generated %s PDF without a signature block', async (kind, label) => {
     const [pdfModule, fonts] = await Promise.all([import('pdfmake/build/pdfmake'), import('pdfmake/build/vfs_fonts')]);
     pdfModule.default.addVirtualFileSystem(fonts.default);
-    const blob = await pdfModule.default.createPdf(invoiceDefinition(receipt, order, [receipt])).getBlob();
+    const definition = invoiceDefinition({ ...receipt, kind }, order, [receipt]);
+    const content = JSON.stringify(definition);
+    expect(content).toContain(`This is a computer-generated ${label} and does not require a signature.`);
+    expect(content).not.toContain('Authorized Signatory');
+    const blob = await pdfModule.default.createPdf(definition).getBlob();
     expect(blob.type).toBe('application/pdf');
     expect(blob.size).toBeGreaterThan(1000);
   });

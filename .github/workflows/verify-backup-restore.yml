@@ -28,6 +28,10 @@ on:
         description: Test the invoice migration and permissions on the restored database
         type: boolean
         default: false
+      test_artisan_work_progress:
+        description: Test artisan reminders, progress links and permissions on the restored database
+        type: boolean
+        default: false
       migration_only:
         description: Skip production comparisons and media checks for an isolated migration test
         type: boolean
@@ -165,6 +169,27 @@ jobs:
               exit 1
             }
           echo "Invoice migration and behavior/permission tests passed on the disposable database."
+
+      - name: Test artisan work progress migration and reminders
+        if: ${{ inputs.test_artisan_work_progress == true }}
+        run: |
+          set -euo pipefail
+          if [ "$(psql "$RESTORED_DB" -X -Atq -c "select to_regclass('public.artisan_work_progress') is not null")" != "t" ]; then
+            psql "$RESTORED_DB" -X -q -1 -v ON_ERROR_STOP=1 \
+              -f supabase/migrations/20261218120000_artisan_work_progress.sql > progress-test.log 2>&1 || {
+                echo "::error::Artisan progress migration failed on the restored database."
+                grep -o 'ERROR: .*' progress-test.log || true
+                exit 1
+              }
+          fi
+          for test in artisan_work_assignments artisan_work_progress; do
+            psql "$RESTORED_DB" -X -q -v ON_ERROR_STOP=1 -f "supabase/tests/${test}.sql" > progress-test.log 2>&1 || {
+              echo "::error::Artisan assignment/progress behavior or permission tests failed."
+              grep -o 'ERROR: .*' progress-test.log || true
+              exit 1
+            }
+          done
+          echo "Artisan work migration, reminders, progress and permission tests passed on the disposable database."
 
       - name: Compare with production
         if: ${{ inputs.migration_only != true }}

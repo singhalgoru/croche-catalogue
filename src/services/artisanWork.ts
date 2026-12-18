@@ -1,5 +1,20 @@
 import { loadSupabase } from '../lib/supabaseConfig';
 import { isWorkOffer, type WorkOffer } from '../../supabase/functions/_shared/artisanWorkEmail';
+import { isWorkProgressUpdate, progressMatchesItems, type WorkProgressDetails, type WorkProgressUpdate } from '../../supabase/functions/_shared/artisanWorkProgressEmail';
+
+export interface WorkProgressHistory {
+  updates: (WorkProgressUpdate & { notificationSentAt: string | null; notificationError: string | null; notificationAttempts: number })[];
+  reminders: { date: string; sentAt: string | null; error: string | null; attempts: number }[];
+}
+export interface WorkProgressAssignment {
+  assignmentId: string;
+  recipientName: string;
+  subject: string;
+  deliveryDate: string;
+  completedAt: string | null;
+  items: { name: string; quantity: number }[];
+  latestUpdate: WorkProgressUpdate | null;
+}
 
 export interface WorkDraftItem {
   productId: string | null;
@@ -32,10 +47,19 @@ export interface WorkAssignment {
   confirmationSentAt: string | null;
   confirmationError: string | null;
   confirmationAttempts: number | null;
+  progress?: WorkProgressHistory;
 }
 const record = (value: unknown): value is Record<string, unknown> =>
   value !== null && typeof value === 'object' && !Array.isArray(value);
 const nullableString = (value: unknown): value is string | null => value === null || typeof value === 'string';
+function isProgressHistory(value: unknown): value is WorkProgressHistory {
+  return record(value) && Array.isArray(value.updates) && value.updates.every((update: unknown) =>
+    record(update) && isWorkProgressUpdate(update) && nullableString(update.notificationSentAt)
+    && nullableString(update.notificationError) && typeof update.notificationAttempts === 'number')
+    && Array.isArray(value.reminders) && value.reminders.every((reminder: unknown) => record(reminder)
+      && typeof reminder.date === 'string' && nullableString(reminder.sentAt) && nullableString(reminder.error)
+      && typeof reminder.attempts === 'number');
+}
 async function rpc(name: string, args: Record<string, unknown>): Promise<unknown> {
   const db = await loadSupabase();
   if (!db) throw new Error('Work assignments require an online connection.');
@@ -56,7 +80,8 @@ export async function listWorkAssignments(artisanId: string): Promise<WorkAssign
     && [item.acceptedAt, item.completedAt, item.offerSentAt, item.offerError,
       item.confirmationSentAt, item.confirmationError].every(nullableString)
     && typeof item.offerAttempts === 'number'
-    && (item.confirmationAttempts === null || typeof item.confirmationAttempts === 'number'))) {
+    && (item.confirmationAttempts === null || typeof item.confirmationAttempts === 'number')
+    && (item.progress === undefined || isProgressHistory(item.progress)))) {
     throw new Error('Invalid assignment history response.');
   }
   return data;
@@ -72,4 +97,24 @@ export async function readWorkAssignment(token: string): Promise<{ offer: WorkOf
 }
 export async function acceptWorkAssignment(token: string): Promise<void> {
   if (await rpc('accept_artisan_work_assignment', { token }) !== true) throw new Error('Acceptance could not be confirmed. Retry this same link.');
+}
+export async function readWorkProgress(token: string): Promise<WorkProgressAssignment> {
+  const data = await rpc('read_artisan_work_progress', { token });
+  if (!record(data) || typeof data.assignmentId !== 'string' || typeof data.recipientName !== 'string'
+    || typeof data.subject !== 'string' || typeof data.deliveryDate !== 'string' || !nullableString(data.completedAt)
+    || !Array.isArray(data.items) || data.items.length === 0 || data.items.length > 10
+    || !data.items.every((item: unknown): item is WorkProgressAssignment['items'][number] => record(item) && typeof item.name === 'string'
+      && typeof item.quantity === 'number' && Number.isInteger(item.quantity) && item.quantity > 0)) {
+    throw new Error('Invalid work progress response.');
+  }
+  const items = data.items;
+  if (data.latestUpdate !== null && (!isWorkProgressUpdate(data.latestUpdate)
+    || !progressMatchesItems(data.latestUpdate.details, items))) throw new Error('Invalid saved work progress response.');
+  return { assignmentId: data.assignmentId, recipientName: data.recipientName, subject: data.subject,
+    deliveryDate: data.deliveryDate, completedAt: data.completedAt, items, latestUpdate: data.latestUpdate };
+}
+export async function submitWorkProgress(token: string, id: string, details: WorkProgressDetails): Promise<void> {
+  if (await rpc('submit_artisan_work_progress', { token, request_id: id, details }) !== id) {
+    throw new Error('Progress receipt could not be confirmed. Retry this same update.');
+  }
 }

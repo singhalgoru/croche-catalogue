@@ -9,6 +9,8 @@ on:
         options:
           - shared-product-order
           - admin-invoices
+          - artisan-work-progress
+          - artisan-work-reminders-enable
         default: shared-product-order
 
 permissions:
@@ -34,7 +36,7 @@ jobs:
           sudo apt-get install -y postgresql-client-17
 
       - name: Apply migration
-        if: ${{ inputs.migration != 'admin-invoices' }}
+        if: ${{ inputs.migration == 'shared-product-order' }}
         env:
           SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
         run: |
@@ -72,3 +74,38 @@ jobs:
           notify pgrst, 'reload schema';
           SQL
           echo "Invoice migration committed; schema and privileges verified."
+
+      - name: Apply and verify artisan progress migration atomically
+        if: ${{ inputs.migration == 'artisan-work-progress' }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          /usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" \
+            -X -q -1 -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261218120000_artisan_work_progress.sql \
+            -f supabase/tests/artisan_work_progress_schema.sql > progress-migration.log 2>&1 || {
+              echo "::error::Artisan progress migration or schema checks failed; transaction rolled back."
+              grep -o 'ERROR: .*' progress-migration.log || true
+              exit 1
+            }
+          echo "Artisan progress migration committed; permissions verified. Reminders remain disabled until release activation."
+
+      - name: Enable reminders and queue today's first reminders for existing work
+        if: ${{ inputs.migration == 'artisan-work-reminders-enable' }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          /usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" \
+            -X -q -1 -v ON_ERROR_STOP=1 -f supabase/tests/artisan_work_progress_schema.sql -f - <<'SQL'
+          select cron.alter_job(job_id:=jobid,active:=true) from cron.job where jobname='artisan-work-progress-reminders';
+          select public.queue_artisan_work_reminders(true) as initial_reminders_queued;
+          select public.dispatch_artisan_application_emails();
+          do $$ begin
+            if not exists(select 1 from cron.job where jobname='artisan-work-progress-reminders' and active) then
+              raise exception 'Artisan reminders are not active.';
+            end if;
+          end $$;
+          SQL
+          echo "Reminders enabled; first reminders queued once for accepted, unfinished work with an unchanged approved contact."

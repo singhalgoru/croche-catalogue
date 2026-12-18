@@ -103,3 +103,23 @@ it('requires confirmation to complete accepted work, including for no-longer-app
   await waitFor(() => expect(complete).toHaveBeenCalledWith('work'));
   expect(await screen.findByText('Assignment marked completed.')).toBeTruthy();
 });
+it('shows reported challenges, cumulative quantities and honest admin/reminder email status', async () => {
+  list.mockResolvedValue([{ id: 'work', offer: { recipientName: 'Maker',
+    items: [{ name: 'Headband', quantity: 2, rateWithYarn: 100, rateWithoutYarn: 75, patternFilename: null }],
+    message: 'Please make it.', deliveryDate: '2099-12-01', courierCap: 120 },
+  expiresAt: '2099-12-01', acceptedAt: '2026-12-01', completedAt: null, offerSentAt: '2026-12-01',
+  offerError: null, offerAttempts: 1, confirmationSentAt: '2026-12-01', confirmationError: null, confirmationAttempts: 1,
+  progress: { reminders: [{ date: '2026-12-18', sentAt: null, error: 'Provider unavailable', attempts: 2 }],
+    updates: [{ id: 'update', createdAt: '2026-12-18T04:00:00Z',
+      details: { completedQuantities: [1], status: 'help_needed', expectedDate: '2099-12-02', comment: 'Need blue yarn.' },
+      notificationSentAt: null, notificationError: null, notificationAttempts: 0 }] } }]);
+  render(<ArtisanWorkAssignments artisan={artisan} onClose={vi.fn()} />);
+  const progress = await screen.findByRole('region', { name: 'Artisan progress' });
+  expect(within(progress).getByText('Latest update: Help needed')).toBeTruthy();
+  fireEvent.click(within(progress).getByText('View progress history (1)'));
+  expect(within(progress).getByText('Headband: 1 / 2 units completed')).toBeTruthy();
+  expect(within(progress).getByText('Need blue yarn.')).toBeTruthy();
+  expect(within(progress).getByText(/Latest reminder/).textContent).toContain('queued / retrying - Provider unavailable');
+  expect(within(progress).getByText(/Admin email/).textContent).toContain('queued / retrying');
+  expect(complete).not.toHaveBeenCalled();
+});
