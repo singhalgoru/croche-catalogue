@@ -78,8 +78,8 @@ begin
   if not rejected then raise exception 'Incorrect online items with the same total were accepted.'; end if;
   perform public.create_invoice_order(online_invoice_order,online_id,online_details);
   perform public.issue_invoice(online_invoice,online_invoice_order,'final',0,'{"method":"incorrect"}');
-  if not exists(select 1 from public.invoices where id=online_invoice and payment->>'method'='razorpay'
-    and payment->>'reference'='pay_invoice_'||target) then raise exception 'Online payment details were not taken from the paid order.'; end if;
+  if not exists(select 1 from public.invoices i where i.id=online_invoice and i.payment->>'method'='razorpay'
+    and i.payment->>'reference'='pay_invoice_'||target) then raise exception 'Online payment details were not taken from the paid order.'; end if;
 end $$;
 set local role authenticated;
 do $$
