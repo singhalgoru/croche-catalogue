@@ -109,3 +109,24 @@ jobs:
           end $$;
           SQL
           echo "Reminders enabled; first reminders queued once for accepted, unfinished work with an unchanged approved contact."
+          for attempt in $(seq 1 12); do
+            summary=$(/usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" -X -Atq -v ON_ERROR_STOP=1 -c "
+              select count(*) filter (where accepted_at is not null),
+                count(*) filter (where accepted_at is null and attempts<8),
+                count(*) filter (where accepted_at is null and attempts>=8)
+              from public.artisan_work_progress_emails
+              where kind='reminder' and reminder_date=(now() at time zone 'Asia/Kolkata')::date")
+            IFS='|' read -r accepted pending stopped <<< "$summary"
+            echo "Today's reminders: provider accepted=$accepted; pending=$pending; stopped=$stopped."
+            if [ "$stopped" -gt 0 ]; then
+              echo "::error::Some reminders stopped. Investigate private assignment history before any resend."
+              exit 1
+            fi
+            if [ "$pending" -eq 0 ]; then
+              echo "All queued initial reminders were accepted by the email provider (not proof of inbox delivery)."
+              exit 0
+            fi
+            sleep 15
+          done
+          echo "::error::Reminders are enabled but some emails remain pending. Inspect the worker and queue; do not generate replacement jobs."
+          exit 1

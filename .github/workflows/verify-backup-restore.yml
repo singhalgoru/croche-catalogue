@@ -182,13 +182,15 @@ jobs:
                 exit 1
               }
           fi
+          failed=0
           for test in artisan_work_assignments artisan_work_progress; do
             psql "$RESTORED_DB" -X -q -v ON_ERROR_STOP=1 -f "supabase/tests/${test}.sql" > progress-test.log 2>&1 || {
-              echo "::error::Artisan assignment/progress behavior or permission tests failed."
+              echo "::error::${test} behavior or permission tests failed."
               grep -o 'ERROR: .*' progress-test.log || true
-              exit 1
+              failed=1
             }
           done
+          [ "$failed" -eq 0 ]
           echo "Artisan work migration, reminders, progress and permission tests passed on the disposable database."
 
       - name: Compare with production

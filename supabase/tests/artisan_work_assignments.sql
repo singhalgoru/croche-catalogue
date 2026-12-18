@@ -27,7 +27,12 @@ do $$ begin
     or has_function_privilege('anon','public.create_artisan_work_assignment(uuid,uuid,jsonb)','EXECUTE')
     or has_function_privilege('authenticated','public.claim_artisan_work_emails()','EXECUTE')
     or has_function_privilege('authenticated','public.create_artisan_work_assignment_base(uuid,uuid,jsonb)','EXECUTE') then
-    raise exception 'FAIL: private work data or admin functions exposed.';
+    raise exception 'FAIL: work privileges: anon assignment read=%, authenticated attachment read=%, anon create=%, authenticated claim=%, authenticated base=%',
+      has_table_privilege('anon','public.artisan_work_assignments','SELECT'),
+      has_table_privilege('authenticated','public.artisan_work_attachments','SELECT'),
+      has_function_privilege('anon','public.create_artisan_work_assignment(uuid,uuid,jsonb)','EXECUTE'),
+      has_function_privilege('authenticated','public.claim_artisan_work_emails()','EXECUTE'),
+      has_function_privilege('authenticated','public.create_artisan_work_assignment_base(uuid,uuid,jsonb)','EXECUTE');
   end if;
 end $$;
 select set_config('request.jwt.claims',jsonb_build_object('sub',admin_id,'role','authenticated','aal','aal2','session_id',session_id,
