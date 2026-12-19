@@ -36,7 +36,7 @@ export default function CustomerSummary() {
         onClick={() => { setLoading(true); setError(''); setPage(previous => ({ ...previous, refresh: previous.refresh + 1 })); }}>Refresh customers</button>
     </div>
     <p className="mt-1 text-sm text-cocoa/70">Luvia customer accounts and active signups awaiting email activation. Guest visitors are not counted.</p>
-    <p className="mt-1 text-sm text-cocoa/70">Purchases count paid orders linked to registered customers, excluding test checkouts and accounts marked as test. Excluding an account also excludes its future purchases until restored. Unpaid orders and guest purchases are not counted.</p>
+    <p className="mt-1 text-sm text-cocoa/70">Purchases count paid orders linked to registered customers, excluding test checkouts and accounts marked as test. Marked accounts are also excluded from sales totals until restored. Unpaid orders and guest purchases are not counted.</p>
     <p className="mt-2 text-xs text-cocoa/70">Temporarily disable an account when login fraud is reported. It stays disabled until an admin re-enables it; orders and account details are not deleted. Admin accounts are protected.</p>
     {message && <p role="status" className="mt-3 text-sm text-cocoa">{message}</p>}
     {selected && <form aria-label="Customer account access" className="my-4 space-y-3 rounded-xl border border-mustard/50 bg-cream p-4 text-sm text-cocoa"

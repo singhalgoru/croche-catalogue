@@ -44,7 +44,7 @@ const row = {
   created_at: '2026-10-06T10:00:00Z',
 };
 
-beforeEach(() => { from.mockReset(); rpc.mockReset().mockResolvedValue({ data: 'order',error: null }); });
+beforeEach(() => { from.mockReset(); rpc.mockReset().mockResolvedValue({ data: [],error: null }); });
 
 describe('seller sales persistence', () => {
   it.each(['create', 'update'])('persists zero GST only in the sales ledger on %s', async operation => {
@@ -103,19 +103,61 @@ describe('seller sales persistence', () => {
   });
 
   it('loads all sales pages so quarterly and yearly totals are not truncated', async () => {
+    const marked = { ...row, order: {
+      id: 'order', reference: 'LUV-1', payment_order_id: 'test-payment', packaging_cost: 0,
+      shipping_cost: 0, shipping_collected: 0, shipping_source: 'manual', items: [],
+    } };
     const query = {
       select: vi.fn(), order: vi.fn(),
-      range: vi.fn(),overrideTypes: vi.fn().mockResolvedValueOnce({ data: Array.from({ length: 500 }, () => row), error: null })
-        .mockResolvedValueOnce({ data: [row], error: null }),
+      range: vi.fn(),overrideTypes: vi.fn().mockResolvedValueOnce({ data: [marked, ...Array.from({ length: 499 }, () => row)], error: null })
+        .mockResolvedValueOnce({ data: [marked], error: null }),
     };
     query.select.mockReturnValue(query); query.order.mockReturnValue(query);
     query.range.mockReturnValue(query);
     from.mockReturnValue(query);
-    expect(await fetchSellerSales()).toHaveLength(501);
+    rpc.mockResolvedValueOnce({ data: ['test-payment'], error: null });
+    const sales = await fetchSellerSales();
+    expect(sales).toHaveLength(501);
+    expect(sales.filter(item => item.excludedFromRevenue)).toHaveLength(2);
     expect(query.range).toHaveBeenNthCalledWith(1, 0, 499);
     expect(query.range).toHaveBeenNthCalledWith(2, 500, 999);
     query.overrideTypes.mockResolvedValueOnce({ data: null, error: { message: 'network failed' } });
     await expect(fetchSellerSales()).rejects.toThrow('network failed');
+  });
+
+  it('excludes marked accounts from online sales while retaining other orders', async () => {
+    const makeOrder = (paymentOrderId: string | null) => ({
+      id: 'order', reference: 'LUV-1', payment_order_id: paymentOrderId, packaging_cost: 0,
+      shipping_cost: 0, shipping_collected: 0, shipping_source: 'manual', items: [],
+    });
+    const query = {
+      select: vi.fn(), order: vi.fn(), range: vi.fn(),
+      overrideTypes: vi.fn().mockResolvedValue({ data: [
+        { ...row, id: 'test', order: makeOrder('test-payment') },
+        { ...row, id: 'normal', order: makeOrder('normal-payment') },
+        { ...row, id: 'manual', order: makeOrder(null) },
+      ], error: null }),
+    };
+    query.select.mockReturnValue(query); query.order.mockReturnValue(query); query.range.mockReturnValue(query);
+    from.mockReturnValue(query);
+    rpc.mockResolvedValueOnce({ data: ['test-payment'], error: null });
+    expect((await fetchSellerSales()).map(item => [item.id, Boolean(item.excludedFromRevenue)]))
+      .toEqual([['test', true], ['normal', false], ['manual', false]]);
+    expect(rpc).toHaveBeenCalledWith('get_test_account_sales_order_ids');
+    expect((await fetchSellerSales()).every(item => !item.excludedFromRevenue)).toBe(true);
+  });
+
+  it('fails explicitly when test account exclusions cannot be checked', async () => {
+    const query = { select: vi.fn(), order: vi.fn(), range: vi.fn(),
+      overrideTypes: vi.fn().mockResolvedValue({ data: [row], error: null }) };
+    query.select.mockReturnValue(query); query.order.mockReturnValue(query); query.range.mockReturnValue(query);
+    from.mockReturnValue(query);
+    rpc.mockResolvedValueOnce({ data: null, error: { message: 'unavailable' } })
+      .mockResolvedValueOnce({ data: null, error: null })
+      .mockResolvedValueOnce({ data: [null], error: null });
+    await expect(fetchSellerSales()).rejects.toThrow('Unable to check test account sales: unavailable');
+    await expect(fetchSellerSales()).rejects.toThrow('Unable to check test account sales: invalid response');
+    await expect(fetchSellerSales()).rejects.toThrow('Unable to check test account sales: invalid response');
   });
 
   it('inserts a validated sale snapshot', async () => {

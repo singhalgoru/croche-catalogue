@@ -15,6 +15,7 @@ export interface SellerOrder {
 
 export interface SellerSale {
   order?: SellerOrder;
+  excludedFromRevenue?: boolean;
   id: string;
   productId: string | null;
   productName: string;
@@ -40,7 +41,7 @@ export interface SellerSale {
   createdAt: string;
 }
 
-export type SellerSaleInput = Omit<SellerSale, 'id' | 'createdAt' | 'order'>;
+export type SellerSaleInput = Omit<SellerSale, 'id' | 'createdAt' | 'order' | 'excludedFromRevenue'>;
 
 interface SellerSaleRow {
   order?: {
@@ -206,8 +207,17 @@ export async function fetchSellerSales(): Promise<SellerSale[]> {
     if (!data) throw new Error('Unable to load sales: missing response.');
     const rows = data;
     sales.push(...rows.map(mapSale));
-    if (rows.length < 500) return sales;
+    if (rows.length < 500) break;
   }
+  const { data: excludedOrders, error: exclusionError } = await client.rpc('get_test_account_sales_order_ids');
+  if (exclusionError) throw new Error(`Unable to check test account sales: ${exclusionError.message}`);
+  if (!Array.isArray(excludedOrders) || !excludedOrders.every(id => typeof id === 'string')) {
+    throw new Error('Unable to check test account sales: invalid response.');
+  }
+  const excluded = new Set(excludedOrders);
+  return sales.map(sale => sale.order?.paymentOrderId && excluded.has(sale.order.paymentOrderId)
+    ? { ...sale, excludedFromRevenue: true }
+    : sale);
 }
 
 export async function createSellerSale(sale: SellerSaleInput): Promise<SellerSale> {

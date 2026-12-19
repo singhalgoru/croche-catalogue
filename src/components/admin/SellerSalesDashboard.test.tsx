@@ -113,6 +113,27 @@ afterEach(() => {
 });
 
 describe('SellerSalesDashboard', () => {
+  it('excludes marked sales from totals while retaining their ledger entries', async () => {
+    vi.mocked(fetchSellerSales).mockResolvedValue([
+      { ...sale, saleDate: localDate(), unitPrice: 250 },
+      { ...sale, id: 'test-sale', saleDate: localDate(), unitPrice: 1000, excludedFromRevenue: true },
+    ]);
+    render(<SellerSalesDashboard refreshKey={0} />);
+    await screen.findByTestId('sale-record-test-sale');
+    expect(screen.getByText('Sales revenue').parentElement?.textContent).toContain('₹250');
+    expect(screen.getByText('Test account sale — excluded from sales totals.')).toBeTruthy();
+  });
+
+  it('does not show stale totals if refreshing sales fails', async () => {
+    vi.mocked(fetchSellerSales).mockResolvedValueOnce([{ ...sale, saleDate: localDate() }])
+      .mockRejectedValueOnce(new Error('Unable to check test account sales'));
+    render(<SellerSalesDashboard refreshKey={0} />);
+    await screen.findByTestId('sale-record-sale-1');
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh' }));
+    await screen.findByText('Unable to check test account sales');
+    expect(screen.getByText('Sales revenue').parentElement?.textContent).not.toContain('₹250');
+  });
+
   it.each([
     [undefined, undefined, undefined, '₹1,550', '44.3%', '₹1,950'],
     [0, 0, 0, '₹1,550', '44.3%', '₹1,950'],
@@ -325,6 +346,7 @@ describe('SellerSalesDashboard', () => {
     vi.mocked(fetchSellerSales).mockResolvedValue([
       { ...sale, saleDate: '2025-03-31', unitPrice: 100, gstPercent: 0 },
       { ...sale, id: 'second', saleDate: '2025-04-01', unitPrice: 200, gstPercent: 0 },
+      { ...sale, id: 'test', saleDate: '2025-04-01', unitPrice: 1000, excludedFromRevenue: true },
     ]);
     render(<SalesSnapshotWorkspace refreshKey={1} />);
     await waitFor(() => expect(screen.getByRole('button', { name: 'Refresh snapshots' })).toHaveProperty('disabled', false));

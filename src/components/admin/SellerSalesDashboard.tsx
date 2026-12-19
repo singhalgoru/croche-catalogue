@@ -236,7 +236,8 @@ export default function SellerSalesDashboard({ refreshKey, onSalesChanged }: Pro
     form.scrollIntoView?.({ behavior: 'smooth', block: editingId ? 'nearest' : 'start' });
     form.querySelector<HTMLElement>('select, input')?.focus({ preventScroll: true });
   }, [editingId, recordSaleRequest]);
-  const summary = useMemo(() => summarizeSellerSales(monthSales), [monthSales]);
+  const revenueSales = useMemo(() => monthSales.filter(sale => !sale.excludedFromRevenue), [monthSales]);
+  const summary = useMemo(() => summarizeSellerSales(revenueSales), [revenueSales]);
   const orderGroups = useMemo(() => {
     const groups = new Map<string,SellerSale[]>();
     for (const sale of monthSales) {
@@ -256,9 +257,9 @@ export default function SellerSalesDashboard({ refreshKey, onSalesChanged }: Pro
   const salesByChannel = useMemo(
     () => SALE_CHANNELS.map((channel) => ({
       channel,
-      count: monthSales.filter((sale) => sale.channel === channel).length,
+      count: revenueSales.filter((sale) => sale.channel === channel).length,
     })),
-    [monthSales],
+    [revenueSales],
   );
 
   const updateDraft = (patch: Partial<SaleDraft>) =>
@@ -343,6 +344,7 @@ export default function SellerSalesDashboard({ refreshKey, onSalesChanged }: Pro
       onSalesChanged?.();
       try { setSales(await fetchSellerSales()); }
       catch (refreshError) {
+        setFinancialsLoaded(false);
         throw new Error(`Sale saved, but refresh failed. Do not record it again; refresh the dashboard. ${refreshError instanceof Error ? refreshError.message : ''}`);
       }
       setMessage(editingId ? 'Sale updated.' : 'Sale recorded.');
@@ -791,14 +793,14 @@ export default function SellerSalesDashboard({ refreshKey, onSalesChanged }: Pro
         ].map(([label, value, description]) => (
           <article key={label} className="rounded-xl bg-cream/70 p-3">
             {label === 'Profit margin' ? (
-              <MarginLabel margin={summary.marginAfterAllocations} className="block">
+              <MarginLabel margin={financialsLoaded ? summary.marginAfterAllocations : null} className="block">
                 <span className="block text-xs font-semibold">{label}</span>
-                <span className="mt-1 block font-heading text-xl font-bold">{value}</span>
+                <span className="mt-1 block font-heading text-xl font-bold">{financialsLoaded ? value : '—'}</span>
               </MarginLabel>
             ) : (
               <>
             <p className="text-xs font-semibold text-cocoa/60">{label}</p>
-            <p className="mt-1 font-heading text-xl font-bold text-cocoa">{value}</p>
+            <p className="mt-1 font-heading text-xl font-bold text-cocoa">{financialsLoaded ? value : '—'}</p>
               </>
             )}
             <p className="mt-1 text-xs text-cocoa/55">{description}</p>
@@ -806,8 +808,8 @@ export default function SellerSalesDashboard({ refreshKey, onSalesChanged }: Pro
         ))}
       </div>
       <div className="mt-3 rounded-xl bg-cream/70 p-3 text-sm text-cocoa">
-        <p>Planning allocations: marketing {formatINR(summary.marketingAllocation)} · returns / damage {formatINR(summary.returnsAllocation)} · overhead {formatINR(summary.overheadAllocation)}</p>
-        <p className="mt-1">Profit before allocations: {formatINR(summary.profit)} · {formatMargin(summary.marginPercent)}</p>
+        <p>Planning allocations: marketing {financialsLoaded ? formatINR(summary.marketingAllocation) : '—'} · returns / damage {financialsLoaded ? formatINR(summary.returnsAllocation) : '—'} · overhead {financialsLoaded ? formatINR(summary.overheadAllocation) : '—'}</p>
+        <p className="mt-1">Profit before allocations: {financialsLoaded ? formatINR(summary.profit) : '—'} · {financialsLoaded ? formatMargin(summary.marginPercent) : '—'}</p>
         <p className="mt-1 text-xs text-cocoa/65">Planning view before actual business expenses. The actual-expense view below does not deduct these reserves again.</p>
       </div>
       <div className="mt-3 grid gap-3 sm:grid-cols-3">
@@ -843,7 +845,7 @@ export default function SellerSalesDashboard({ refreshKey, onSalesChanged }: Pro
       <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-xs text-cocoa/65">
         <span className="font-semibold">Sales by channel:</span>
         {salesByChannel.map(({ channel, count }) => (
-          <span key={channel}>{channelLabel(channel)}: {count}</span>
+          <span key={channel}>{channelLabel(channel)}: {financialsLoaded ? count : '—'}</span>
         ))}
       </div>
 
@@ -871,6 +873,7 @@ export default function SellerSalesDashboard({ refreshKey, onSalesChanged }: Pro
       ) : (
         <div className="mt-3 space-y-3">
           {orderGroups.map(group => <section key={group[0].order?.id ?? group[0].id} className="space-y-3 rounded-xl border border-mustard/30 p-2">
+            {group[0].excludedFromRevenue && <p className="text-sm text-cocoa/70">Test account sale — excluded from sales totals.</p>}
             {group[0].order && <SellerOrderSummary key={JSON.stringify(group[0].order)} sales={group} onChanged={async () => {
               if (!await loadDashboard()) throw new Error('Order saved, but refresh failed. Refresh the dashboard to check saved totals.');
               onSalesChanged?.();

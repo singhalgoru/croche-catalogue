@@ -20,7 +20,7 @@ export default function SalesSnapshotWorkspace({ refreshKey }: { refreshKey: num
       const [loadedSales, loadedExpenses] = await Promise.all([
         fetchSellerSales(), fetchBusinessExpenses(),
       ]);
-      setSales(loadedSales);
+      setSales(loadedSales.filter(sale => !sale.excludedFromRevenue));
       setExpenses(loadedExpenses);
       setAvailable(true);
     } catch (failure) {
