@@ -100,7 +100,7 @@ it('does not settle a pending or mismatched provider transaction', async () => {
   expect(mocks.adminRpc).not.toHaveBeenCalled();
 });
 
-it('permits a replacement only after matching cart and provider-confirmed cancellation', async () => {
+it.each(['userCancelled', 'bounced', 'BOUNCED'])('permits replacement for %s with a matching cart', async status => {
   environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
   mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
     ? { data: { requestKey: previousId, provider: 'easebuzz', cartMatches: true }, error: null }
@@ -115,7 +115,7 @@ it('permits a replacement only after matching cart and provider-confirmed cancel
     if (name === 'claim_easebuzz_live_checkout') return { data: { ...order, easebuzz_txnid: txnid }, error: null };
     return { data: null, error: null };
   });
-  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  mocks.status.mockResolvedValue({ status, easebuzzId: 'EASE123', amount: 550.25, success: false });
   expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(200);
   expect(mocks.adminRpc).toHaveBeenCalledWith('replace_cancelled_easebuzz_checkout', {
     target_cart_id: id, owner_id: id, previous_request_id: previousId, request_id: id, expected_txnid: txnid,
@@ -123,7 +123,7 @@ it('permits a replacement only after matching cart and provider-confirmed cancel
   expect(mocks.create).toHaveBeenCalledOnce();
 });
 
-it.each(['pending', 'success', 'failure', 'dropped'])('blocks replacement for provider status %s', async status => {
+it.each(['preInitiated', 'initiated', 'pending', 'success', 'failure', 'dropped', 'unknown'])('blocks replacement for provider status %s', async status => {
   environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
   mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
     ? { data: { requestKey: previousId, provider: 'easebuzz', cartMatches: true }, error: null }
@@ -136,25 +136,25 @@ it.each(['pending', 'success', 'failure', 'dropped'])('blocks replacement for pr
   expect(mocks.adminRpc).not.toHaveBeenCalled();
 });
 
-it('does not expose cancellation retry when the feature gate is off', async () => {
+it.each(['userCancelled', 'bounced'])('does not expose %s retry when the feature gate is off', async status => {
   order.status = 'link_created';
   order.easebuzz_txnid = txnid;
-  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  mocks.status.mockResolvedValue({ status, easebuzzId: 'EASE123', amount: 550.25, success: false });
   const result = await (await handle(request('status'))).json();
   expect(result.resumable).toBe(false);
   expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(503);
   expect(mocks.create).not.toHaveBeenCalled();
 });
 
-it('reports a resumable cancellation only while the order is open and the retry gate is enabled', async () => {
+it.each(['userCancelled', 'bounced'])('reports %s resumable only while the order is open and the retry gate is enabled', async status => {
   environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
   order.status = 'link_created';
   order.easebuzz_txnid = txnid;
-  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  mocks.status.mockResolvedValue({ status, easebuzzId: 'EASE123', amount: 550.25, success: false });
   expect((await (await handle(request('status'))).json()).resumable).toBe(true);
-  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: true });
+  mocks.status.mockResolvedValue({ status, easebuzzId: null, amount: 550.25, success: true });
   expect((await (await handle(request('status'))).json()).resumable).toBe(false);
-  mocks.status.mockResolvedValue({ status: 'userCancelled', easebuzzId: null, amount: 550.25, success: false });
+  mocks.status.mockResolvedValue({ status, easebuzzId: null, amount: 550.25, success: false });
   order.expires_at = 'invalid';
   expect((await (await handle(request('status'))).json()).resumable).toBe(false);
 });
@@ -166,5 +166,34 @@ it('blocks replacement when the recovered cart does not match', async () => {
     : { data: true, error: null });
   expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(409);
   expect(mocks.status).not.toHaveBeenCalled();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('rechecks a bounced transaction before creating its replacement', async () => {
+  environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
+  mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
+    ? { data: { requestKey: previousId, provider: 'easebuzz', cartMatches: true }, error: null }
+    : { data: true, error: null });
+  order.status = 'link_created';
+  order.easebuzz_txnid = txnid;
+  mocks.status.mockResolvedValueOnce({ status: 'bounced', easebuzzId: null, amount: 550.25, success: false })
+    .mockResolvedValueOnce({ status: 'pending', easebuzzId: null, amount: 550.25, success: false });
+  expect((await (await handle(request('status'))).json()).resumable).toBe(true);
+  expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(409);
+  expect(mocks.adminRpc).not.toHaveBeenCalled();
+  expect(mocks.create).not.toHaveBeenCalled();
+});
+
+it('blocks a bounced replacement when the provider amount does not match', async () => {
+  environment.EASEBUZZ_LIVE_RETRY_ENABLED = 'true';
+  mocks.clientRpc.mockImplementation(async (name: string) => name === 'get_live_checkout_recovery'
+    ? { data: { requestKey: previousId, provider: 'easebuzz', cartMatches: true }, error: null }
+    : { data: true, error: null });
+  order.status = 'link_created';
+  order.easebuzz_txnid = txnid;
+  mocks.status.mockResolvedValue({ status: 'bounced', easebuzzId: null, amount: 1, success: false });
+  expect((await handle(request('status'))).status).toBe(503);
+  expect((await handle(request('create', { previousRequestKey: previousId }))).status).toBe(409);
+  expect(mocks.adminRpc).not.toHaveBeenCalled();
   expect(mocks.create).not.toHaveBeenCalled();
 });

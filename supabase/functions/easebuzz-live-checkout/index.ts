@@ -3,6 +3,10 @@ import { cors, json, uuid } from '../_shared/razorpay.ts';
 import { initiateEasebuzzPayment, retrieveEasebuzzTransaction } from '../_shared/easebuzz.ts';
 import { easebuzzAmountMatches } from '../_shared/easebuzzNotification.ts';
 
+function permitsReplacement(provider: { status: string; success: boolean }): boolean {
+  return !provider.success && ['usercancelled', 'bounced'].includes(provider.status.toLowerCase());
+}
+
 Deno.serve(async request => {
   if (request.method === 'OPTIONS') return new Response('ok', { headers: cors });
   if (request.method !== 'POST') return json({ error: 'Method not allowed.' }, 405);
@@ -55,7 +59,7 @@ Deno.serve(async request => {
           return json({ error: 'Your earlier payment needs verification. Contact Luvia before paying again.' }, 409);
         }
         const provider = await retrieveEasebuzzTransaction(credentials, previous.easebuzz_txnid);
-        if (!easebuzzAmountMatches(provider.amount, previous.total_paise) || provider.status.toLowerCase() !== 'usercancelled' || provider.success) {
+        if (!easebuzzAmountMatches(provider.amount, previous.total_paise) || !permitsReplacement(provider)) {
           return json({ error: 'Your earlier payment needs verification. Contact Luvia before paying again.' }, 409);
         }
         ({ data: order, error } = await admin.rpc('replace_cancelled_easebuzz_checkout', {
@@ -108,7 +112,7 @@ Deno.serve(async request => {
     if (!provider.success || !provider.easebuzzId) return json({ status: order.status, reference: order.reference, testMode: false,
       resumable: Deno.env.get('EASEBUZZ_LIVE_RETRY_ENABLED') === 'true'
         && order.status === 'link_created' && Date.parse(order.expires_at) > Date.now()
-        && !provider.success && provider.status.toLowerCase() === 'usercancelled' });
+        && permitsReplacement(provider) });
     const { data: settled, error: settleError } = await admin.rpc('settle_provider_live_checkout', {
       p_order_id: order.id, p_provider: 'easebuzz', payment_id: provider.easebuzzId,
       amount_paise: order.total_paise, payment_currency: order.currency,
