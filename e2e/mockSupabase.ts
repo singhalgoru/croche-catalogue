@@ -477,6 +477,10 @@ export async function installMockSupabase(
       await json(route, { total: 0, verified: 0, pendingActivation: 0, welcomeEmailsSent: 0, totalPurchases: 0, customers: [] });
       return;
     }
+    if (pathname === '/rest/v1/rpc/get_test_account_sales_order_ids') {
+      await json(route, []);
+      return;
+    }
 
     if (pathname === '/rest/v1/rpc/save_customer_address') {
       const body = getRequestBody<{ address_id: string | null; address: Record<string, unknown>; make_default: boolean }>(route);
