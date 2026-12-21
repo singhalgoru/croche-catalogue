@@ -34,6 +34,7 @@ import RichTextContent from './RichTextContent';
 import { richTextToPlainText } from '../utils/richText';
 import { getProductFaq } from '../utils/productFaq';
 import { productOrderingBullets } from '../utils/productDisclosureBullets';
+import { FLAT_SHIPPING_CHARGE, FREE_SHIPPING_THRESHOLD } from '../utils/cartMessage';
 import storeContent from '../content/storeContent.json';
 
 interface Props {
@@ -760,9 +761,14 @@ export default function ProductModal({
                 {formatINR(displayedPrice)}
                 <ProductDiscount product={product} variant={selectedVariant} />
               </p>
-              <p className="mt-2 text-xs">Shipping calculated at checkout</p>
+              <p className="mt-2 text-xs">
+                {isPage
+                  ? `Free shipping at ${formatINR(FREE_SHIPPING_THRESHOLD)}+ after coupon discounts; otherwise flat ${formatINR(FLAT_SHIPPING_CHARGE)}.`
+                  : 'Shipping calculated at checkout'}
+              </p>
             </div>
           )}
+          {desktopPage && purchaseActions}
           {isPage && !desktopPage && <div className="mt-2"><ProductPurchaseAssurance /></div>}
           </div>
           {minimumOrderQuantity > 1 && (
@@ -773,7 +779,6 @@ export default function ProductModal({
           <div className={isPage ? 'md:hidden' : ''}><WatchMakingVideoLink product={product} /></div>
           {isPage && !desktopPage && <div className="mt-2">{shareButton}</div>}
           <RichTextContent value={product.description} className="mt-3 space-y-2 text-cocoa/80" />
-          {desktopPage && purchaseActions}
           {!desktopPage && product.category.toLowerCase() === 'toys' && (
             <aside aria-labelledby="toy-suitability-title" className={`mt-4 rounded-xl border border-mustard/40 bg-cream/70 p-3 text-sm ${isPage ? 'md:hidden' : ''}`}>
               <h2 id="toy-suitability-title" className="font-semibold">Toy suitability</h2>

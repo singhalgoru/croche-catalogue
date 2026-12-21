@@ -152,7 +152,7 @@ it('places desktop purchase actions before closed details and one wide making vi
     matches: true, addEventListener: vi.fn(), removeEventListener: vi.fn(),
   })));
   try {
-    const toy = { ...product, category: 'Toys', materials: 'Cotton', dimensions: '12 cm',
+    const toy = { ...product, category: 'Toys', price: 3999, showPrice: true, materials: 'Cotton', dimensions: '12 cm',
       careInstructions: 'Hand wash', makingVideo: { videoUrl: '/video.mp4', posterUrl: '/poster.webp',
         width: 1280, height: 720, durationSeconds: 20 } };
     const { container } = render(<ProductModal presentation="page" product={toy} currentIndex={0} totalProducts={1}
@@ -160,6 +160,10 @@ it('places desktop purchase actions before closed details and one wide making vi
     const actions = screen.getByLabelText('Product purchase actions');
     expect(actions.className.split(' ')).toContain('fixed');
     expect(actions.className.split(' ')).toContain('md:static');
+    const shippingMessage = screen.getByText('Free shipping at ₹500+ after coupon discounts; otherwise flat ₹100.');
+    const description = screen.getByText('A handmade crochet rose for gifting.');
+    expect(shippingMessage.compareDocumentPosition(actions) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(actions.compareDocumentPosition(description) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(actions.contains(screen.getByRole('button', { name: /Add to cart/ }))).toBe(true);
     expect(actions.contains(screen.getByRole('link', { name: 'Ask on WhatsApp' }))).toBe(true);
     expect(actions.contains(screen.getByRole('button', { name: 'Share this product' }))).toBe(true);
