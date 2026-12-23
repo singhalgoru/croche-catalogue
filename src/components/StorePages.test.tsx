@@ -670,7 +670,7 @@ describe('live store pages', () => {
     render(<StorePages {...initial} />);
     expect(screen.getByRole('heading', { name: title, level: 1 })).toBeTruthy();
     expect(screen.getByRole('heading', { name: section })).toBeTruthy();
-    const updated = path === '/privacy-policy/' ? 'Last updated: 7 November 2026'
+    const updated = path === '/privacy-policy/' ? 'Last updated: 23 December 2026'
       : path === '/return-policy/' ? 'Effective date: 10 October 2026' : 'Last updated: 31 October 2026';
     expect(screen.getByText(updated)).toBeTruthy();
     if (path === '/privacy-policy/') {
