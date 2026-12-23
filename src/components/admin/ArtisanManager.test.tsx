@@ -75,6 +75,42 @@ it('reports overview load errors and can retry without showing false zeroes', as
   fireEvent.click(within(section).getByRole('button', { name: 'Refresh overview' }));
   expect(await within(section).findByText('Total applications')).toBeTruthy();
 });
+it('filters cards from overview statuses, clears other filters and pagination, and restores all applications', async () => {
+  const approved = { ...application, id: 'approved', status: 'Approved', details: { ...application.details, fullName: 'Approved Maker' } };
+  list.mockImplementation(async (_search, status) => {
+    const applications = [application, approved].filter(row => !status || row.status === status);
+    return { applications, total: status ? applications.length : 26 };
+  });
+  render(<ArtisanManager />);
+  const section = screen.getByRole('region', { name: 'Artisan overview' });
+  await screen.findByRole('button', { name: 'Review Sample Maker' });
+  fireEvent.change(screen.getByLabelText('Name, mobile, skill or location'), { target: { value: 'Sample' } });
+  fireEvent.change(screen.getByLabelText('Skill / can create'), { target: { value: 'Flowers' } });
+  fireEvent.change(screen.getByLabelText('Minimum skill rating'), { target: { value: '4' } });
+  fireEvent.submit(screen.getByRole('search', { name: 'Search artisans' }));
+  await waitFor(() => expect(list).toHaveBeenLastCalledWith('Sample', '', 0, 'Flowers', 4));
+  await screen.findByRole('button', { name: 'Review Sample Maker' });
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  await waitFor(() => expect(list).toHaveBeenLastCalledWith('Sample', '', 1, 'Flowers', 4));
+  for (const status of artisanStatuses) {
+    const button = within(section).getByRole('button', { name: new RegExp(`^${status} `) });
+    fireEvent.click(button);
+    await waitFor(() => expect(list).toHaveBeenLastCalledWith('', status, 0, '', null));
+    await waitFor(() => expect(screen.queryByText('Loading applications...')).toBeNull());
+    expect(screen.getByLabelText<HTMLSelectElement>('Filter status').value).toBe(status);
+    expect(button.getAttribute('aria-pressed')).toBe('true');
+    expect(screen.queryByRole('button', { name: 'Review Sample Maker' }) !== null).toBe(status === 'New');
+    expect(screen.queryByRole('button', { name: 'Review Approved Maker' }) !== null).toBe(status === 'Approved');
+    expect(screen.getByText('Page 1')).toBeTruthy();
+  }
+  expect(screen.getByLabelText<HTMLInputElement>('Name, mobile, skill or location').value).toBe('');
+  expect(screen.getByLabelText<HTMLInputElement>('Skill / can create').value).toBe('');
+  expect(screen.getByLabelText<HTMLSelectElement>('Minimum skill rating').value).toBe('');
+  fireEvent.click(within(section).getByRole('button', { name: /^Total applications / }));
+  await screen.findByRole('button', { name: 'Review Sample Maker' });
+  expect(screen.getByRole('button', { name: 'Review Approved Maker' })).toBeTruthy();
+  expect(list).toHaveBeenLastCalledWith('', '', 0, '', null);
+});
 it('shows prominent, accessible stars for rated artisans and distinguishes unrated artisans', async () => {
   const rated = { ...application, skill_rating: 4 };
   const unrated = { ...application, id: 'unrated', details: { ...application.details, fullName: 'Unrated Maker' }, skill_rating: null };

@@ -368,18 +368,25 @@ export default function ArtisanManager() {
         <button type="button" disabled={overviewLoading} className="min-h-11 text-sm font-semibold underline disabled:opacity-50"
           onClick={() => setOverviewRefresh(value => value + 1)}>Refresh overview</button>
       </div>
-      <p className="mt-1 text-sm text-cocoa/70">Current application statuses across all artisans, independent of directory filters. Invitations without an application are not counted.</p>
+      <p className="mt-1 text-sm text-cocoa/70">Current application statuses across all artisans, independent of directory filters. Invitations without an application are not counted. Select a status to show its applications, or Total applications to show all; this clears other directory filters.</p>
       {overviewLoading && <p role="status" className="mt-3">Loading artisan overview...</p>}
       {overviewError && <p role="alert" className="mt-3 text-red-700">{overviewError}</p>}
-      {!overviewLoading && !overviewError && overview && <dl className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
-        {[{ label: 'Total applications', count: overview.total },
-          ...artisanStatuses.map(status => ({ label: status, count: overview.counts[status] }))].map(({ label, count }) =>
-          <div key={label} className="rounded-xl bg-cream p-3 text-cocoa">
-            <dt className="text-xs">{label}</dt><dd className="text-2xl font-bold">{count.toLocaleString('en-IN')}</dd>
-          </div>)}
-      </dl>}
+      {!overviewLoading && !overviewError && overview && <div className="mt-4 grid grid-cols-2 gap-3 lg:grid-cols-4">
+        {[{ label: 'Total applications', status: '', count: overview.total },
+          ...artisanStatuses.map(status => ({ label: status, status, count: overview.counts[status] }))].map(({ label, status, count }) =>
+          <button key={label} type="button" aria-controls="artisan-directory"
+            aria-pressed={filter.status === status && !filter.search && !filter.skill && filter.minimumRating === null}
+            className="rounded-xl bg-cream p-3 text-left text-cocoa hover:bg-mustard/20 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-cocoa aria-pressed:ring-2 aria-pressed:ring-cocoa"
+            onClick={() => {
+              setSearch(''); setSkill(''); setLoading(true); setError(''); setPage(0);
+              setFilter({ search: '', status, skill: '', minimumRating: null });
+            }}>
+            <span className="block text-xs underline">{label}</span>{' '}
+            <span className="block text-2xl font-bold">{count.toLocaleString('en-IN')}</span>
+          </button>)}
+      </div>}
     </section>
-    <section aria-labelledby="artisan-directory-title" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
+    <section id="artisan-directory" aria-labelledby="artisan-directory-title" className="space-y-4 rounded-2xl bg-white p-4 shadow-sm sm:p-6">
       <h2 id="artisan-directory-title" className="font-heading text-2xl font-bold">Artisan applications</h2>
       <p className="text-sm">Private applications and working profiles, not a public artisan directory. Unapproved applications without payment history expire after 180 days without an update.</p>
       <AllArtisanPayments onChanged={() => setRefresh(value => value + 1)} />
