@@ -17,6 +17,7 @@ an India-based handmade crochet brand.
 - Admins can estimate bulk order margins and adjust quote-specific costs.
 - Admins can issue non-GST invoices and advance-payment receipts for online and offline orders.
 - Artisans can receive work reminders and privately report progress or challenges; admins can review updates and due dates, and filter applications by selecting an overview status.
+- Artisan ID uploads can be retained without automatic ID expiry with explicit consent; earlier uploads require renewed consent before their original expiry.
 
 Product availability, pricing and delivery vary. See the [ordering FAQ](https://luviacreations.com/faq/)
 and [return and refund policy](https://luviacreations.com/return-policy/) for details.

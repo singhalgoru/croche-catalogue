@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { checkArtisanInvitation, confirmArtisanLiveIdentityReview, createArtisanInvitation, downloadArtisanIdentity, emptyArtisanDetails, fetchArtisanApplications, fetchArtisanOverview, prepareArtisanIdentity, readArtisanIdentity, removeArtisanIdentity, saveArtisanIdentity, submitArtisanApplication, updateArtisanApplication, validateArtisanDetails } from './artisans';
+import { checkArtisanInvitation, confirmArtisanLiveIdentityReview, createArtisanInvitation, downloadArtisanIdentity, emptyArtisanDetails, fetchArtisanApplications, fetchArtisanOverview, prepareArtisanIdentity, readArtisanIdentity, removeArtisanIdentity, renewArtisanIdentityConsent, saveArtisanIdentity, submitArtisanApplication, updateArtisanApplication, validateArtisanDetails } from './artisans';
 
 const { session, anonymous, rpc, invoke, captcha, convert } = vi.hoisted(() => ({
   session: vi.fn(), anonymous: vi.fn(), rpc: vi.fn(), invoke: vi.fn(), captcha: vi.fn(), convert: vi.fn(),
@@ -22,7 +22,7 @@ it('sends only explicit application details, consent version and invitation toke
   const { email, ...applicationDetails } = details;
   expect(rpc).toHaveBeenCalledWith('submit_artisan_application', {
     request_id: 'receipt', application_details: applicationDetails, applicant_email: email.toLowerCase(),
-    privacy_version: '2026-12-11.2', invitation_token: 'private-token',
+    privacy_version: '2026-12-23.1', invitation_token: 'private-token',
     dispatch_terms_version: '2026-10-29.1', identity_document: identity, profile_photo: null,
   });
   expect(anonymous).not.toHaveBeenCalled();
@@ -141,6 +141,7 @@ it('requires consent, saves IDs with version checking and validates the updated 
   await expect(saveArtisanIdentity(application, identity, true)).resolves.toMatchObject({ version: 2 });
   expect(rpc).toHaveBeenCalledWith('save_artisan_identity_document', {
     application_id: 'id', expected_version: 1, identity_document: identity, artisan_consent_confirmed: true,
+    retention_notice_version: '2026-12-23.1',
   });
   rpc.mockResolvedValueOnce({ data: { ...application, id: 'other' } });
   await expect(saveArtisanIdentity(application, identity, true)).rejects.toThrow('upload could not be confirmed');
@@ -153,6 +154,26 @@ it('requests downloads through the audited endpoint and reports expired or denie
   expect(rpc).toHaveBeenLastCalledWith('download_artisan_identity_document', { application_id: 'id' });
   rpc.mockResolvedValueOnce({ error: { message: 'ID document not available or already expired.' } });
   await expect(downloadArtisanIdentity('id')).rejects.toThrow('already expired');
+});
+it('accepts explicit non-expiring ID responses but rejects missing expiry metadata', async () => {
+  rpc.mockResolvedValueOnce({ data: { contentType: 'image/webp', data: 'cHJlcGFyZWQ=', expiresAt: null } });
+  await expect(readArtisanIdentity('id')).resolves.toEqual({ source: 'data:image/webp;base64,cHJlcGFyZWQ=', expiresAt: null });
+  rpc.mockResolvedValueOnce({ data: { contentType: 'image/webp', data: 'cHJlcGFyZWQ=' } });
+  await expect(readArtisanIdentity('id')).rejects.toThrow('Invalid identity');
+});
+it('requires explicit renewed consent, sends the versioned notice and validates renewal receipts', async () => {
+  const application = { id: 'id', details, status: 'New' as const, admin_notes: '', version: 1, created_at: '', updated_at: '', consent_version: '' };
+  await expect(renewArtisanIdentityConsent(application, false)).rejects.toThrow('renewed artisan consent');
+  expect(rpc).not.toHaveBeenCalled();
+  rpc.mockResolvedValueOnce({ data: { ...application, version: 2, identity_expires_at: null } });
+  await expect(renewArtisanIdentityConsent(application, true)).resolves.toMatchObject({ version: 2 });
+  expect(rpc).toHaveBeenLastCalledWith('renew_artisan_identity_consent', {
+    application_id: 'id', expected_version: 1, confirmed: true, consent_version: '2026-12-23.1',
+  });
+  rpc.mockResolvedValueOnce({ error: { message: 'ID expired' } });
+  await expect(renewArtisanIdentityConsent(application, true)).rejects.toThrow('ID expired');
+  rpc.mockResolvedValueOnce({ data: null });
+  await expect(renewArtisanIdentityConsent(application, true)).rejects.toThrow('could not be confirmed');
 });
 it('requires explicit live-review confirmation and validates the server result', async () => {
   const application = { id: 'id', details, status: 'New' as const, admin_notes: '', version: 1, created_at: '', updated_at: '', consent_version: '' };

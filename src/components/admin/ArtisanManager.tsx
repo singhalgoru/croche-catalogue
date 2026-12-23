@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import content from '../../content/artisanOnboarding.json';
-import { artisanStatuses, confirmArtisanLiveIdentityReview, deleteArtisanApplication, downloadArtisanIdentity, fetchArtisanApplications, fetchArtisanHistory, fetchArtisanOverview, prepareArtisanIdentity, readArtisanIdentity, removeArtisanIdentity, saveArtisanIdentity, updateArtisanApplication } from '../../services/artisans';
+import { artisanStatuses, confirmArtisanLiveIdentityReview, deleteArtisanApplication, downloadArtisanIdentity, fetchArtisanApplications, fetchArtisanHistory, fetchArtisanOverview, prepareArtisanIdentity, readArtisanIdentity, removeArtisanIdentity, renewArtisanIdentityConsent, saveArtisanIdentity, updateArtisanApplication } from '../../services/artisans';
 import type { ArtisanApplication, ArtisanDirectoryApplication, ArtisanHistory, ArtisanIdentityUpload, ArtisanOverview, ArtisanStatus } from '../../services/artisans';
 import ArtisanInvitations from './ArtisanInvitations';
 import ArtisanProfile from './ArtisanProfile';
@@ -67,11 +67,12 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
   const [emailNotice, setEmailNotice] = useState<{ message: string; returnToList: boolean } | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [identity, setIdentity] = useState<{ source: string; expiresAt: string } | null>(null);
+  const [identity, setIdentity] = useState<{ source: string; expiresAt: string | null } | null>(null);
   const [confirmRemoveIdentity, setConfirmRemoveIdentity] = useState(false);
   const [identityFile, setIdentityFile] = useState<File | null>(null);
   const [identityType, setIdentityType] = useState<ArtisanIdentityUpload['documentType']>('masked_aadhaar');
   const [identityConsent, setIdentityConsent] = useState(false);
+  const [retentionConsent, setRetentionConsent] = useState(false);
   const [identityMessage, setIdentityMessage] = useState('');
   const [liveReviewConfirmed, setLiveReviewConfirmed] = useState(false);
   const [identityCheckTime] = useState(() => Date.now());
@@ -167,15 +168,31 @@ function ArtisanReview({ application, onClose, onChanged, onUpdated }: {
           onChange={event => { setIdentityFile(event.target.files?.[0] ?? null); setIdentityConsent(false); }} /></label>
         <label className="flex items-start gap-3"><input type="checkbox" required disabled={busy} checked={identityConsent}
           onChange={event => setIdentityConsent(event.target.checked)} />
-          I confirmed the artisan consented to private ID storage and manual review for up to 30 days, including an unmasked alternative ID if supplied, and any Aadhaar is masked as described. The image is deleted by the next hourly cleanup after expiry or earlier after review; private backups may retain it longer.</label>
+          I confirmed the artisan consented to private ID storage and manual review without automatic ID expiry, including an unmasked alternative ID if supplied, and any Aadhaar is masked as described. The ID is retained until manually removed or the application is deleted. The artisan can request removal at hello@luviacreations.com; private backups may retain it longer.</label>
         <button type="submit" disabled={busy} className="min-h-11 rounded-full border border-cocoa/30 px-4 font-semibold disabled:opacity-50">
           {busy ? 'Uploading…' : 'Upload private ID'}
         </button>
       </form>}
       {identityMessage && <p role="status">{identityMessage}</p>}
       {application.identity_type && <>
-        <p>{application.identity_type === 'masked_aadhaar' ? 'Masked Aadhaar' : 'Alternative ID'} · Access expires {application.identity_expires_at ? new Date(application.identity_expires_at).toLocaleString('en-IN') : 'after 30 days'}.</p>
-        <p>Upload is not proof of authenticity or Aadhaar authentication. Views and download requests are recorded. Do not share the image. Remove it once review is complete. Preview hides after one minute or when you leave this tab.</p>
+        <p>{application.identity_type === 'masked_aadhaar' ? 'Masked Aadhaar' : 'Alternative ID'} · {application.identity_expires_at
+          ? `Original consent: access expires ${new Date(application.identity_expires_at).toLocaleString('en-IN')}.`
+          : 'No automatic ID expiry. Retained until manually removed or the application is deleted.'}</p>
+        {identityAvailable && application.identity_expires_at && <form aria-label="Renew ID retention consent" className="space-y-2 rounded-lg bg-cream p-3" onSubmit={event => {
+          event.preventDefault(); setBusy(true); setError(''); setIdentityMessage('');
+          void renewArtisanIdentityConsent(application, retentionConsent).then(saved => {
+            onUpdated(saved); setRetentionConsent(false); setHistoryKey(value => value + 1);
+            setIdentityMessage('Renewed consent recorded. This ID no longer has an automatic expiry.');
+          }).catch(failure => setError(failure instanceof Error ? failure.message : 'Unable to renew ID consent.'))
+            .finally(() => setBusy(false));
+        }}>
+          <p>Keep this ID without automatic expiry only after obtaining renewed artisan consent. Otherwise, its original expiry and deletion schedule still apply.</p>
+          <label className="flex items-start gap-3"><input type="checkbox" required disabled={busy} checked={retentionConsent}
+            onChange={event => setRetentionConsent(event.target.checked)} />
+            I obtained the artisan's renewed consent to private ID storage and manual review without automatic ID expiry, until manually removed or the application is deleted. I explained that they can request removal at hello@luviacreations.com and private backups may retain the image longer.</label>
+          <button type="submit" disabled={busy || !retentionConsent} className="min-h-11 underline disabled:opacity-50">Record renewed consent and remove expiry</button>
+        </form>}
+        <p>Upload is not proof of authenticity or Aadhaar authentication. Views and download requests are recorded. Do not share the image. Manual removal remains available. Preview hides after one minute or when you leave this tab.</p>
         {identityAvailable && <>
         {!identity ? <button type="button" disabled={busy} className="min-h-11 underline" onClick={() => {
           setBusy(true); setError('');

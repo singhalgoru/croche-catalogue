@@ -209,7 +209,7 @@ do $$ declare f record; saved jsonb; downloaded jsonb; begin
     perform public.save_artisan_identity_document(f.application_id,3,f.document,true);
     raise exception 'FAIL: live ID silently overwritten.';
   exception when raise_exception then
-    if sqlerrm <> 'An unexpired ID is already stored. Review and remove it before uploading another.' then raise; end if;
+    if sqlerrm <> 'An ID is already stored. Review and remove it before uploading another.' then raise; end if;
   end;
   perform public.remove_artisan_identity_document(f.application_id,3);
 end $$;
@@ -339,11 +339,108 @@ do $$ declare f record; saved jsonb; begin
     raise exception 'FAIL: replacement ID inherits verification of a different document.';
   end if;
 end $$;
-select public.delete_artisan_application(application_id,9) from identity_fixture;
+do $$ declare f record; saved jsonb; begin
+  select * into f from identity_fixture;
+  begin
+    perform public.renew_artisan_identity_consent(f.application_id,9,false,'2026-12-23.1');
+    raise exception 'FAIL: retained ID without renewed consent.';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  begin
+    perform public.renew_artisan_identity_consent(f.application_id,9,true,'2026-12-11.2');
+    raise exception 'FAIL: older notice allowed non-expiring retention.';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  begin
+    perform public.renew_artisan_identity_consent(f.application_id,999,true,'2026-12-23.1');
+    raise exception 'FAIL: stale consent renewal accepted.';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  perform public.confirm_artisan_live_identity_review(f.application_id,9,true);
+  saved:=public.renew_artisan_identity_consent(f.application_id,10,true,'2026-12-23.1');
+  if saved->>'identity_expires_at' is not null or saved->>'identity_live_reviewed_at' is null
+    or (saved->>'version')::integer<>11 then
+    raise exception 'FAIL: renewal did not remove expiry or erased live review.';
+  end if;
+  if public.download_artisan_identity_document(f.application_id)->>'expiresAt' is not null then
+    raise exception 'FAIL: renewed ID download still expires.';
+  end if;
+  begin
+    perform public.save_artisan_identity_document(f.application_id,11,f.document,true,'2026-12-23.1');
+    raise exception 'FAIL: non-expiring ID was silently overwritten.';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+end $$;
+reset role;
+select public.expire_artisan_identity_documents();
+do $$ begin
+  if not exists(select 1 from public.artisan_identity_documents
+    where application_id=(select application_id from identity_fixture) and expires_at is null
+      and retention_consent_version='2026-12-23.1' and retention_consented_at is not null
+      and retention_recorded_by=(select admin_id from identity_fixture)) then
+    raise exception 'FAIL: renewal not audited or retained ID deleted by cleanup.';
+  end if;
+end $$;
+set local role authenticated;
+do $$ declare f record; saved jsonb; begin
+  select * into f from identity_fixture;
+  perform public.remove_artisan_identity_document(f.application_id,11);
+  saved:=public.save_artisan_identity_document(f.application_id,12,f.document,true,'2026-12-23.1');
+  if saved->>'identity_expires_at' is not null or saved->>'identity_live_reviewed_at' is not null then
+    raise exception 'FAIL: new admin consent did not retain ID or reset replaced review.';
+  end if;
+  perform public.confirm_artisan_live_identity_review(f.application_id,13,true);
+  perform public.remove_artisan_identity_document(f.application_id,14);
+  perform public.save_artisan_identity_document(f.application_id,15,f.document,true);
+end $$;
+reset role;
+update public.artisan_identity_documents set expires_at=now()-interval '1 minute'
+  where application_id=(select application_id from identity_fixture);
+update public.artisan_applications set identity_expires_at=now()-interval '1 minute'
+  where id=(select application_id from identity_fixture);
+set local role authenticated;
+do $$ begin
+  begin
+    perform public.renew_artisan_identity_consent((select application_id from identity_fixture),16,true,'2026-12-23.1');
+    raise exception 'FAIL: expired ID resurrected without a new upload.';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+end $$;
+select public.delete_artisan_application(application_id,16) from identity_fixture;
 reset role;
 do $$ begin
   if exists(select 1 from public.artisan_identity_documents where application_id=(select application_id from identity_fixture)) then
     raise exception 'FAIL: application deletion did not cascade ID bytes.';
+  end if;
+end $$;
+
+create temporary table retained_application_fixture as select gen_random_uuid() application_id,gen_random_uuid() invite_id,repeat('f',64) token;
+grant select on retained_application_fixture to authenticated;
+set local role authenticated;
+select public.create_artisan_invitation(invite_id,token,'Synthetic Retention Fixture','whatsapp','9876543210')
+  from retained_application_fixture;
+reset role;
+select set_config('request.jwt.claims',jsonb_build_object('sub',applicant_id,'role','authenticated')::text,true) from identity_fixture;
+set local role authenticated;
+do $$ declare f record; n record; begin
+  select * into f from identity_fixture;
+  select * into n from retained_application_fixture;
+  perform public.submit_artisan_application(n.application_id,f.details,'2026-12-23.1',n.token,'2026-10-29.1',f.document,null,'maker@example.test');
+  perform public.submit_artisan_application(n.application_id,f.details,'2026-12-23.1',n.token,'2026-10-29.1',f.document,null,'maker@example.test');
+  begin
+    perform public.submit_artisan_application(n.application_id,f.details,'2026-12-11.2',n.token,'2026-10-29.1',f.document,null,'maker@example.test');
+    raise exception 'FAIL: legacy client changed non-expiring consent on replay.';
+  exception when others then if sqlerrm like 'FAIL:%' then raise; end if; end;
+  begin
+    perform public.renew_artisan_identity_consent(n.application_id,1,true,'2026-12-23.1');
+    raise exception 'FAIL: applicant invoked admin consent renewal.';
+  exception when raise_exception then
+    if sqlerrm <> 'Verified admin access required.' then raise; end if;
+  end;
+end $$;
+reset role;
+select public.expire_artisan_identity_documents();
+do $$ begin
+  if not exists(select 1 from public.artisan_identity_documents d join public.artisan_applications a on a.id=d.application_id
+    where a.id=(select application_id from retained_application_fixture) and d.expires_at is null
+      and d.retention_consent_version='2026-12-23.1' and d.retention_consented_at is not null
+      and a.identity_expires_at is null and a.consent_version='2026-12-23.1') then
+    raise exception 'FAIL: new application consent was not retained across retry and cleanup.';
   end if;
 end $$;
 rollback;

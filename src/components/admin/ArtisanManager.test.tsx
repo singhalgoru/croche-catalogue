@@ -4,11 +4,11 @@ import ArtisanManager from './ArtisanManager';
 import { mockNativeDialog } from './dialogTestSupport';
 import { artisanStatuses, emptyArtisanDetails } from '../../services/artisans';
 
-const { list, overview, history, update, remove, invites, create, revoke, readId, removeId, prepareId, saveId, downloadId, confirmLive } = vi.hoisted(() => ({
+const { list, overview, history, update, remove, invites, create, revoke, readId, removeId, prepareId, saveId, downloadId, confirmLive, renewConsent } = vi.hoisted(() => ({
   list: vi.fn(), overview: vi.fn(), history: vi.fn(), update: vi.fn(), remove: vi.fn(), invites: vi.fn(), create: vi.fn(), revoke: vi.fn(),
   readId: vi.fn(), removeId: vi.fn(),
   prepareId: vi.fn(), saveId: vi.fn(), downloadId: vi.fn(),
-  confirmLive: vi.fn(),
+  confirmLive: vi.fn(), renewConsent: vi.fn(),
 }));
 const { paymentStatus, requestPaymentDetails, readPaymentDetails, savePaymentDetails } = vi.hoisted(() => ({
   paymentStatus: vi.fn(),requestPaymentDetails: vi.fn(),readPaymentDetails: vi.fn(),savePaymentDetails: vi.fn(),
@@ -23,7 +23,7 @@ vi.mock('../../services/artisans', async importOriginal => ({
   fetchArtisanInvitations: invites, createArtisanInvitation: create, revokeArtisanInvitation: revoke,
   readArtisanIdentity: readId, removeArtisanIdentity: removeId,
   prepareArtisanIdentity: prepareId, saveArtisanIdentity: saveId, downloadArtisanIdentity: downloadId,
-  confirmArtisanLiveIdentityReview: confirmLive,
+  confirmArtisanLiveIdentityReview: confirmLive, renewArtisanIdentityConsent: renewConsent,
 }));
 vi.mock('../../services/artisanProfiles', async importOriginal => ({
   ...await importOriginal<typeof import('../../services/artisanProfiles')>(),
@@ -187,6 +187,45 @@ it('requests payment details instead of starting Trial and allows manual entry a
   await waitFor(() => expect(savePaymentDetails).toHaveBeenCalledWith(application.id,expect.objectContaining({
     name: 'Sample Maker',method: 'UPI',upi: 'maker@bank',
   })));
+});
+it('retains the original expiry until renewed consent is explicitly recorded and preserves the live review', async () => {
+  const withId = { ...application, identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86400000).toISOString(),
+    identity_live_reviewed_at: '2026-12-01T00:00:00Z' };
+  list.mockResolvedValue({ applications: [withId], total: 1 });
+  renewConsent.mockResolvedValue({ ...withId, identity_expires_at: null, version: 2 });
+  render(<ArtisanManager />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
+  const form = screen.getByRole('form', { name: 'Renew ID retention consent' });
+  const button = within(form).getByRole<HTMLButtonElement>('button', { name: 'Record renewed consent and remove expiry' });
+  expect(button.disabled).toBe(true);
+  expect(screen.getByText(/Original consent: access expires/)).toBeTruthy();
+  expect(renewConsent).not.toHaveBeenCalled();
+  fireEvent.click(within(form).getByRole('checkbox'));
+  fireEvent.submit(form);
+  await screen.findByText('Renewed consent recorded. This ID no longer has an automatic expiry.');
+  expect(renewConsent).toHaveBeenCalledWith(withId, true);
+  expect(screen.queryByRole('form', { name: 'Renew ID retention consent' })).toBeNull();
+  expect(screen.getByText(/No automatic ID expiry/)).toBeTruthy();
+  expect(screen.getByText(/Manual video ID review: Recorded/)).toBeTruthy();
+});
+it('requires a new upload rather than renewing expired ID consent', async () => {
+  list.mockResolvedValue({ applications: [{ ...application, identity_type: 'masked_aadhaar', identity_expires_at: '2000-01-01T00:00:00Z' }], total: 1 });
+  render(<ArtisanManager />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
+  expect(screen.queryByRole('form', { name: 'Renew ID retention consent' })).toBeNull();
+  expect(screen.getByRole('form', { name: 'Upload artisan ID' })).toBeTruthy();
+  expect(screen.queryByRole('button', { name: 'View private ID' })).toBeNull();
+});
+it('shows non-expiring IDs as available for viewing and manual removal', async () => {
+  list.mockResolvedValue({ applications: [{ ...application, identity_type: 'alternative_id', identity_expires_at: null }], total: 1 });
+  readId.mockResolvedValue({ source: 'data:image/webp;base64,fixture', expiresAt: null });
+  render(<ArtisanManager />);
+  fireEvent.click(await screen.findByRole('button', { name: 'Review Sample Maker' }));
+  expect(screen.getByText(/No automatic ID expiry/)).toBeTruthy();
+  expect(screen.queryByRole('form', { name: 'Upload artisan ID' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'View private ID' }));
+  expect(await screen.findByAltText('Private artisan identity document')).toBeTruthy();
+  expect(screen.getByRole('button', { name: 'Remove ID after review' })).toBeTruthy();
 });
 it('fetches ID bytes only after an explicit view and requires removal confirmation', async () => {
   const withId = { ...application, identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86400000).toISOString() };

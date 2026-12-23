@@ -200,7 +200,7 @@ export default function ArtisanApplicationForm() {
         }}>{t('Remove selected ID photo')}</button>}
         {identityFile && <label className="flex min-h-11 items-start gap-3"><input type="checkbox" required checked={identityConsent} className="mt-1"
           onChange={event => setIdentityConsent(event.target.checked)} />
-          {t('If I am providing Aadhaar, I have permanently masked the details described above. I consent to private storage and manual review of this ID, which may be an unmasked alternative government ID. The image is accessible for at most 30 days and deleted by the next hourly cleanup, or earlier after review; private backups may retain it longer.')}</label>}
+          {t('If I am providing Aadhaar, I have permanently masked the details described above. I consent to private storage and manual review of this ID, which may be an unmasked alternative government ID, without automatic ID expiry. The ID is retained until manually removed or my application is deleted. I can request removal at hello@luviacreations.com; private backups may retain it longer.')}</label>}
         <p className="text-xs">{t('The prepared image is stored privately in the database, not on a public image host. Do not put an ID image in your portfolio link.')}</p>
       </section>
       <section aria-labelledby="artisan-dispatch-heading" className="space-y-2 rounded-xl bg-cream p-4 text-sm sm:col-span-2">

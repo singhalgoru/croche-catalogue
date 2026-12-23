@@ -36,6 +36,10 @@ on:
         description: Test private product pattern library metadata and permissions
         type: boolean
         default: false
+      test_identity_retention:
+        description: Test consent-based ID retention and legacy expiry on the restored database
+        type: boolean
+        default: false
       migration_only:
         description: Skip production comparisons and media checks for an isolated migration test
         type: boolean
@@ -232,6 +236,29 @@ jobs:
               exit 1
             }
           echo "Pattern library metadata and permission tests passed on the disposable database."
+
+      - name: Test consent-based artisan ID retention
+        if: ${{ inputs.test_identity_retention == true }}
+        run: |
+          set -euo pipefail
+          # Backups omit ACLs. Restore the reviewed identity-table boundaries
+          # before exercising legacy and new behavior in the disposable DB.
+          psql "$RESTORED_DB" -X -q -1 -v ON_ERROR_STOP=1 -c "
+            revoke all on public.artisan_identity_documents,public.artisan_applications,public.artisan_application_history from public,anon,authenticated;
+            grant all on public.artisan_identity_documents,public.artisan_applications,public.artisan_application_history to service_role;
+            grant select on public.artisan_application_history to authenticated;
+            revoke all on function public.expire_artisan_identity_documents() from public,anon,authenticated;
+            grant execute on function public.expire_artisan_identity_documents() to service_role;
+          "
+          psql "$RESTORED_DB" -X -q -1 -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261223100000_artisan_identity_retention.sql
+          psql "$RESTORED_DB" -X -q -v ON_ERROR_STOP=1 \
+            -f supabase/tests/artisan_identity.sql > identity-retention-test.log 2>&1 || {
+              echo "::error::Artisan identity behavior or permission tests failed."
+              grep -o 'ERROR: .*' identity-retention-test.log || true
+              exit 1
+            }
+          echo "Legacy expiry, renewed consent and non-expiring ID tests passed on the disposable database."
 
       - name: Compare with production
         if: ${{ inputs.migration_only != true }}

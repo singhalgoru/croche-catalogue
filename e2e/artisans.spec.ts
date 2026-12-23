@@ -279,7 +279,7 @@ test(`invited artisan applies privately with a required ID${withIdentity ? ' and
   expect(callUrl.href).not.toContain(token);
   await expect(page.getByText(/the call is not booked automatically/)).toBeVisible();
   await expect(page.getByText(/A video is not required/)).toBeVisible();
-  expect(submissions[0]).toMatchObject({ invitation_token: token, applicant_email: 'maker@example.test', privacy_version: '2026-12-11.2',
+  expect(submissions[0]).toMatchObject({ invitation_token: token, applicant_email: 'maker@example.test', privacy_version: '2026-12-23.1',
     dispatch_terms_version: '2026-10-29.1', identity_document:
       { documentType: 'masked_aadhaar', contentType: 'image/webp', consent: true, data: expect.any(String) },
     profile_photo: withIdentity ? { contentType: 'image/webp', consent: true, consentVersion: '2026-10-30.1', data: expect.any(String) } : null,
@@ -336,7 +336,7 @@ test('Hindi form preserves original answers across language switches and submiss
   expect(submissions).toHaveLength(1);
   expect(submissions[0]).toMatchObject({ application_details: { fullName: 'परीक्षण कारीगर', address: 'परीक्षण गली',
     city: 'गुरुग्राम', state: 'हरियाणा', language: 'हिन्दी, शाम को', skills: 'फूल और अमिगुरुमी खिलौने',
-    availability: 'हर सप्ताह 5 घंटे' }, applicant_email: 'maker@example.test', privacy_version: '2026-12-11.2' });
+    availability: 'हर सप्ताह 5 घंटे' }, applicant_email: 'maker@example.test', privacy_version: '2026-12-23.1' });
   await expect(page.getByRole('link', { name: 'WhatsApp पर काम का वीडियो साझा करें' })).toBeVisible();
   await expect(page.getByRole('link', { name: 'WhatsApp पर पहचान समीक्षा तय करें' })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
@@ -365,7 +365,7 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
     }, contact_email: 'maker@example.test', status: 'New', admin_notes: '', applicant_message: '', version: 1, created_at: '2026-10-29T00:00:00Z',
     updated_at: '2026-10-29T00:00:00Z', consent_version: '2026-11-01.1',
     dispatch_terms_version: '2026-10-29.1', dispatch_terms_accepted_at: '2026-10-29T00:00:00Z',
-    identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86_400_000).toISOString(),
+    identity_type: 'masked_aadhaar', identity_expires_at: new Date(Date.now() + 86_400_000).toISOString() as string | null,
     delivery_address: 'Synthetic delivery address', skill_rating: null as number | null, capabilities: '', has_profile_photo: true, total_paid: 0,
     work_assigned: 0, work_completed: 0, work_in_progress: 0, work_next_due: null,
   };
@@ -413,6 +413,13 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   const identityReads: unknown[] = [];
   const identityDownloads: unknown[] = [];
   const identityRemovals: Record<string, unknown>[] = [];
+  await page.route('**/rest/v1/rpc/renew_artisan_identity_consent', async route => {
+    expect(route.request().postDataJSON()).toEqual({
+      application_id: application.id, expected_version: application.version, confirmed: true, consent_version: '2026-12-23.1',
+    });
+    application.identity_expires_at = null; application.version += 1;
+    await route.fulfill({ json: application });
+  });
   const identityImage = await sharp({ create: { width: 100, height: 100, channels: 3, background: '#dddddd' } }).webp().toBuffer();
   await page.route('**/rest/v1/rpc/read_artisan_profile_photo', route => route.fulfill({
     json: { contentType: 'image/webp', data: identityImage.toString('base64') },
@@ -534,6 +541,12 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   await expect(page.getByRole('button', { name: 'Total paid for Sample Maker: ₹275.50. View payment details' })).toBeVisible();
   await page.getByRole('button', { name: 'Review Sample Maker' }).click();
   expect(identityReads).toHaveLength(0);
+  const renewal = page.getByRole('form', { name: 'Renew ID retention consent' });
+  await expect(renewal.getByRole('button', { name: 'Record renewed consent and remove expiry' })).toBeDisabled();
+  await renewal.getByRole('checkbox').check();
+  await renewal.getByRole('button', { name: 'Record renewed consent and remove expiry' }).click();
+  await expect(page.getByText('Renewed consent recorded. This ID no longer has an automatic expiry.')).toBeVisible();
+  await expect(page.getByText(/No automatic ID expiry/)).toBeVisible();
   await page.getByRole('button', { name: 'View private ID' }).click();
   await expect(page.getByAltText('Private artisan identity document')).toBeVisible();
   expect(identityReads).toHaveLength(1);
@@ -555,7 +568,7 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   await expect(emailNotice).toContainText('More information required email was queued');
   await emailNotice.getByRole('button', { name: 'Close Email notification' }).click();
   await expect(page.getByText('Application changes saved.')).toBeVisible();
-  expect(updates[0]).toMatchObject({ expected_version: 2, next_status: 'More information required',
+  expect(updates[0]).toMatchObject({ expected_version: 3, next_status: 'More information required',
     review_notes: 'Paid trial discussion arranged', applicant_message: 'Please share a link to your crochet portfolio.' });
   await page.getByLabel('Skill / can create', { exact: true }).fill('amigurumi');
   await page.getByRole('button', { name: 'Search / refresh' }).click();
@@ -567,6 +580,6 @@ test('admin creates email and WhatsApp invitations and reviews an application', 
   expect(identityRemovals).toHaveLength(0);
   await page.getByRole('button', { name: 'Confirm ID removal' }).click();
   await expect(page.getByText('Application changes saved.')).toBeVisible();
-  expect(identityRemovals[0]).toMatchObject({ application_id: application.id, expected_version: 3 });
+  expect(identityRemovals[0]).toMatchObject({ application_id: application.id, expected_version: 4 });
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
 });

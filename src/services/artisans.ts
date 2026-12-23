@@ -187,12 +187,13 @@ export async function submitArtisanApplication(details: ArtisanDetails, requestI
   if (data !== requestId) throw new Error('Application receipt could not be confirmed. Retry without changing your details.');
   return data;
 }
-async function fetchArtisanIdentity(id: string, operation: 'read_artisan_identity_document' | 'download_artisan_identity_document'): Promise<{ source: string; expiresAt: string }> {
+async function fetchArtisanIdentity(id: string, operation: 'read_artisan_identity_document' | 'download_artisan_identity_document'): Promise<{ source: string; expiresAt: string | null }> {
   const db = await client();
   const { data, error } = await db.rpc(operation, { application_id: id });
   if (error) throw new Error(`Unable to open ID: ${error.message}`);
   if (!isRecord(data) || data.contentType !== 'image/webp' || typeof data.data !== 'string'
-    || data.data.length > 1398104 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.data) || typeof data.expiresAt !== 'string') {
+    || data.data.length > 1398104 || !/^[A-Za-z0-9+/]+={0,2}$/.test(data.data)
+    || !(data.expiresAt === null || typeof data.expiresAt === 'string')) {
     throw new Error('Invalid identity document response.');
   }
   return { source: `data:image/webp;base64,${data.data}`, expiresAt: data.expiresAt };
@@ -207,9 +208,21 @@ export async function saveArtisanIdentity(
   const { data, error } = await db.rpc('save_artisan_identity_document', {
     application_id: application.id, expected_version: application.version,
     identity_document: identity, artisan_consent_confirmed: artisanConsentConfirmed,
+    retention_notice_version: content.consentVersion,
   });
   if (error) throw new Error(`Unable to upload ID: ${error.message}`);
   if (!isApplication(data) || data.id !== application.id) throw new Error('ID upload could not be confirmed. Refresh before retrying.');
+  return data;
+}
+export async function renewArtisanIdentityConsent(application: ArtisanApplication, confirmed: boolean): Promise<ArtisanApplication> {
+  if (!confirmed) throw new Error('Confirm renewed artisan consent to private ID storage without automatic expiry.');
+  const db = await client();
+  const { data, error } = await db.rpc('renew_artisan_identity_consent', {
+    application_id: application.id, expected_version: application.version, confirmed,
+    consent_version: content.consentVersion,
+  });
+  if (error) throw new Error(`Unable to renew ID consent: ${error.message}`);
+  if (!isApplication(data) || data.id !== application.id) throw new Error('ID consent renewal could not be confirmed. Refresh before retrying.');
   return data;
 }
 export async function confirmArtisanLiveIdentityReview(application: ArtisanApplication, confirmed: boolean): Promise<ArtisanApplication> {
