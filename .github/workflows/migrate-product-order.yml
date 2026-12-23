@@ -123,7 +123,7 @@ jobs:
           do $$ begin
             if has_function_privilege('anon','public.renew_artisan_identity_consent(uuid,integer,boolean,text)','execute')
               or not has_function_privilege('authenticated','public.renew_artisan_identity_consent(uuid,integer,boolean,text)','execute')
-              or has_function_privilege('authenticated','public.save_artisan_identity_document_before_retention(uuid,integer,jsonb,boolean)','execute')
+              or not has_function_privilege('authenticated','public.save_artisan_identity_document(uuid,integer,jsonb,boolean,text)','execute')
               or has_function_privilege('authenticated','public.submit_artisan_application_before_identity_retention(uuid,jsonb,text,text,text,jsonb,jsonb,text)','execute') then
               raise exception 'ID retention privileges are incorrect.';
             end if;
