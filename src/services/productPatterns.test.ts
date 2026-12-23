@@ -1,5 +1,5 @@
 import { beforeEach, expect, it, vi } from 'vitest';
-import { fetchPatternWorkspace, queuePatternEmail, removeProductPattern, uploadProductPattern, validatePatternFile } from './productPatterns';
+import { fetchPatternWorkspace, listProductPatterns, queuePatternEmail, removeProductPattern, uploadProductPattern, validatePatternFile } from './productPatterns';
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock('../lib/supabaseConfig', () => ({ loadSupabase: async () => ({ rpc }) }));
@@ -34,6 +34,24 @@ it('loads pattern metadata, eligible recipients and history without fetching the
   expect(rpc).toHaveBeenCalledWith('product_pattern_workspace', { target_product: 'p' });
   rpc.mockResolvedValue({ data: { ...workspace, emails: [{}] } });
   await expect(fetchPatternWorkspace('p')).rejects.toThrow('Invalid product pattern');
+});
+it('lists every page of pattern metadata without downloading document contents', async () => {
+  const pattern = { product_id: 'p', product_name: 'Lotus', revision: 'r', filename: 'Lotus.docx', updated_at: 'date',
+    size: 100, pdf_filename: 'Lotus.pdf', pdf_size: 200, language: 'en' };
+  rpc.mockResolvedValueOnce({ data: Array.from({ length: 500 }, (_, index) => ({ ...pattern, product_id: `p${index}` })) })
+    .mockResolvedValueOnce({ data: [pattern] });
+  const patterns = await listProductPatterns();
+  expect(patterns).toHaveLength(501);
+  expect(patterns[500]).toEqual(pattern);
+  expect(rpc.mock.calls).toEqual([
+    ['list_product_patterns', { page_offset: 0 }], ['list_product_patterns', { page_offset: 500 }],
+  ]);
+});
+it('rejects invalid pattern library metadata and surfaces listing errors', async () => {
+  rpc.mockResolvedValueOnce({ data: [{ product_id: 'p', product_name: 'Lotus' }] });
+  await expect(listProductPatterns()).rejects.toThrow('Invalid product pattern library response.');
+  rpc.mockResolvedValueOnce({ error: { message: 'Verified admin access required' } });
+  await expect(listProductPatterns()).rejects.toThrow('Verified admin access required');
 });
 it('queues the exact reviewed revision and recipient with a stable request ID and validates receipts', async () => {
   rpc.mockResolvedValue({ data: 'request' });

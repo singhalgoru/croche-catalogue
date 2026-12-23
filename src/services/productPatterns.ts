@@ -10,6 +10,10 @@ export interface ProductPattern {
   pdf_size: number;
   language: PatternLanguage;
 }
+export interface LibraryProductPattern extends ProductPattern {
+  product_id: string;
+  product_name: string;
+}
 export interface PatternRecipient { id: string; name: string; email: string }
 export interface PatternEmail {
   id: string;
@@ -46,6 +50,19 @@ export async function fetchPatternProductIds(): Promise<Set<string>> {
   const data = await rpc('product_pattern_product_ids', {});
   if (!Array.isArray(data) || !data.every(id => typeof id === 'string')) throw new Error('Invalid pattern summary response.');
   return new Set(data);
+}
+export async function listProductPatterns(): Promise<LibraryProductPattern[]> {
+  const patterns: LibraryProductPattern[] = [];
+  for (let offset = 0; ; offset += 500) {
+    const data = await rpc('list_product_patterns', { page_offset: offset });
+    if (!Array.isArray(data) || !data.every((row): row is LibraryProductPattern => isPattern(row)
+      && 'product_id' in row && typeof row.product_id === 'string'
+      && 'product_name' in row && typeof row.product_name === 'string')) {
+      throw new Error('Invalid product pattern library response.');
+    }
+    patterns.push(...data);
+    if (data.length < 500) return patterns;
+  }
 }
 export async function fetchPatternWorkspace(productId: string): Promise<PatternWorkspace> {
   const data = await rpc('product_pattern_workspace', { target_product: productId });

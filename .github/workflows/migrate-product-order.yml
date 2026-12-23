@@ -11,6 +11,7 @@ on:
           - admin-invoices
           - artisan-work-progress
           - artisan-work-reminders-enable
+          - product-pattern-library
         default: shared-product-order
 
 permissions:
@@ -90,6 +91,24 @@ jobs:
               exit 1
             }
           echo "Artisan progress migration committed; permissions verified. Reminders remain disabled until release activation."
+
+      - name: Apply and verify product pattern library metadata
+        if: ${{ inputs.migration == 'product-pattern-library' }}
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+        run: |
+          set -euo pipefail
+          /usr/lib/postgresql/17/bin/psql "$SUPABASE_DB_URL" \
+            -X -q -1 -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261223090000_product_pattern_library.sql -f - <<'SQL'
+          do $$ begin
+            if has_function_privilege('anon','public.list_product_patterns(integer)','execute')
+              or not has_function_privilege('authenticated','public.list_product_patterns(integer)','execute') then
+              raise exception 'Pattern library privileges are incorrect.';
+            end if;
+          end $$;
+          SQL
+          echo "Pattern library metadata migration committed; privileges verified. No pattern files were changed."
 
       - name: Enable reminders and queue today's first reminders for existing work
         if: ${{ inputs.migration == 'artisan-work-reminders-enable' }}

@@ -2,6 +2,55 @@ import { expect, test } from '@playwright/test';
 import { goToAdminSection } from './adminNavigation';
 import { installMockSupabase } from './mockSupabase';
 
+test('lists existing product patterns and privately downloads Word and PDF on desktop and mobile', async ({ page }) => {
+  await installMockSupabase(page);
+  const patterns = [{ product_id: '00000000-0000-4000-8000-000000000001', product_name: 'Lotus flower',
+    revision: '00000000-0000-4000-8000-000000000002', filename: 'Lotus.docx', pdf_filename: 'Lotus.pdf',
+    size: 1024, pdf_size: 2048, language: 'en', updated_at: '2026-12-23T00:00:00Z' }];
+  const downloads: string[] = [];
+  await page.route('**/rest/v1/admin_image_assets*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_image_folders*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_document_assets*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/admin_video_assets*', route => route.fulfill({ json: [] }));
+  await page.route('**/rest/v1/rpc/list_product_patterns', route => route.fulfill({ json: patterns }));
+  for (const [rpc, filename, data] of [
+    ['read_product_pattern', 'Lotus.docx', 'UEsDBAA='],
+    ['read_product_pattern_pdf', 'Lotus.pdf', Buffer.from('%PDF-1.7 fixture').toString('base64')],
+  ]) {
+    await page.route(`**/rest/v1/rpc/${rpc}`, route => {
+      expect(route.request().postDataJSON()).toEqual({
+        target_product: patterns[0]!.product_id, expected_revision: patterns[0]!.revision,
+      });
+      downloads.push(filename!);
+      return route.fulfill({ json: { filename, data } });
+    });
+  }
+  await page.goto('./#admin');
+  await page.getByLabel('Email').fill('admin@luvia.test');
+  await page.getByLabel('Password').fill('test-password');
+  await page.getByRole('button', { name: 'Sign in' }).click();
+  await goToAdminSection(page, 'Asset library');
+  const library = page.getByRole('region', { name: 'Product patterns' });
+  await expect(library.getByText('Lotus flower', { exact: true })).toBeVisible();
+  expect(downloads).toEqual([]);
+  await library.getByLabel('Search product patterns').fill('LOTUS.PDF');
+  for (const format of ['Word', 'PDF']) {
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      library.getByRole('button', { name: `Download ${format} pattern for Lotus flower` }).click(),
+    ]);
+    expect(download.suggestedFilename()).toBe(format === 'Word' ? 'Lotus.docx' : 'Lotus.pdf');
+  }
+  expect(downloads).toEqual(['Lotus.docx', 'Lotus.pdf']);
+  await library.getByLabel('Search product patterns').fill('missing');
+  await expect(library.getByText('No matching product patterns.')).toBeVisible();
+  patterns.push({ ...patterns[0]!, product_id: '00000000-0000-4000-8000-000000000003', product_name: 'New flower' });
+  await library.getByLabel('Search product patterns').fill('');
+  await library.getByRole('button', { name: 'Refresh patterns' }).click();
+  await expect(library.getByText('New flower', { exact: true })).toBeVisible();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)).toBe(true);
+});
+
 test('browses nested folders and selects multiple local images on desktop and mobile', async ({ page }, testInfo) => {
   if ((page.viewportSize()?.width ?? 1024) < 640) await page.setViewportSize({ width: 360, height: 780 });
   const nestedFolder = `roses-${'a'.repeat(54)}`;

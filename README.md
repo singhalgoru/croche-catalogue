@@ -13,7 +13,7 @@ an India-based handmade crochet brand.
 - See recent Instagram photos and videos on the homepage, in a searchable gallery, and on relevant product pages, with links to products or collections.
 - Share product categories, recorded materials and additional photos in the catalogue feed for ChatGPT discovery.
 - Leave a Google review for Luvia.
-- Admins can manage product images, private videos and PDF/DOCX documents in named library folders.
+- Admins can manage product images, private videos and PDF/DOCX documents in named library folders, and download saved product patterns from Asset library.
 - Admins can estimate bulk order margins and adjust quote-specific costs.
 - Admins can issue non-GST invoices and advance-payment receipts for online and offline orders.
 - Artisans can receive work reminders and privately report progress or challenges; admins can review updates and due dates, and filter applications by selecting an overview status.

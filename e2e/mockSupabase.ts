@@ -527,7 +527,7 @@ export async function installMockSupabase(
       await json(route, currentUser.is_anonymous !== true);
       return;
     }
-    if (pathname === '/rest/v1/rpc/product_pattern_product_ids') {
+    if (pathname === '/rest/v1/rpc/product_pattern_product_ids' || pathname === '/rest/v1/rpc/list_product_patterns') {
       await json(route, []);
       return;
     }

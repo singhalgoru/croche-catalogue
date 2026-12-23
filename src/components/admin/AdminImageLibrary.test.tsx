@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import AdminImageLibrary from './AdminImageLibrary';
 import { mockNativeDialog } from './dialogTestSupport';
@@ -6,6 +6,9 @@ import { mockNativeDialog } from './dialogTestSupport';
 const mocks = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), usage: vi.fn(), organize: vi.fn(), sizes: vi.fn(), remove: vi.fn() }));
 const docs = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), download: vi.fn(), remove: vi.fn(), validate: vi.fn() }));
 const videos = vi.hoisted(() => ({ list: vi.fn(), upload: vi.fn(), preview: vi.fn(), discard: vi.fn(), validate: vi.fn() }));
+vi.mock('../../services/productPatterns', () => ({
+  listProductPatterns: vi.fn().mockResolvedValue([]), downloadProductPattern: vi.fn(),
+}));
 vi.mock('../../services/adminImageAssets', () => ({
   LEGACY_ASSET_FOLDER: '__existing_product_images__',
   listAdminImageAssets: mocks.list,
@@ -261,7 +264,7 @@ it('does not reopen the usage modal if it is closed while checking', async () =>
   render(<AdminImageLibrary />);
   fireEvent.click(await screen.findByRole('button', { name: 'Open folder roses' }));
   fireEvent.click(screen.getByRole('button', { name: 'Check usage of rose.jpg' }));
-  expect(screen.getByRole('status').textContent).toContain('Checking usage');
+  expect(within(screen.getByRole('dialog', { name: 'Recorded usage: rose.jpg' })).getByRole('status').textContent).toContain('Checking usage');
   fireEvent.click(screen.getByRole('button', { name: 'Close Recorded usage: rose.jpg' }));
   resolveUsage([{ kind: 'Product', location: 'Rose' }]);
   await waitFor(() => expect(screen.getByRole('button', { name: 'Check usage of rose.jpg' })).not.toHaveProperty('disabled', true));

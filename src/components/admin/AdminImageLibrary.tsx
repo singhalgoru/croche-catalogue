@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import AdminDialog from './AdminDialog';
+import ProductPatternLibrary from './ProductPatternLibrary';
 import { deleteAdminImageAsset, getAdminImageSizes, getAdminImageUsage, listAdminImageAssets, organizeAdminImageAssets, uploadAdminImageAsset, type AdminImageAsset, type AdminImageSize } from '../../services/adminImageAssets';
 import { assetFolderLabel, childAssetFolders, folderImageStorage, formatImageStorage, LEGACY_ASSET_FOLDER } from '../../services/assetFolders';
 import { getProductCardSrcSet, getProductImageUrl, normalizeProductImageUrl } from '../../utils/productImageUrl';
@@ -565,6 +566,7 @@ export default function AdminImageLibrary({ active = true }: { active?: boolean 
         </ul>}
       </>}
     </div>}
+    <ProductPatternLibrary active={active} />
     {selectedPaths.length > 0 && <form onSubmit={event => void organize(event)} className="space-y-2 rounded-xl border border-cocoa/20 p-3">
       <p className="text-sm font-semibold">{selectedPaths.length} selected (maximum 100).</p>
       <label className="block text-sm font-semibold">Organize into folder

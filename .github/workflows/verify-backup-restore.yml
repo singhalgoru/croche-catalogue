@@ -32,6 +32,10 @@ on:
         description: Test artisan reminders, progress links and permissions on the restored database
         type: boolean
         default: false
+      test_pattern_library:
+        description: Test private product pattern library metadata and permissions
+        type: boolean
+        default: false
       migration_only:
         description: Skip production comparisons and media checks for an isolated migration test
         type: boolean
@@ -214,6 +218,20 @@ jobs:
           done
           [ "$failed" -eq 0 ]
           echo "Artisan work migration, reminders, progress and permission tests passed on the disposable database."
+
+      - name: Test product pattern library metadata and permissions
+        if: ${{ inputs.test_pattern_library == true }}
+        run: |
+          set -euo pipefail
+          psql "$RESTORED_DB" -X -q -1 -v ON_ERROR_STOP=1 \
+            -f supabase/migrations/20261223090000_product_pattern_library.sql
+          psql "$RESTORED_DB" -X -q -v ON_ERROR_STOP=1 \
+            -f supabase/tests/product_pattern_library.sql > pattern-library-test.log 2>&1 || {
+              echo "::error::Pattern library behavior or permission tests failed."
+              grep -o 'ERROR: .*' pattern-library-test.log || true
+              exit 1
+            }
+          echo "Pattern library metadata and permission tests passed on the disposable database."
 
       - name: Compare with production
         if: ${{ inputs.migration_only != true }}
